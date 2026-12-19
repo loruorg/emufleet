@@ -137,8 +137,10 @@ async fn tick(app: &AppHandle) {
       window_shown,
       settings.eco_mode,
     );
-    if (fps - stream.requested_fps).abs() > 0.01
-      && let Ok(interval) = frames::interval_for_fps(fps)
+    // Compared as whole milliseconds, which is how a stream keeps its
+    // interval: 30 fps is 33 ms, which reads back as 30.3 fps.
+    if let Ok(interval) = frames::interval_for_fps(fps)
+      && interval_changes(interval, stream.requested_fps)
     {
       streams().set_rate(&stream.window, &stream.device_id, interval);
     }
@@ -154,6 +156,18 @@ async fn tick(app: &AppHandle) {
   for change in changes {
     apply(app, change).await;
   }
+}
+
+/// True when a stream at `current_fps` does not run at `interval` yet.
+/// A retune wakes the stream, so an equal one is not sent. Pure.
+fn interval_changes(interval: Duration, current_fps: f64) -> bool {
+  if current_fps <= 0.0 {
+    return true;
+  }
+  let current = (1000.0 / current_fps).round();
+  // Whole milliseconds, far below 2^52, so the cast is exact.
+  let wanted = interval.as_millis() as f64;
+  (current - wanted).abs() >= 1.0
 }
 
 async fn apply(app: &AppHandle, change: Change) {
@@ -251,6 +265,16 @@ mod tests {
     assert_eq!(up.len(), 1);
     assert_eq!(up[0].level, Level::Normal);
     forget(&device.id);
+  }
+
+  #[test]
+  fn a_stream_is_retuned_only_when_its_interval_changes() {
+    let at = |fps: f64| frames::interval_for_fps(fps).expect("fps");
+    // 30 fps runs at 33 ms, which reads back as 30.3 fps.
+    assert!(!interval_changes(at(30.0), 1000.0 / 33.0));
+    assert!(!interval_changes(at(2.0), 2.0));
+    assert!(interval_changes(at(1.0), 1000.0 / 33.0));
+    assert!(interval_changes(at(30.0), 1.0));
   }
 
   #[test]
