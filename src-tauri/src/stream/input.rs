@@ -124,6 +124,7 @@ use crate::console::verb::PointerDevice;
 use crate::console::{ConsoleTarget, Verb, pool};
 use crate::grpc::client::GrpcError;
 use crate::grpc::link::Link;
+use crate::macros::record as macros;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -1078,6 +1079,10 @@ impl Injector {
     placement: Placement,
   ) -> Result<Injected, StreamError> {
     let hold = hold_ms.min(MAX_HOLD_MS);
+    macros::note(&self.device_id, || macros::Input::Tap {
+      at: normalize(point, placement.screen),
+      hold_ms: hold,
+    });
     let argv = if hold >= 1 {
       long_press_argv(point, hold)
     } else {
@@ -1126,6 +1131,11 @@ impl Injector {
     duration_ms: u64,
     placement: Placement,
   ) -> Result<Injected, StreamError> {
+    macros::note(&self.device_id, || macros::Input::Swipe {
+      from: normalize(from, placement.screen),
+      to: normalize(to, placement.screen),
+      duration_ms,
+    });
     if let Some(done) = self.grpc_swipe(from, to, duration_ms, placement).await {
       return Ok(done);
     }
@@ -1201,6 +1211,11 @@ impl Injector {
     placement: Placement,
     finger: u32,
   ) -> Result<Injected, StreamError> {
+    macros::note(&self.device_id, || macros::Input::Pointer {
+      phase,
+      at: normalize(point, placement.screen),
+      finger,
+    });
     let panel = placement.panel(point);
     let mut grpc_failed = None;
     if let Some(panel) = panel
@@ -1259,6 +1274,10 @@ impl Injector {
     to: DevicePoint,
     placement: Placement,
   ) -> Result<Injected, StreamError> {
+    macros::note(&self.device_id, || macros::Input::Scroll {
+      from: normalize(from, placement.screen),
+      to: normalize(to, placement.screen),
+    });
     let panels: Option<Vec<DevicePoint>> = interpolate(from, to, SCROLL_STEPS, placement.screen)
       .into_iter()
       .map(|point| placement.panel(point))
@@ -1305,6 +1324,11 @@ impl Injector {
     long_press: bool,
     times: u32,
   ) -> Result<Injected, StreamError> {
+    macros::note(&self.device_id, || macros::Input::Key {
+      key: key.key.clone(),
+      long_press,
+      times,
+    });
     if !long_press
       && self.keyboard
       && let Some(name) = touch::key_name(&key.key)
@@ -1336,6 +1360,9 @@ impl Injector {
   /// fails, adb types it ([`adb_text_script`]).
   pub async fn text(&self, text: &str) -> Result<Injected, StreamError> {
     check_text(text)?;
+    macros::note(&self.device_id, || macros::Input::Text {
+      text: text.to_string(),
+    });
     if !self.keyboard {
       self.adb_text(text).await?;
       return Ok(self.done(InputPath::Adb, false, None));

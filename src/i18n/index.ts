@@ -23,6 +23,7 @@ import enIntegrations from "./locales/en/integrations.json";
 import enKeymap from "./locales/en/keymap.json";
 import enLibrary from "./locales/en/library.json";
 import enLogs from "./locales/en/logs.json";
+import enMacros from "./locales/en/macros.json";
 import enMotion from "./locales/en/motion.json";
 import enOnboarding from "./locales/en/onboarding.json";
 import enOperationsMotion from "./locales/en/operations-motion.json";
@@ -105,6 +106,7 @@ const enResources = [
   enKeymap,
   enLibrary,
   enLogs,
+  enMacros,
   enMotion,
   enOnboarding,
   enOperationsMotion,

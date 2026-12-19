@@ -21,6 +21,7 @@ import {
 } from "@/dev/fixtures";
 import { extraHandlers } from "@/dev/handlers";
 import { keymapHandlers } from "@/dev/keymap";
+import { macroHandlers } from "@/dev/macros";
 import type { Device, DeviceStatusEvent } from "@/types/device";
 
 export type Scene =
@@ -116,6 +117,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
   const handlers: Record<string, Handler> = {
     ...extraHandlers(backend),
     ...keymapHandlers(),
+    ...macroHandlers(backend),
     sdk_status: sdk,
     list_devices: () => backend.devices.map((d) => ({ ...d })),
     device_store_warning: () => null,

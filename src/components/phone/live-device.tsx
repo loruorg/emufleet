@@ -14,6 +14,7 @@ import { GameBar } from "@/components/keymap/game-bar";
 import { KeyHints } from "@/components/keymap/hints";
 import { useEditing, useKeymaps } from "@/components/keymap/store";
 import { useKeymap } from "@/components/keymap/use-keymap";
+import { MacroGlass } from "@/components/macros/glass";
 import { PendingMark } from "@/components/motion/pending-mark";
 import { Pill } from "@/components/phone/screen";
 import { rotationChannel } from "@/hooks/use-device-state";
@@ -217,6 +218,7 @@ export function LiveDevice({
         {editing && armed ? <EditorOverlay editor={editor} /> : null}
 
         {captured ? <CaptureRing reduced={reduced} /> : null}
+        {armed ? <MacroGlass deviceId={device.id} /> : null}
       </div>
     </div>
   );

@@ -31,6 +31,8 @@ headers, so web pages cannot use it.
 | `tap`, `swipe` | Hold and duration 10 s at most. |
 | `wait_for_boot` | 1 to 600 s, default 180. |
 | `screenshot` | `max_width` 64 or more. JPEG quality 1 to 100, default 80. |
+| `create_macro` | 10000 steps. Delays and waits 1 h at most. |
+| `run_macro` | Speed 0.25 to 4. `repeat` 1 to 100000. |
 
 ## REST
 
@@ -88,6 +90,7 @@ protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
 | Hardware | `battery`, `list_sensors`, `set_sensor`, `set_location`, `set_network` |
 | Snapshots | `list_snapshots`, `save_snapshot`, `load_snapshot`, `delete_snapshot` |
 | Network | `add_port_forward`, `get_device_route`, `list_routes`, `add_proxy`, `import_routes`, `check_route`, `assign_route`, `delete_route` |
+| Macros | `list_macros`, `get_macro`, `create_macro`, `delete_macro`, `run_macro`, `stop_macro`, `macro_status` |
 
 `tap` and `swipe` take points as fractions of the screen, from 0 to 1: `x /
 width` and `y / height` on a screenshot, scaled or not. `install_image` starts
@@ -95,8 +98,28 @@ the download and returns; call `list_images` until the image is there.
 `battery` with only `device_id` reads the battery. `rotate` with no
 orientation turns a quarter turn.
 
+A macro step is `{kind, delayMs, ...}`: wait `delayMs`, then do the step.
+`kind` is `tap`, `longPress`, `swipe`, `scroll`, `touch`, `key`, `text`,
+`wait`, `launchApp`, `shell` or `screenshot`. Positions are fractions of the
+screen, so one macro plays on every screen size and turn. `run_macro` takes
+one of `device_ids`, `sync_group_id` or `all_running`, and at most one of
+`repeat`, `until_stopped` or `duration_ms`. It returns the run at once.
+`macro_status` gives the loop and step of each device. A device that stops
+ends its part of the run with an error.
+
+```sh
+curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" -d '{"name":"Home twice",
+  "steps":[{"kind":"key","key":"HOME","delayMs":0},
+           {"kind":"tap","x":0.5,"y":0.5,"delayMs":500}]}' \
+  http://127.0.0.1:47321/v1/tools/create_macro
+curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" \
+  -d '{"macro_id":"Home twice","all_running":true,"repeat":2}' \
+  http://127.0.0.1:47321/v1/tools/run_macro
+```
+
 `delete_device`, `wipe_device`, `uninstall_app`, `delete_snapshot`, `shell`,
-`save_snapshot`, `load_snapshot` and `delete_route` are marked destructive.
+`save_snapshot`, `load_snapshot`, `delete_route` and `delete_macro` are marked
+destructive.
 The route tools never return a password, key or share link. See
 [routes.md](routes.md) for what a route covers.
 

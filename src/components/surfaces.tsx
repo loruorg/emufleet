@@ -11,6 +11,7 @@ import { OpsSurface } from "@/components/inspector/ops";
 import { DeviceStateSurface } from "@/components/inspector/state";
 import { IntegrationsSurface } from "@/components/integrations";
 import { KeymapSurface } from "@/components/keymap";
+import { MacrosSurface } from "@/components/macros";
 import { RoutesSurface } from "@/components/routes";
 import { SettingsSurface } from "@/components/settings";
 import { WindowsSurface } from "@/components/windows";
@@ -34,6 +35,7 @@ export function Surfaces() {
       <DeviceSurface />
       <DeviceStateSurface />
       <OpsSurface />
+      <MacrosSurface />
       <AppsSurface />
       <CreateSurface />
       <FleetSurface />

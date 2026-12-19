@@ -179,6 +179,42 @@ const SCENES = [
     viewport: { width: 1120, height: 760 },
     wait: 3200,
   },
+  {
+    name: "macros-list",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Macros"),
+    wait: 2400,
+  },
+  {
+    name: "macros-editor",
+    query: "scene=fleet",
+    act: async (page) => {
+      await device("Checkout QA", "Macros")(page);
+      await page.waitForTimeout(600);
+      await press("^Edit Daily farm loop")(page);
+    },
+    wait: 1600,
+  },
+  {
+    name: "macros-recording",
+    query: "scene=fleet&macros=recording",
+    act: device("Checkout QA"),
+    wait: 2600,
+  },
+  {
+    name: "macros-playing",
+    path: "/fleet",
+    query: "scene=fleet&macros=playing",
+    viewport: { width: 1120, height: 760 },
+    wait: 3200,
+  },
+  {
+    name: "macros-playing-device",
+    path: "/device",
+    query: "device=checkout&macros=playing",
+    viewport: { width: 371, height: 884 },
+    wait: 2600,
+  },
 ];
 
 function parseArgs(argv) {
