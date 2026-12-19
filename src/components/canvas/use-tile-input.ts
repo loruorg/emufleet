@@ -13,9 +13,17 @@ import { useTranslation } from "react-i18next";
 
 import { InputQueue, type InputStep } from "@/components/canvas/input-queue";
 import { useDrivenGroup } from "@/components/fleet/sync-store";
+import {
+  spreadOf,
+  twoFingers,
+  WHEEL_SPREAD,
+  wheelSpread,
+} from "@/components/keymap/model";
 import { messageOf } from "@/hooks/use-fleet";
+import { isMacPlatform } from "@/lib/format";
 import { showErrorToast } from "@/lib/toast-utils";
 import type { Device } from "@/types/device";
+import type { Fraction } from "@/types/keymap";
 import type { InputOutcome, PointerPhase, TilePoint } from "@/types/stream";
 
 /**
@@ -37,8 +45,13 @@ import type { InputOutcome, PointerPhase, TilePoint } from "@/types/stream";
  *
  * **A sync group leader fans out.** While the device leads a sync group that
  * is on, keys and text go to the whole group, and a pointer gesture is sent
- * as one tap or swipe to every device when the pointer lifts: the backend
- * fans out whole gestures, not live pointer steps.
+ * as one tap or swipe to every device when the pointer lifts. Two-finger
+ * gestures and game controls go to the group live, step by step.
+ *
+ * **Two fingers from the mouse.** Ctrl+drag (also ⌘+drag on macOS) pinches
+ * around the screen center: one finger under the pointer, one mirrored.
+ * Shift+Ctrl+drag turns with two fingers at a fixed distance. Ctrl+wheel,
+ * and a trackpad pinch, zooms in and out.
  */
 
 /** How long typed characters gather before they are sent as one string. */
@@ -48,6 +61,12 @@ const MAX_TEXT_LEN = 4096;
 const LINE_PX = 16;
 /** A synced gesture that moves less than this, in CSS pixels, is a tap. */
 const TAP_SLOP_PX = 8;
+/** A wheel pinch lifts its fingers when the wheel rests this long. */
+const WHEEL_REST_MS = 180;
+/** The screen center, where two-finger gestures turn and zoom. */
+const CENTER: Fraction = { x: 0.5, y: 0.5 };
+/** The two fingers of a mouse pinch. Game controls use 2 to 9. */
+const PINCH_FINGERS = [0, 1] as const;
 
 /** Keys that go to the device by name. Arrow keys drive the D-pad. */
 const NAMED_KEYS: Record<string, string> = {
@@ -74,6 +93,26 @@ function pointIn(element: HTMLElement, x: number, y: number): TilePoint {
   };
 }
 
+/** Where a pointer is, as fractions of the element, and the element's aspect. */
+function fractionIn(
+  element: HTMLElement,
+  x: number,
+  y: number,
+): { at: Fraction; aspect: number } {
+  const box = element.getBoundingClientRect();
+  const width = Math.max(box.width, 1);
+  const height = Math.max(box.height, 1);
+  return {
+    at: { x: (x - box.left) / width, y: (y - box.top) / height },
+    aspect: width / height,
+  };
+}
+
+/** The modifier that turns a drag or the wheel into two fingers. */
+function pinchKey(event: { ctrlKey: boolean; metaKey: boolean }): boolean {
+  return event.ctrlKey || (isMacPlatform() && event.metaKey);
+}
+
 function clampInto(value: number, size: number): number {
   return Math.min(Math.max(value, 0), Math.max(size - 1, 0));
 }
@@ -87,6 +126,8 @@ export interface TileInput {
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => boolean;
   /** How many typed characters wait to be sent. The characters are not shown. */
   pending: number;
+  /** Queue one step behind the input already waiting. */
+  push: (step: InputStep) => void;
 }
 
 /**
@@ -106,6 +147,8 @@ export function useTileInput(
   const down = useRef<TilePoint | null>(null);
   // Where and when a synced gesture started; it is sent on release.
   const gesture = useRef<{ from: TilePoint; at: number } | null>(null);
+  // A two-finger gesture from the mouse: the spread to keep when it turns.
+  const pinch = useRef<{ turn: { spread: number } | null } | null>(null);
   const [pending, setPending] = useState(0);
   const group = useDrivenGroup(deviceId);
   const groupRef = useRef(group);
@@ -191,9 +234,41 @@ export function useTileInput(
   useEffect(() => {
     const element = surface.current;
     if (!element || !armed) return;
+    let wheel: { spread: number; timer: number } | null = null;
+    const two = (phase: "down" | "move" | "up", fingers: Fraction[]) => {
+      fingers.forEach((at, index) => {
+        push({
+          kind: "pointer",
+          phase,
+          at: { tile: { width: 1, height: 1 }, x: at.x, y: at.y, fit: "fill" },
+          finger: PINCH_FINGERS[index],
+          sync: groupRef.current !== null,
+        });
+      });
+    };
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const unit = event.deltaMode === 1 ? LINE_PX : 1;
+      if (pinchKey(event)) {
+        const { aspect } = fractionIn(element, event.clientX, event.clientY);
+        const across = (spread: number) =>
+          twoFingers({ x: CENTER.x + spread, y: CENTER.y }, CENTER, aspect, {
+            spread,
+          });
+        if (!wheel) {
+          wheel = { spread: WHEEL_SPREAD.start, timer: 0 };
+          two("down", across(wheel.spread));
+        }
+        const session = wheel;
+        session.spread = wheelSpread(session.spread, event.deltaY * unit);
+        two("move", across(session.spread));
+        window.clearTimeout(session.timer);
+        session.timer = window.setTimeout(() => {
+          wheel = null;
+          two("up", across(session.spread));
+        }, WHEEL_REST_MS);
+        return;
+      }
       push({
         kind: "scroll",
         at: pointIn(element, event.clientX, event.clientY),
@@ -202,12 +277,52 @@ export function useTileInput(
       });
     };
     element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      if (wheel) {
+        window.clearTimeout(wheel.timer);
+        two("up", [CENTER, CENTER]);
+      }
+    };
   }, [surface, armed, push]);
+
+  /** One step of a mouse pinch or turn: both fingers, live to the group. */
+  const pinchStep = useCallback(
+    (phase: PointerPhase, event: React.PointerEvent<HTMLElement>) => {
+      const state = pinch.current;
+      if (!state) return;
+      const { at, aspect } = fractionIn(
+        event.currentTarget,
+        event.clientX,
+        event.clientY,
+      );
+      const fingers = twoFingers(at, CENTER, aspect, state.turn);
+      fingers.forEach((finger, index) => {
+        push({
+          kind: "pointer",
+          phase,
+          at: {
+            tile: { width: 1, height: 1 },
+            x: finger.x,
+            y: finger.y,
+            fit: "fill",
+          },
+          finger: PINCH_FINGERS[index],
+          sync: groupRef.current !== null,
+        });
+      });
+    },
+    [push],
+  );
 
   const pointer = useCallback(
     (phase: PointerPhase, event: React.PointerEvent<HTMLElement>) => {
       const at = pointIn(event.currentTarget, event.clientX, event.clientY);
+      if (pinch.current) {
+        pinchStep(phase, event);
+        if (phase === "up" || phase === "cancel") pinch.current = null;
+        return at;
+      }
       if (groupRef.current === null) {
         push({ kind: "pointer", phase, at });
         return at;
@@ -226,7 +341,7 @@ export function useTileInput(
       if (phase === "up" || phase === "cancel") gesture.current = null;
       return at;
     },
-    [push],
+    [push, pinchStep],
   );
 
   const onPointerDown = useCallback(
@@ -241,6 +356,18 @@ export function useTileInput(
       }
       event.currentTarget.focus({ preventScroll: true });
       flush();
+      if (pinchKey(event)) {
+        const { at, aspect } = fractionIn(
+          event.currentTarget,
+          event.clientX,
+          event.clientY,
+        );
+        pinch.current = {
+          turn: event.shiftKey
+            ? { spread: spreadOf(at, CENTER, aspect) }
+            : null,
+        };
+      }
       down.current = pointer("down", event);
     },
     [armed, flush, pointer],
@@ -326,6 +453,7 @@ export function useTileInput(
     onPointerCancel,
     onKeyDown,
     pending,
+    push,
   };
 }
 
@@ -341,6 +469,8 @@ function sendStep(
         deviceId,
         phase: step.phase,
         at: step.at,
+        finger: step.finger ?? 0,
+        syncGroupId: step.sync ? syncGroupId : null,
       });
     case "scroll": {
       const { tile } = step.at;

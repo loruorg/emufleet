@@ -10,6 +10,7 @@ import { DeviceSurface } from "@/components/inspector/device";
 import { OpsSurface } from "@/components/inspector/ops";
 import { DeviceStateSurface } from "@/components/inspector/state";
 import { IntegrationsSurface } from "@/components/integrations";
+import { KeymapSurface } from "@/components/keymap";
 import { RoutesSurface } from "@/components/routes";
 import { SettingsSurface } from "@/components/settings";
 import { WindowsSurface } from "@/components/windows";
@@ -43,6 +44,7 @@ export function Surfaces() {
       <SettingsSurface />
       <EggsSurface />
       <WindowsSurface />
+      <KeymapSurface />
     </>
   );
 }

@@ -20,6 +20,7 @@ import enInspectorDevice from "./locales/en/inspector-device.json";
 import enInspectorOps from "./locales/en/inspector-ops.json";
 import enInspectorState from "./locales/en/inspector-state.json";
 import enIntegrations from "./locales/en/integrations.json";
+import enKeymap from "./locales/en/keymap.json";
 import enLibrary from "./locales/en/library.json";
 import enLogs from "./locales/en/logs.json";
 import enMotion from "./locales/en/motion.json";
@@ -101,6 +102,7 @@ const enResources = [
   enInspectorOps,
   enInspectorState,
   enIntegrations,
+  enKeymap,
   enLibrary,
   enLogs,
   enMotion,

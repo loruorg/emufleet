@@ -15,7 +15,15 @@ import type { PointerPhase, TilePoint } from "@/types/stream";
 export const MAX_KEY_REPEAT = 32;
 
 export type InputStep =
-  | { kind: "pointer"; phase: PointerPhase; at: TilePoint }
+  | {
+      kind: "pointer";
+      phase: PointerPhase;
+      at: TilePoint;
+      /** One finger of a multi-touch gesture. 0 when not given. */
+      finger?: number;
+      /** Send the step live to the sync group the device leads. */
+      sync?: boolean;
+    }
   | { kind: "scroll"; at: TilePoint; dx: number; dy: number }
   | { kind: "key"; key: string; times: number }
   | { kind: "text"; text: string }
@@ -28,7 +36,9 @@ export function merge(earlier: InputStep, later: InputStep): InputStep | null {
     earlier.kind === "pointer" &&
     later.kind === "pointer" &&
     earlier.phase === "move" &&
-    later.phase === "move"
+    later.phase === "move" &&
+    (earlier.finger ?? 0) === (later.finger ?? 0) &&
+    Boolean(earlier.sync) === Boolean(later.sync)
   ) {
     return later;
   }
@@ -53,6 +63,35 @@ export function merge(earlier: InputStep, later: InputStep): InputStep | null {
   return null;
 }
 
+/**
+ * Fold `step` into the steps that wait, in place. A pointer move replaces the
+ * last waiting move of the same finger, also when other fingers' steps are
+ * after it, so several held fingers cost one command each per round trip.
+ * It never passes a down or up of its own finger. Returns `true` when the
+ * step was folded.
+ */
+export function fold(waiting: InputStep[], step: InputStep): boolean {
+  const last = waiting.at(-1);
+  const merged = last ? merge(last, step) : null;
+  if (merged) {
+    waiting[waiting.length - 1] = merged;
+    return true;
+  }
+  if (step.kind !== "pointer" || step.phase !== "move") return false;
+  const finger = step.finger ?? 0;
+  for (let index = waiting.length - 1; index >= 0; index -= 1) {
+    const earlier = waiting[index];
+    if (earlier.kind !== "pointer" || (earlier.finger ?? 0) !== finger) {
+      continue;
+    }
+    const folded = merge(earlier, step);
+    if (!folded) return false;
+    waiting[index] = folded;
+    return true;
+  }
+  return false;
+}
+
 export class InputQueue {
   private readonly waiting: InputStep[] = [];
   private running = false;
@@ -73,10 +112,7 @@ export class InputQueue {
   }
 
   push(step: InputStep) {
-    const last = this.waiting.at(-1);
-    const merged = last ? merge(last, step) : null;
-    if (merged) this.waiting[this.waiting.length - 1] = merged;
-    else this.waiting.push(step);
+    if (!fold(this.waiting, step)) this.waiting.push(step);
     void this.pump();
   }
 

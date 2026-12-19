@@ -1,0 +1,98 @@
+{
+  "keymap": {
+    "bar": {
+      "label": "Game controls",
+      "on": "Controls on",
+      "off": "Controls off",
+      "edit": "Edit controls",
+      "shortcut": "{{key}} turns controls on and off",
+      "noProfile": "No controls for this app. Select Edit controls to make them.",
+      "noProfileFor": "No controls for {{package}}. Select Edit controls to make them.",
+      "playing": "{{name}} is on",
+      "aiming": "Aim on. Esc stops aim."
+    },
+    "kind": {
+      "tap": "Tap",
+      "hold": "Hold",
+      "repeat": "Repeat",
+      "swipe": "Swipe",
+      "joystick": "Joystick",
+      "aim": "Aim",
+      "fire": "Fire"
+    },
+    "hint": {
+      "click": "Click"
+    },
+    "editor": {
+      "label": "Controls editor",
+      "profile": "Profile",
+      "newProfile": "New profile",
+      "name": "Name",
+      "defaultName": "Controls",
+      "scope": "Use for",
+      "scopeApp": "This app",
+      "scopeDevice": "This device",
+      "appUnknown": "The app in front is not known. The profile is for this device.",
+      "appIs": "For {{package}} on all devices",
+      "deviceIs": "For all apps on this device with no own profile",
+      "add": "Add a control",
+      "template": "Start from",
+      "templates": {
+        "shooter": "Shooter",
+        "moba": "MOBA",
+        "runner": "Runner"
+      },
+      "selectHint": "Select a control on the screen to change it. Drag it to move it.",
+      "key": "Key",
+      "pressKey": "Press a key",
+      "noKey": "No key",
+      "pad": "Gamepad",
+      "pressButton": "Press a button",
+      "noButton": "No button",
+      "clear": "Clear",
+      "keys": "Keys",
+      "wasd": "WASD",
+      "arrows": "Arrows",
+      "stick": "Stick",
+      "stickLeft": "Left",
+      "stickRight": "Right",
+      "stickNone": "None",
+      "radius": "Size",
+      "rate": "Taps a second",
+      "time": "Time",
+      "sensitivity": "Speed",
+      "aimKey": "Aim key",
+      "fireNote": "Left click holds this point while aim is on.",
+      "swipeNote": "Drag the end point to set the swipe.",
+      "deleteControl": "Delete control",
+      "hints": "Key hints",
+      "hintShow": "Show",
+      "hintFade": "Fade",
+      "hintHide": "Hide",
+      "import": "Import",
+      "export": "Export",
+      "deleteProfile": "Delete profile",
+      "save": "Save",
+      "close": "Close",
+      "unsaved": "Close without saving?",
+      "discard": "Discard",
+      "noGamepads": "This window cannot read gamepads. Keys and mouse work.",
+      "waitingPad": "Press a button on the gamepad.",
+      "waitingKey": "Press a key. Esc stops."
+    },
+    "toast": {
+      "saved": "Controls saved",
+      "saveFailed": "Could not save the controls",
+      "deleteFailed": "Could not delete the profile",
+      "imported": "Profile imported",
+      "importFailed": "Could not import the profile",
+      "exported": "Profile exported",
+      "exportFailed": "Could not export the profile",
+      "foregroundFailed": "Could not find the app in front"
+    },
+    "commands": {
+      "toggle": "Turn game controls on or off",
+      "edit": "Edit game controls"
+    }
+  }
+}

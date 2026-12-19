@@ -18,6 +18,7 @@ mod fleet;
 mod grpc;
 mod hostcheck;
 mod integrations;
+mod keymap;
 mod lifecycle;
 mod logs;
 mod nettools;
@@ -488,6 +489,13 @@ pub fn run() {
       commands::send_key,
       commands::send_text,
       commands::send_pointer,
+      commands::list_keymaps,
+      commands::save_keymap,
+      commands::delete_keymap,
+      commands::set_keymap_settings,
+      commands::export_keymap,
+      commands::import_keymap,
+      commands::keymap_foreground,
       commands::send_scroll,
       commands::device_poster,
       // Device menu.

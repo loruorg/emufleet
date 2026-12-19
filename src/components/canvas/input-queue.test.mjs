@@ -111,3 +111,41 @@ test("a failed step drops the steps waiting behind it, and reports once", async 
   assert.deepEqual(failures, ["device offline"]);
   assert.equal(queue.backlog, 0);
 });
+
+test("a finger's move folds past other fingers' steps", async () => {
+  const { fold } = await import("./input-queue.ts");
+  const waiting = [
+    { kind: "pointer", phase: "move", at: at(1, 1), finger: 2 },
+    { kind: "pointer", phase: "move", at: at(9, 9), finger: 3 },
+    { kind: "key", key: "BACK", times: 1 },
+  ];
+  assert.equal(
+    fold(waiting, {
+      kind: "pointer",
+      phase: "move",
+      at: at(4, 4),
+      finger: 2,
+    }),
+    true,
+  );
+  assert.deepEqual(waiting[0].at, at(4, 4));
+  assert.equal(waiting.length, 3);
+});
+
+test("a move never folds past a down or up of its own finger", async () => {
+  const { fold } = await import("./input-queue.ts");
+  const waiting = [
+    { kind: "pointer", phase: "move", at: at(1, 1), finger: 2 },
+    { kind: "pointer", phase: "up", at: at(1, 1), finger: 2 },
+    { kind: "pointer", phase: "move", at: at(3, 3), finger: 4 },
+  ];
+  const step = { kind: "pointer", phase: "move", at: at(5, 5), finger: 2 };
+  assert.equal(fold(waiting, step), false);
+  assert.equal(
+    merge(
+      { kind: "pointer", phase: "move", at: at(1, 1), finger: 1 },
+      { kind: "pointer", phase: "move", at: at(2, 2), finger: 2 },
+    ),
+    null,
+  );
+});
