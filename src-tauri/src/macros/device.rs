@@ -11,7 +11,7 @@ use super::runs::{DeviceEvent, Run, runs};
 use super::store::library;
 use crate::capture::screenshot::ScreenshotOptions;
 use crate::commands::{self, TilePoint};
-use crate::device::DeviceStore;
+use crate::device::{DeviceStatus, DeviceStore};
 use crate::stream::input::{Fit, PointerPhase, Tile};
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -228,7 +228,7 @@ impl DeviceTarget {
       .state::<DeviceStore>()
       .get(&self.device_id)
       .ok_or_else(|| "The device was deleted.".to_string())?;
-    if device.status.is_active() {
+    if device.status.is_active() && device.status != DeviceStatus::Stopping {
       Ok(())
     } else {
       Err(format!("{} stopped.", device.display_name))

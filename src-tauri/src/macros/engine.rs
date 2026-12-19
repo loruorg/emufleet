@@ -130,6 +130,8 @@ pub async fn play<T: Target + ?Sized>(
         done = target.perform(action) => done,
       };
       if let Err(message) = done {
+        // A device that stopped under a step says so, not the tool's error.
+        let message = target.alive().await.err().unwrap_or(message);
         return End::Failed {
           step_index,
           message,
@@ -450,6 +452,22 @@ mod tests {
       End::Failed {
         step_index: 1,
         message: "boom".into()
+      }
+    );
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_step_that_fails_because_the_device_stopped_says_so() {
+    let mut fake = Fake::new(0);
+    fake.fail_on = Some(0);
+    fake.gone.store(true, Ordering::SeqCst);
+    let (_keep, stop) = never_stop();
+    let end = play(&[tap(0)], PlayOptions::default(), &fake, stop, |_| {}).await;
+    assert_eq!(
+      end,
+      End::Failed {
+        step_index: 0,
+        message: "Pixel is not running.".into()
       }
     );
   }
