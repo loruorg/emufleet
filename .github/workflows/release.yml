@@ -195,6 +195,11 @@ jobs:
             bundles: deb,rpm,appimage
             arch: amd64
     runs-on: ${{ matrix.runner }}
+    # Bash on every runner: the steps use bash syntax, and Windows would
+    # otherwise run them in PowerShell.
+    defaults:
+      run:
+        shell: bash
     # Builds take 20 to 45 minutes; this stops only a hung runner.
     timeout-minutes: 120
     env:
