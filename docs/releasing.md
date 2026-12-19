@@ -54,11 +54,11 @@ the build job of `release.yml`.
 
 ## Repository settings
 
-- Settings > General: allow auto-merge.
-- A ruleset on main that requires the check `Checks passed`. Dependabot's
-  patch and minor updates merge when it is green.
-- The `flake` job commits `flake.nix` to main with `GITHUB_TOKEN`. If the
-  ruleset blocks direct commits, add GitHub Actions to its bypass list.
+- A ruleset on main blocks deletion and force pushes. It has no required
+  check: the `flake` job commits `flake.nix` to main with `GITHUB_TOKEN`, and
+  a repository ruleset cannot let GitHub Actions bypass a required check.
+- Dependabot's patch and minor updates merge when the `Checks passed` job is
+  green: `dependabot-automerge.yml` waits for it.
 - Settings > Code security: private vulnerability reporting on.
 
 ## Homebrew and Scoop

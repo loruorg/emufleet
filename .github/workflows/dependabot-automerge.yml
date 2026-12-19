@@ -1,8 +1,9 @@
 name: Dependabot auto-merge
 
-# Turns on auto-merge for Dependabot's patch and minor updates. GitHub merges
-# one only after the required check (Checks passed) is green. This job reads
-# no code from the pull request.
+# Merges Dependabot's patch and minor updates once the "Checks passed" job is
+# green. It waits here because main has no required check: the release job
+# commits flake.nix to main with GITHUB_TOKEN, which a required check would
+# block. This job reads no code from the pull request.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -19,7 +20,7 @@ jobs:
     name: Enable auto-merge
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'loruorg/emufleet'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 120
     permissions:
       contents: write
       pull-requests: write
@@ -30,9 +31,27 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Auto-merge patch and minor updates
+      - name: Merge patch and minor updates when the checks pass
         if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          deadline=$((SECONDS + 6600))
+          while :; do
+            gate=$(gh pr checks "$PR_URL" --json name,bucket \
+              --jq '[.[] | select(.name == "Checks passed")][0].bucket // "pending"' || true)
+            case "$gate" in
+              pass) break ;;
+              fail | cancel | skipping)
+                echo "Checks ended as $gate. The pull request stays open."
+                exit 0
+                ;;
+            esac
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "The checks did not finish in time."
+              exit 1
+            fi
+            sleep 60
+          done
+          gh pr merge --squash "$PR_URL"
