@@ -29,6 +29,7 @@ mod hardware;
 mod image;
 mod input;
 mod lifecycle;
+mod macros;
 pub mod mcp;
 mod network;
 pub mod rest;

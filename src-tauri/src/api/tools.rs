@@ -10,6 +10,7 @@ use super::hardware::{self, HardwareOp};
 use super::image;
 use super::input::{self, InputOp};
 use super::lifecycle::{self, LifecycleOp};
+use super::macros::{self, MacroOp};
 use super::network::{self, NetworkOp};
 use crate::egress::model::ProxyProtocol;
 use serde::Deserialize;
@@ -65,6 +66,7 @@ pub enum Op {
   Hardware(HardwareOp),
   Network(NetworkOp),
   Lifecycle(LifecycleOp),
+  Macros(MacroOp),
 }
 
 /// For tools that take no arguments: anything but `{}` or nothing is refused.
@@ -437,6 +439,7 @@ pub fn parse(name: &str, value: Value) -> Result<Op, ParseError> {
     other if hardware::NAMES.contains(&other) => Op::Hardware(hardware::parse(other, value)?),
     other if network::NAMES.contains(&other) => Op::Network(network::parse(other, value)?),
     other if lifecycle::NAMES.contains(&other) => Op::Lifecycle(lifecycle::parse(other, value)?),
+    other if macros::NAMES.contains(&other) => Op::Macros(macros::parse(other, value)?),
     other => return Err(ParseError::UnknownTool(other.to_string())),
   };
   Ok(op)
@@ -813,6 +816,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
   .chain(hardware::tools())
   .chain(network::tools())
   .chain(lifecycle::tools())
+  .chain(macros::tools())
   .collect()
 });
 
@@ -836,6 +840,7 @@ mod tests {
           "x" | "y" | "from_x" | "from_y" | "to_x" | "to_y" => json!(0.5),
           "host_port" | "guest_port" => json!(8080),
           "values" => json!([1.0]),
+          "steps" => json!([{ "kind": "tap", "x": 0.5, "y": 0.5 }]),
           "path" | "local_path" => json!(absolute),
           "package" => json!("system-images;android-35;google_apis;x86_64"),
           _ => json!("x"),
@@ -845,6 +850,9 @@ mod tests {
       // One of two optional fields is needed.
       if tool.name == "set_network" {
         args.insert("speed".into(), json!("lte"));
+      }
+      if tool.name == "run_macro" {
+        args.insert("all_running".into(), json!(true));
       }
       Value::Object(args)
     };
@@ -859,7 +867,7 @@ mod tests {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), TOOLS.len());
-    assert_eq!(names.len(), 47);
+    assert_eq!(names.len(), 54);
   }
 
   #[test]

@@ -20,6 +20,7 @@ import {
   SDK_PATH,
 } from "@/dev/fixtures";
 import { extraHandlers } from "@/dev/handlers";
+import { macroHandlers } from "@/dev/macros";
 import type { Device, DeviceStatusEvent } from "@/types/device";
 
 export type Scene =
@@ -114,6 +115,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
 
   const handlers: Record<string, Handler> = {
     ...extraHandlers(backend),
+    ...macroHandlers(backend),
     sdk_status: sdk,
     list_devices: () => backend.devices.map((d) => ({ ...d })),
     device_store_warning: () => null,

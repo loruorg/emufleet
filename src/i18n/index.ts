@@ -22,6 +22,7 @@ import enInspectorState from "./locales/en/inspector-state.json";
 import enIntegrations from "./locales/en/integrations.json";
 import enLibrary from "./locales/en/library.json";
 import enLogs from "./locales/en/logs.json";
+import enMacros from "./locales/en/macros.json";
 import enMotion from "./locales/en/motion.json";
 import enOnboarding from "./locales/en/onboarding.json";
 import enOperationsMotion from "./locales/en/operations-motion.json";
@@ -103,6 +104,7 @@ const enResources = [
   enIntegrations,
   enLibrary,
   enLogs,
+  enMacros,
   enMotion,
   enOnboarding,
   enOperationsMotion,

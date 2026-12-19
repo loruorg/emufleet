@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { barrierMask, barrierScore } from "@/components/fleet-strip/barriers";
+import { MacroMenu } from "@/components/macros/menu";
 import { DeviceKeys } from "@/components/phone/device-keys";
 import { LiveDevice } from "@/components/phone/live-device";
 import { PowerButton } from "@/components/phone/power-button";
@@ -147,6 +148,7 @@ function Held({ deviceId, start }: { deviceId: string; start: boolean }) {
             ? t("phone.fleet.booting", { passed })
             : t(`common.status.${status}`)}
         </span>
+        <MacroMenu device={device} />
         <PowerButton device={device} actions={actions} />
       </div>
       <main className="flex min-h-0 flex-1 flex-col">

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useTileInput } from "@/components/canvas/use-tile-input";
 import { BARRIERS, firstPending } from "@/components/fleet-strip/barriers";
 import { Power } from "@/components/icons";
+import { MacroGlass } from "@/components/macros/glass";
 import { PendingMark } from "@/components/motion/pending-mark";
 import { Pill } from "@/components/phone/screen";
 import { rotationChannel } from "@/hooks/use-device-state";
@@ -177,6 +178,7 @@ export function LiveDevice({
         ) : null}
 
         {captured ? <CaptureRing reduced={reduced} /> : null}
+        {armed ? <MacroGlass deviceId={device.id} /> : null}
       </div>
     </div>
   );

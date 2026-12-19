@@ -20,6 +20,7 @@ mod hostcheck;
 mod integrations;
 mod lifecycle;
 mod logs;
+mod macros;
 mod nettools;
 mod paths;
 mod runtime;
@@ -489,6 +490,18 @@ pub fn run() {
       commands::send_text,
       commands::send_pointer,
       commands::send_scroll,
+      // Macros.
+      commands::macro_state,
+      commands::list_macros,
+      commands::save_macro,
+      commands::delete_macro,
+      commands::export_macro,
+      commands::import_macro,
+      commands::start_macro_recording,
+      commands::stop_macro_recording,
+      commands::cancel_macro_recording,
+      commands::play_macro,
+      commands::stop_macro,
       commands::device_poster,
       // Device menu.
       commands::rename_device,

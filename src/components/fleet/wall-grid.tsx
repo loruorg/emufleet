@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { MacroLine } from "@/components/macros/wall-line";
 import { StatusDot } from "@/components/phone/status-dot";
 import { subscribePicture, useTileStream } from "@/hooks/use-device-stream";
 import { useDevicePresets } from "@/hooks/use-fleet";
@@ -99,6 +100,7 @@ function Tile({
         <span className="text-ink min-w-0 flex-1 truncate text-xs">
           {device.display_name}
         </span>
+        <MacroLine deviceId={device.id} />
       </span>
     </button>
   );
