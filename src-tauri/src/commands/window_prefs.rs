@@ -51,6 +51,12 @@ pub async fn sync_device_window_prefs(webview: Webview) -> Result<WindowPrefs, S
   let now = windows::prefs::read(&window, kept);
   if now != kept {
     windows::prefs::put(&id, now)?;
+    // Out of full screen, the window lost its level.
+    if !now.full_screen {
+      window
+        .set_always_on_top(now.pinned)
+        .map_err(|e| e.to_string())?;
+    }
   }
   Ok(now)
 }

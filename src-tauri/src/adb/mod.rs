@@ -301,7 +301,11 @@ impl Adb {
     args: &[&str],
     timeout: Duration,
   ) -> Result<Captured, AdbError> {
-    refuse_if_paused(serial)?;
+    // `emu` goes to the emulator console, which answers while the guest is
+    // paused.
+    if args.first() != Some(&"emu") {
+      refuse_if_paused(serial)?;
+    }
     let mut command = self.targeted(serial);
     command.args(args);
     capture_async(command, timeout).await

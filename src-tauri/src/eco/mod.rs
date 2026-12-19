@@ -14,8 +14,8 @@
 //! Each device can also have a frame rate limit for its live view, eco mode
 //! or not. It caps every stream of the device.
 //!
-//! Measured on this machine (emulator 36.6.11, an API 34 arm64 image, 4
-//! cores), host CPU of the emulator process: see `docs/performance.md`.
+//! The host CPU it saves, measured on an M4 Max, is in
+//! `docs/performance.md`.
 
 pub mod priority;
 pub mod watch;

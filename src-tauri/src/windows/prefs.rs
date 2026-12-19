@@ -66,21 +66,24 @@ pub fn put(device_id: &str, prefs: WindowPrefs) -> Result<(), String> {
   atomic_json::write_json(&store.path, &store.prefs)
 }
 
-/// Give a window the choices.
+/// Give a window the choices. Full screen first: on macOS a window that
+/// leaves full screen loses its level, so the pin is set after it.
 pub fn apply<R: Runtime>(window: &WebviewWindow<R>, prefs: WindowPrefs) -> Result<(), String> {
   window
-    .set_always_on_top(prefs.pinned)
+    .set_fullscreen(prefs.full_screen)
     .map_err(|e| e.to_string())?;
   window
-    .set_fullscreen(prefs.full_screen)
+    .set_always_on_top(prefs.pinned)
     .map_err(|e| e.to_string())
 }
 
 /// What a window shows now, for a window that the OS took out of full screen
-/// (the green button, a keyboard shortcut).
+/// (the green button, a keyboard shortcut). Only full screen is read: macOS
+/// reports a pinned window in full screen as not on top, and the OS never
+/// unpins a window by itself.
 pub fn read<R: Runtime>(window: &WebviewWindow<R>, kept: WindowPrefs) -> WindowPrefs {
   WindowPrefs {
-    pinned: window.is_always_on_top().unwrap_or(kept.pinned),
+    pinned: kept.pinned,
     full_screen: window.is_fullscreen().unwrap_or(kept.full_screen),
   }
 }

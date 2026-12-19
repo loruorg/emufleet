@@ -843,6 +843,8 @@ mod tests {
           "path" | "local_path" => json!(absolute),
           "package" => json!("system-images;android-35;google_apis;x86_64"),
           "url" => json!("https://example.com"),
+          "on" => json!(true),
+          "paths" => json!([absolute]),
           _ => json!("x"),
         };
         args.insert(key.to_string(), value);
@@ -864,7 +866,7 @@ mod tests {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), TOOLS.len());
-    assert_eq!(names.len(), 51);
+    assert_eq!(names.len(), 53);
   }
 
   #[test]

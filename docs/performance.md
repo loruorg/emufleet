@@ -49,11 +49,18 @@ device, at once.
 
 ## Measured
 
-On a MacBook Pro M4 Max, emulator 36.6.11, an Android 14 (API 34) arm64 image
-with 4 cores and 4 GB, at the home screen, as CPU time of the emulator process
-over 30 seconds (100% is one core):
+MacBook Pro M4 Max, emulator 36.6.11, an Android 14 (API 34) arm64 image with
+4 cores and 4 GB, at the home screen, in a debug build of EmuFleet. CPU time
+of the emulator process over 30 seconds, where 100% is one core:
 
-| State | CPU |
-|---|---|
-| Running, no window shows it | 3.5% |
-| Paused | 0.4% |
+| State | Emulator | EmuFleet |
+|---|---|---|
+| Shown, live view at 30 fps | 6.5% | 1.0% |
+| Not shown, normal priority | 4.7 to 6.6% | 0.0% |
+| Not shown, eco mode | 3.3 to 3.4% | 0.0% |
+| Paused | 0.3 to 0.5% | 0.0% |
+
+A still screen sends no frames, so the live view costs little at the home
+screen. Right after a cold boot the guest is busy for a few minutes (77 to
+123% here). Eco mode slows that work down (0.4 to 0.7%) and does not cancel
+it: it runs when the device shows again.
