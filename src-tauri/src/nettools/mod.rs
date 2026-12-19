@@ -1056,16 +1056,28 @@ mod tests {
   #[test]
   fn the_probe_tests_the_protocol_it_was_given() {
     use std::net::{Ipv4Addr, TcpListener};
-    let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
-    let port = held.local_addr().expect("addr").port();
+    // Windows reserves some port ranges per protocol, and a UDP bind there
+    // reads as privileged. Such a port says nothing about this rule, so the
+    // test takes another one.
+    for _ in 0..20 {
+      let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+      let port = held.local_addr().expect("addr").port();
 
-    assert_eq!(
-      bind_probe(IpFamily::V4, RedirProtocol::Tcp, port),
-      Err(PortIssue::InUse)
-    );
-    // The same number is free on UDP, and saying otherwise would refuse a
-    // redirect that would have worked.
-    assert_eq!(bind_probe(IpFamily::V4, RedirProtocol::Udp, port), Ok(()));
+      assert_eq!(
+        bind_probe(IpFamily::V4, RedirProtocol::Tcp, port),
+        Err(PortIssue::InUse)
+      );
+      // The same number is free on UDP, and saying otherwise would refuse a
+      // redirect that would have worked.
+      match bind_probe(IpFamily::V4, RedirProtocol::Udp, port) {
+        Err(PortIssue::Privileged) if cfg!(windows) => continue,
+        udp => {
+          assert_eq!(udp, Ok(()));
+          return;
+        }
+      }
+    }
+    panic!("every UDP port tried was reserved");
   }
 
   #[test]

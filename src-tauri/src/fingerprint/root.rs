@@ -289,9 +289,14 @@ fn execute_plain(inv: &RootAvdInvocation, timeout: Duration) -> Result<String, S
     .spawn()
     .map_err(|error| format!("spawn rootAVD: {error}"))?;
   if let Some(mut stdin) = child.stdin.take() {
-    stdin
-      .write_all(inv.stdin.as_bytes())
-      .map_err(|error| format!("drive rootAVD: {error}"))?;
+    // A child that exits before it reads its input closes the pipe. Its exit
+    // status and output then say why; a broken pipe here would hide them.
+    match stdin.write_all(inv.stdin.as_bytes()) {
+      Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => {
+        return Err(format!("drive rootAVD: {error}"));
+      }
+      _ => {}
+    }
     // Dropped here, which closes the pipe: the script sees EOF rather than
     // waiting on a menu answer that will never come.
   }
