@@ -57,6 +57,12 @@ export function chipClass(selected = false): string {
   );
 }
 
+/**
+ * The smallest ring diameter. A small radius on a narrow window still shows a
+ * ring that its four keys fit around.
+ */
+const MIN_RING = "4.5rem";
+
 /** A circle of `radius` screen widths around a point. */
 export function Ring({
   x,
@@ -76,7 +82,7 @@ export function Ring({
         "absolute aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/25",
         selected ? "ring-2 ring-white" : "ring-1 ring-white/70",
       )}
-      style={{ ...at(x, y), width: `${radius * 200}%` }}
+      style={{ ...at(x, y), width: `max(${MIN_RING}, ${radius * 200}cqw)` }}
     />
   );
 }
@@ -95,39 +101,31 @@ export function useControlLabel(): (control: Control) => string {
   };
 }
 
-/** The four keys of a joystick, around its ring. */
+/** The four keys of a joystick, on the ring's edge. */
 export function JoystickKeys({
   control,
 }: {
   control: Extract<Control, { kind: "joystick" }>;
 }) {
-  // Inside the ring: from the center, 60% of the radius toward each side.
-  const r = control.radius * 0.6;
-  const ry = `calc(${control.radius * 0.6 * 100}cqw)`;
+  // The same radius as the ring, with its minimum, in container widths.
+  const r = `max(${MIN_RING} / 2, ${control.radius * 100}cqw)`;
+  const x = `${control.x * 100}%`;
+  const y = `${control.y * 100}%`;
   const marks: [string, CSSProperties][] = [
-    [
-      control.up,
-      { left: `${control.x * 100}%`, top: `calc(${control.y * 100}% - ${ry})` },
-    ],
-    [
-      control.down,
-      { left: `${control.x * 100}%`, top: `calc(${control.y * 100}% + ${ry})` },
-    ],
-    [
-      control.left,
-      { left: `${(control.x - r) * 100}%`, top: `${control.y * 100}%` },
-    ],
-    [
-      control.right,
-      { left: `${(control.x + r) * 100}%`, top: `${control.y * 100}%` },
-    ],
+    [control.up, { left: x, top: `calc(${y} - ${r})` }],
+    [control.down, { left: x, top: `calc(${y} + ${r})` }],
+    [control.left, { left: `calc(${x} - ${r})`, top: y }],
+    [control.right, { left: `calc(${x} + ${r})`, top: y }],
   ];
   return (
     <>
       {marks.map(([code, style]) => (
         <span
           key={code}
-          className="font-data absolute -translate-x-1/2 -translate-y-1/2 text-xs leading-none text-white"
+          className={cn(
+            GLASS,
+            "font-data absolute flex h-5 min-w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full px-1 text-[0.625rem] leading-none",
+          )}
           style={style}
         >
           {keyLabel(code)}
