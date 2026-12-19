@@ -7,7 +7,10 @@ the rest.
 
 1. Set the same version in `package.json`, `src-tauri/Cargo.toml` and
    `src-tauri/tauri.conf.json`, and let Cargo update `src-tauri/Cargo.lock`
-   (`cargo check` in `src-tauri`). Commit on main.
+   (`cargo check` in `src-tauri`). Write the changes for the release notes
+   and the updater in `.github/notes/v<version>.md`. Without that file, the
+   notes list the `feat`, `fix` and `perf` commit subjects since the last
+   tag. Commit on main.
 2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 3. The workflow stops at once when the tag and a manifest disagree or a
    signing secret is empty. Then it runs the pull request checks, builds the

@@ -1,5 +1,6 @@
 // Writes the release notes from the conventional commit subjects since the
-// previous tag, with the downloads and the install commands.
+// previous tag, with the downloads and the install commands. When
+// .github/notes/<tag>.md exists, its text is the list of changes instead.
 //
 //   node .github/scripts/release-notes.mjs <tag> <changes.md> [<downloads.json> <notes.md>]
 //
@@ -8,7 +9,7 @@
 // (fetch-depth 0), so the tags are there.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SECTIONS = [
@@ -112,6 +113,12 @@ gh attestation verify <file> --repo ${repo}
 `;
 }
 
+/** The hand-written changes of `tag`, or null when there are none. */
+export function notesFileFor(tag) {
+  const file = fileURLToPath(new URL(`../notes/${tag}.md`, import.meta.url));
+  return existsSync(file) ? file : null;
+}
+
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
@@ -134,7 +141,10 @@ function main() {
   const subjects = previous
     ? git("log", "--no-merges", "--format=%s", `${previous}..${tag}`).split("\n").filter(Boolean)
     : [];
-  const changes = renderChanges(subjects, previous === null);
+  const written = notesFileFor(tag);
+  const changes = written
+    ? readFileSync(written, "utf8").trim()
+    : renderChanges(subjects, previous === null);
   writeFileSync(changesFile, `${changes}\n`);
   if (downloadsFile) {
     const downloads = JSON.parse(readFileSync(downloadsFile, "utf8"));
