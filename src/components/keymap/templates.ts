@@ -25,7 +25,12 @@ const PAD = {
   right: 15,
 } as const;
 
-const WASD = { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD" };
+export const WASD = {
+  up: "KeyW",
+  down: "KeyS",
+  left: "KeyA",
+  right: "KeyD",
+};
 
 const tap = (
   id: string,

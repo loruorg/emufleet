@@ -7,11 +7,9 @@ import { useTranslation } from "react-i18next";
 import { useTileInput } from "@/components/canvas/use-tile-input";
 import { BARRIERS, firstPending } from "@/components/fleet-strip/barriers";
 import { Power } from "@/components/icons";
-import {
-  EditorOverlay,
-  EditorPanel,
-  useKeymapEditor,
-} from "@/components/keymap/editor";
+import { EditorOverlay } from "@/components/keymap/editor-overlay";
+import { EditorPanel } from "@/components/keymap/editor-panel";
+import { useKeymapEditor } from "@/components/keymap/editor-state";
 import { GameBar } from "@/components/keymap/game-bar";
 import { KeyHints } from "@/components/keymap/hints";
 import { useEditing, useKeymaps } from "@/components/keymap/store";
