@@ -145,6 +145,34 @@ const SCENES = [
     wait: 2600,
   },
   {
+    name: "keymap-hints",
+    query: "scene=fleet",
+    act: async (page) => {
+      await device("Checkout QA")(page);
+      await press("^Controls off")(page);
+    },
+    wait: 2600,
+  },
+  {
+    name: "keymap-editor",
+    query: "scene=fleet",
+    act: async (page) => {
+      await device("Checkout QA")(page);
+      await press("^Edit controls")(page);
+      await page.waitForTimeout(600);
+      await page.getByRole("button", { name: /^Joystick/ }).first().click();
+    },
+    wait: 1800,
+  },
+  {
+    name: "keymap-editor-window",
+    path: "/device",
+    query: "device=checkout",
+    viewport: { width: 371, height: 884 },
+    act: press("^Edit controls"),
+    wait: 2400,
+  },
+  {
     name: "fleet-wall",
     path: "/fleet",
     query: "scene=fleet",

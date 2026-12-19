@@ -436,40 +436,81 @@ pub async fn send_swipe(
   Ok(outcome)
 }
 
-/// One step of a live pointer gesture on one device.
+/// One step of a live pointer gesture on one device, and on every device
+/// syncing with it when `sync_group_id` is given.
 ///
 /// The device screen sends each step as it happens: down when the pointer
 /// goes down, a move for each move, up when it lifts. So a drag and a long
 /// press reach the device while the pointer moves, not after release.
 ///
 /// `finger` names one finger of a multi-touch gesture, 0 when not given.
-/// A finger other than 0 needs the emulator's gRPC service.
+/// A finger other than 0 needs the emulator's gRPC service. Fingers stay
+/// down until their own up, so game controls can hold several at once.
 #[tauri::command]
 pub async fn send_pointer(
   device_id: String,
   phase: PointerPhase,
   at: TilePoint,
   finger: Option<u32>,
+  sync_group_id: Option<String>,
   devices: State<'_, DeviceStore>,
 ) -> Result<InputOutcome, String> {
-  let target = settle(&device_id, driver(&device_id, &devices).await)?;
-  let geometry = geometry_of(&target).await?;
+  let finger = finger.unwrap_or(0);
+  let leader = settle(&device_id, driver(&device_id, &devices).await)?;
+  let geometry = geometry_of(&leader).await?;
   let mapped = map_tile_point(at.tile, geometry, at.fit, at.x, at.y)?;
-  let mut lane = target.turn().await;
-  let placement = lane.placement(geometry).await;
-  let done = settle(
-    &device_id,
+  let step = |target: Arc<Driver>, point: DevicePoint, screen: Geometry| async move {
+    let mut lane = target.turn().await;
+    let placement = lane.placement(screen).await;
     lane
       .injector()
-      .pointer(phase, mapped.point, placement, finger.unwrap_or(0))
-      .await,
-  )?;
-  Ok(InputOutcome::single(
-    done,
-    vec![mapped.point],
+      .pointer(phase, point, placement, finger)
+      .await
+  };
+  let Some(group_id) = sync_group_id else {
+    let done = settle(
+      &device_id,
+      step(Arc::clone(&leader), mapped.point, geometry).await,
+    )?;
+    return Ok(InputOutcome::single(
+      done,
+      vec![mapped.point],
+      Some(geometry),
+      mapped.inside,
+    ));
+  };
+
+  let plan = plan_for(
+    &device_id,
+    Some(&group_id),
+    &[mapped.point],
     Some(geometry),
-    mapped.inside,
-  ))
+    &devices,
+  )
+  .await?;
+  let followers = resolve_followers(&plan, &devices).await;
+  let mut outcome = start_outcome(&plan, Some(geometry), mapped.inside);
+  let done = settle(
+    &device_id,
+    step(Arc::clone(&leader), mapped.point, geometry).await,
+  )?;
+  outcome.delivered.push(done);
+  let fanned = futures_util::future::join_all(followers.into_iter().map(|resolved| async move {
+    match resolved {
+      Ok((target, points)) => {
+        let point = points.first().copied().unwrap_or(mapped.point);
+        let screen = frames::geometry_cache()
+          .get(target.injector().device_id(), frames::GEOMETRY_MAX_AGE)
+          .unwrap_or(geometry);
+        let id = target.injector().device_id().to_string();
+        (id, step(target, point, screen).await)
+      }
+      Err((device_id, error)) => (device_id, Err(error)),
+    }
+  }))
+  .await;
+  collect(&mut outcome, fanned);
+  Ok(outcome)
 }
 
 /// Scroll a device as a wheel does: the content moves from `from` to `to`
@@ -855,7 +896,7 @@ mod tests {
     assert_async_5(send_touch);
     assert_async_6(send_swipe);
     assert_async_6(send_key);
-    assert_async_5(send_pointer);
+    assert_async_6(send_pointer);
     assert_async_4(send_scroll);
     assert_async_4(send_text);
     assert_async_2(create_sync_group);

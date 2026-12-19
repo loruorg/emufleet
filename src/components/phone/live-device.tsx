@@ -7,6 +7,13 @@ import { useTranslation } from "react-i18next";
 import { useTileInput } from "@/components/canvas/use-tile-input";
 import { BARRIERS, firstPending } from "@/components/fleet-strip/barriers";
 import { Power } from "@/components/icons";
+import { EditorOverlay } from "@/components/keymap/editor-overlay";
+import { EditorPanel } from "@/components/keymap/editor-panel";
+import { useKeymapEditor } from "@/components/keymap/editor-state";
+import { GameBar } from "@/components/keymap/game-bar";
+import { KeyHints } from "@/components/keymap/hints";
+import { useEditing, useKeymaps } from "@/components/keymap/store";
+import { useKeymap } from "@/components/keymap/use-keymap";
 import { PendingMark } from "@/components/motion/pending-mark";
 import { Pill } from "@/components/phone/screen";
 import { rotationChannel } from "@/hooks/use-device-state";
@@ -78,12 +85,21 @@ export function LiveDevice({
   const frame = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
   const poster = useRef<HTMLCanvasElement>(null);
-  const input = useTileInput(device, armed, glass);
+  const editing = useEditing(device.id);
+  const input = useTileInput(device, armed && !editing, glass);
   const [captured, setCaptured] = useState(false);
 
   const width = stream.width || preset?.width || 9;
   const height = stream.height || preset?.height || 19.5;
   const ratio = width / height;
+  const keymap = useKeymap(device.id, armed, glass, ratio, input.push);
+  const editor = useKeymapEditor(
+    device.id,
+    editing,
+    keymap.package,
+    keymap.profile,
+  );
+  const { settings: keymapSettings } = useKeymaps();
   const landscape = ratio > 1;
   const frameHeight = settings.deviceFullHeight ? FULL_HEIGHT : FRAME_HEIGHT;
 
@@ -115,13 +131,28 @@ export function LiveDevice({
         }
         aria-describedby={captured ? `${device.id}-captured` : undefined}
         onFocus={() => setCaptured(armed)}
-        onBlur={() => setCaptured(false)}
-        onPointerDown={input.onPointerDown}
+        onBlur={() => {
+          setCaptured(false);
+          keymap.onBlur();
+        }}
+        onPointerDown={(event) => {
+          if (editing || keymap.onPointerDown(event)) return;
+          input.onPointerDown(event);
+        }}
         onPointerMove={input.onPointerMove}
-        onPointerUp={input.onPointerUp}
+        onPointerUp={(event) => {
+          if (keymap.onPointerUp(event)) return;
+          input.onPointerUp(event);
+        }}
         onPointerCancel={input.onPointerCancel}
         onKeyDown={(event) => {
-          if (input.onKeyDown(event)) event.stopPropagation();
+          if (editing) return;
+          if (keymap.onKeyDown(event) || input.onKeyDown(event)) {
+            event.stopPropagation();
+          }
+        }}
+        onKeyUp={(event) => {
+          if (keymap.onKeyUp(event)) event.stopPropagation();
         }}
         className={cn(
           "bg-ground relative w-full touch-none overflow-hidden rounded-[1.75rem] outline-none select-none",
@@ -176,13 +207,43 @@ export function LiveDevice({
           </GlassNote>
         ) : null}
 
+        {keymap.playing && keymap.profile ? (
+          <KeyHints
+            profile={keymap.profile}
+            mode={keymapSettings.hints}
+            aiming={keymap.aiming}
+          />
+        ) : null}
+        {editing && armed ? <EditorOverlay editor={editor} /> : null}
+
         {captured ? <CaptureRing reduced={reduced} /> : null}
       </div>
     </div>
   );
 
+  const game = armed ? (
+    editing ? (
+      <div
+        className={cn(
+          "flex w-full justify-center",
+          fill && "max-h-[45dvh] shrink-0 overflow-y-auto",
+        )}
+      >
+        <EditorPanel
+          deviceId={device.id}
+          pkg={keymap.package}
+          editor={editor}
+          onSaved={keymap.refresh}
+        />
+      </div>
+    ) : (
+      <GameBar deviceId={device.id} keymap={keymap} />
+    )
+  ) : null;
+
   const below = (
     <>
+      {game}
       <Caption
         id={`${device.id}-captured`}
         captured={captured}
