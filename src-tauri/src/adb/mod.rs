@@ -233,6 +233,15 @@ pub async fn capture_async(command: Command, timeout: Duration) -> Result<Captur
     .map_err(AdbError::from)
 }
 
+/// Refuse a command for a paused device at once. adb keeps a paused
+/// device's transport, so the command would wait until the device resumes.
+pub fn refuse_if_paused(serial: &Serial) -> Result<(), AdbError> {
+  match crate::vmstate::refusal(serial.as_str()) {
+    Some(reason) => Err(AdbError::Rejected(reason)),
+    None => Ok(()),
+  }
+}
+
 /// A resolved `adb` executable, and the only thing that builds a `Command` for
 /// it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,6 +301,11 @@ impl Adb {
     args: &[&str],
     timeout: Duration,
   ) -> Result<Captured, AdbError> {
+    // `emu` goes to the emulator console, which answers while the guest is
+    // paused.
+    if args.first() != Some(&"emu") {
+      refuse_if_paused(serial)?;
+    }
     let mut command = self.targeted(serial);
     command.args(args);
     capture_async(command, timeout).await

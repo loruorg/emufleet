@@ -354,6 +354,7 @@ async fn run(
   id: &str,
   deadline: Duration,
 ) -> Result<Captured, AdbError> {
+  super::refuse_if_paused(serial)?;
   let verb = args.first().cloned().unwrap_or_default();
   let (sender, receiver) = tokio::sync::oneshot::channel();
   let sink = Arc::new(Collect {

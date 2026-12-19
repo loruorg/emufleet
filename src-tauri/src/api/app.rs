@@ -226,6 +226,7 @@ async fn run(app: AppHandle, op: Op) -> Result<Outcome, ApiError> {
     Op::Network(op) => super::network::run(&app, op).await,
     Op::Lifecycle(op) => super::lifecycle::run(&app, op).await,
     Op::Macros(op) => super::macros::run(&app, op).await,
+    Op::Extras(op) => super::extras::run(&app, op).await,
     Op::DeleteRoute(a) => {
       commands::egress_delete(a.route_id.clone(), app.state())
         .await

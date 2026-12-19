@@ -8,9 +8,10 @@ const C = 2 * Math.PI * R;
 /**
  * Status by form, never by hue: a solid disc runs, a filling ring boots (also
  * while the device is slow to answer), a dashed ring is stopping, an empty
- * ring is stopped, a struck ring failed. A running disc keeps a slow ring
- * breathing out of it, which is the only motion here and means "live". A
- * status this build does not know shows as an empty ring.
+ * ring is stopped, a struck ring failed, a ring with two bars is paused. A
+ * running disc keeps a slow ring breathing out of it, which is the only
+ * motion here and means "live". A status this build does not know shows as
+ * an empty ring.
  */
 export function StatusDot({
   status: given,
@@ -67,6 +68,14 @@ export function StatusDot({
           strokeDashoffset={C * (1 - Math.max(0.08, progress))}
           transform="rotate(-90 7 7)"
           className="status-arc"
+        />
+      ) : null}
+      {status === "paused" ? (
+        <path
+          d="M5.6 5v4M8.4 5v4"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
         />
       ) : null}
       {status === "error" ? (

@@ -10,9 +10,11 @@ mod config;
 mod console;
 mod device;
 mod devsettings;
+mod eco;
 mod eggs;
 mod egress;
 mod emulator;
+mod extras;
 mod fingerprint;
 mod fleet;
 mod grpc;
@@ -31,6 +33,7 @@ mod store;
 mod stream;
 mod tunnel;
 mod updater;
+mod vmstate;
 mod widgets;
 mod windows;
 
@@ -179,6 +182,7 @@ pub fn run() {
           .mark_reconciled();
         runtime::watcher::spawn(handle);
       });
+      eco::watch::spawn(app.handle().clone());
       // Warm the host preflight off the UI thread. It spawns `emulator-check`
       // and `emulator -help-gpu`, and its answers are needed by the very first
       // `create_device` (for `hw.gpu.mode`) and every launch (for `-gpu`).
@@ -541,6 +545,24 @@ pub fn run() {
       commands::updater_download,
       commands::updater_restart,
       commands::updater_open_release,
+      // Pause, eco mode and the device extras.
+      commands::pause_device,
+      commands::resume_device,
+      commands::paused_devices,
+      commands::eco_settings,
+      commands::set_eco_mode,
+      commands::set_device_fps_limit,
+      commands::eco_levels,
+      commands::device_window_prefs,
+      commands::set_device_window_prefs,
+      commands::sync_device_window_prefs,
+      commands::shake_device,
+      commands::open_device_link,
+      commands::device_cameras,
+      commands::set_device_cameras,
+      commands::list_webcams,
+      commands::plan_media_import,
+      commands::import_media,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application");

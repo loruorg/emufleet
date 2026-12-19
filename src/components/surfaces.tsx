@@ -2,7 +2,9 @@
 
 import { ConnectSurface } from "@/components/connect";
 import { CreateSurface } from "@/components/create";
+import { EcoSurface } from "@/components/eco";
 import { EggsSurface } from "@/components/eggs";
+import { ExtrasSurface } from "@/components/extras";
 import { FleetSurface } from "@/components/fleet";
 import { ImagesSurface } from "@/components/images";
 import { AppsSurface } from "@/components/inspector/apps";
@@ -14,6 +16,7 @@ import { KeymapSurface } from "@/components/keymap";
 import { MacrosSurface } from "@/components/macros";
 import { RoutesSurface } from "@/components/routes";
 import { SettingsSurface } from "@/components/settings";
+import { VmStateSurface } from "@/components/vmstate";
 import { WindowsSurface } from "@/components/windows";
 
 /**
@@ -47,6 +50,9 @@ export function Surfaces() {
       <EggsSurface />
       <WindowsSurface />
       <KeymapSurface />
+      <VmStateSurface />
+      <EcoSurface />
+      <ExtrasSurface />
     </>
   );
 }

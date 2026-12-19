@@ -3,6 +3,7 @@
 import type { TFunction } from "i18next";
 import { useEffect, useId, useState } from "react";
 
+import { CameraRows } from "@/components/extras/camera-rows";
 import { AudioRows } from "@/components/inspector/device/audio-rows";
 import {
   ErrorNote,
@@ -387,6 +388,8 @@ export function HardwareBody({ device, t }: { device: Device; t: TFunction }) {
           ) : null}
         </div>
       ) : null}
+
+      <CameraRows device={device} t={t} />
 
       <Rows>
         <Fact

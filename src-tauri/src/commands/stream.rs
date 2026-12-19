@@ -165,7 +165,10 @@ pub async fn start_device_stream(
   devices: State<'_, DeviceStore>,
 ) -> Result<StreamId, String> {
   let app = webview.app_handle().clone();
-  let interval = frames::interval_for_fps(fps.unwrap_or(DEFAULT_TILE_FPS))?;
+  let asked = fps.unwrap_or(DEFAULT_TILE_FPS);
+  frames::interval_for_fps(asked)?;
+  // Under the device's frame rate limit (`crate::eco`).
+  let interval = frames::interval_for_fps(crate::eco::fps_for(webview.label(), &device_id, asked))?;
   let driver = settle(&device_id, driver(&device_id, &devices).await)?;
   let port = devices.get(&device_id).map_or(0, |device| device.port);
   let alive: Liveness = {
@@ -220,7 +223,8 @@ pub async fn stop_device_stream(device_id: String, webview: Webview) -> Result<(
 /// than left to finish it, which is what makes "focus this tile" feel instant.
 #[tauri::command]
 pub async fn set_stream_rate(device_id: String, fps: f64, webview: Webview) -> Result<(), String> {
-  let interval = frames::interval_for_fps(fps)?;
+  frames::interval_for_fps(fps)?;
+  let interval = frames::interval_for_fps(crate::eco::fps_for(webview.label(), &device_id, fps))?;
   if streams().set_rate(webview.label(), &device_id, interval) {
     Ok(())
   } else {

@@ -1,0 +1,26 @@
+{
+  "eco": {
+    "mode": "Eco mode for devices in the background",
+    "modeNote": "A device that no window shows gets a low process priority after 5 seconds. Its normal priority comes back when a window shows it again.",
+    "saveFailed": "The setting was not saved",
+    "section": {
+      "title": "Live view",
+      "limit": "Frame rate limit",
+      "limitNote": "The most frames each second that the live view shows for this device.",
+      "noLimit": "No limit",
+      "fps": "{{value}} fps",
+      "priority": "Process priority",
+      "normal": "Normal",
+      "background": "Low, in the background",
+      "ecoOff": "Eco mode is off. Turn it on in Settings.",
+      "summaryLimit": "{{value}} fps",
+      "summaryBackground": "Background"
+    },
+    "commands": {
+      "on": "Turn on eco mode",
+      "off": "Turn off eco mode",
+      "turnedOn": "Eco mode is on",
+      "turnedOff": "Eco mode is off"
+    }
+  }
+}

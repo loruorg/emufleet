@@ -1,0 +1,28 @@
+{
+  "common": {
+    "status": {
+      "paused": "Paused"
+    }
+  },
+  "vmstate": {
+    "pause": "Pause",
+    "resume": "Resume",
+    "pausedNote": "Paused. The device keeps its state and uses almost no CPU.",
+    "pauseFailed": "{{name}} did not pause",
+    "resumeFailed": "{{name}} did not resume",
+    "needsRunning": "Start the device first.",
+    "commands": {
+      "pause": "Pause device",
+      "resume": "Resume device"
+    },
+    "needsResume": "Resume the device first."
+  },
+  "ops": {
+    "batch": {
+      "operation": {
+        "pause": "Pause",
+        "resume": "Resume"
+      }
+    }
+  }
+}

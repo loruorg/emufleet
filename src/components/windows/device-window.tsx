@@ -7,12 +7,18 @@ import { currentMonitor } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useWindowDrop } from "@/components/extras/media-drop";
 import { barrierMask, barrierScore } from "@/components/fleet-strip/barriers";
 import { MacroMenu } from "@/components/macros/menu";
 import { DeviceKeys } from "@/components/phone/device-keys";
 import { LiveDevice } from "@/components/phone/live-device";
 import { PowerButton } from "@/components/phone/power-button";
 import { StatusDot } from "@/components/phone/status-dot";
+import {
+  LeaveFullScreen,
+  useWindowPrefs,
+  WindowControls,
+} from "@/components/windows/window-controls";
 import { focusStreams } from "@/hooks/stream-plan";
 import { useStreams, useTileStream } from "@/hooks/use-device-stream";
 import {
@@ -23,8 +29,10 @@ import {
   useFleetSync,
 } from "@/hooks/use-devices";
 import { useDeviceActions, useDevicePresets } from "@/hooks/use-fleet";
+import { usePaused } from "@/hooks/use-paused";
 import { usePlatformMark } from "@/hooks/use-platform-mark";
 import { useWindowVisible } from "@/hooks/use-window-visible";
+import { shownStatus } from "@/lib/paused";
 import type { Device } from "@/types/device";
 
 /** What this window shows, from `device_window_target`. */
@@ -98,6 +106,9 @@ function Held({ deviceId, start }: { deviceId: string; start: boolean }) {
   const presets = useDevicePresets();
   const actions = useDeviceActions(refreshFleet);
   const visible = useWindowVisible();
+  const paused = usePaused(deviceId);
+  const windowPrefs = useWindowPrefs();
+  useWindowDrop(device);
 
   useStreams(visible ? focusStreams(device) : [], device ? [device] : []);
   useStartRequests(device, deviceId, start, actions.start);
@@ -124,8 +135,29 @@ function Held({ deviceId, start }: { deviceId: string; start: boolean }) {
     );
   }
 
-  const status: string = device.status;
+  const status = shownStatus(device.status, paused);
   const passed = barrierScore(event, device.status);
+  const live = (
+    <LiveDevice
+      device={device}
+      preset={presets[device.preset_id]}
+      ladder={barrierMask(event, device.status)}
+      busy={actions.busy.has(device.id)}
+      onStart={() => void actions.start(device)}
+      fill
+    />
+  );
+
+  if (windowPrefs.prefs.fullScreen) {
+    // The phone on black, at its own shape. Esc, F11 or the corner button
+    // leave.
+    return (
+      <main className="relative flex min-h-0 flex-1 flex-col bg-(--black) pt-3">
+        <LeaveFullScreen onLeave={() => windowPrefs.setFullScreen(false)} />
+        {live}
+      </main>
+    );
+  }
 
   return (
     <>
@@ -133,7 +165,7 @@ function Held({ deviceId, start }: { deviceId: string; start: boolean }) {
         data-tauri-drag-region
         className="phone-status flex shrink-0 items-center gap-2"
       >
-        <StatusDot status={device.status} progress={passed / 4} size={10} />
+        <StatusDot status={status} progress={passed / 4} size={10} />
         <span
           data-tauri-drag-region
           className="text-ink min-w-0 truncate text-sm"
@@ -142,24 +174,22 @@ function Held({ deviceId, start }: { deviceId: string; start: boolean }) {
         </span>
         <span
           data-tauri-drag-region
-          className="text-muted min-w-0 flex-1 truncate text-xs"
+          className="text-muted flex-1 shrink-0 text-xs whitespace-nowrap"
         >
           {status === "booting"
             ? t("phone.fleet.booting", { passed })
             : t(`common.status.${status}`)}
         </span>
         <MacroMenu device={device} />
+        <WindowControls
+          prefs={windowPrefs.prefs}
+          onPin={windowPrefs.setPinned}
+          onFullScreen={windowPrefs.setFullScreen}
+        />
         <PowerButton device={device} actions={actions} />
       </div>
       <main className="flex min-h-0 flex-1 flex-col">
-        <LiveDevice
-          device={device}
-          preset={presets[device.preset_id]}
-          ladder={barrierMask(event, device.status)}
-          busy={actions.busy.has(device.id)}
-          onStart={() => void actions.start(device)}
-          fill
-        />
+        {live}
         <DeviceKeys
           device={device}
           onShot={() => void actions.screenshot(device)}

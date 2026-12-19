@@ -12,7 +12,10 @@ import enCanvas from "./locales/en/canvas.json";
 import enCommon from "./locales/en/common.json";
 import enConnect from "./locales/en/connect.json";
 import enCreate from "./locales/en/create.json";
+import enDeviceWindow from "./locales/en/device-window.json";
+import enEco from "./locales/en/eco.json";
 import enEggs from "./locales/en/eggs.json";
+import enExtras from "./locales/en/extras.json";
 import enFleet from "./locales/en/fleet.json";
 import enImages from "./locales/en/images.json";
 import enInspectorApps from "./locales/en/inspector-apps.json";
@@ -35,6 +38,7 @@ import enSetup from "./locales/en/setup.json";
 import enShell from "./locales/en/shell.json";
 import enShellMotion from "./locales/en/shell-motion.json";
 import enUpdater from "./locales/en/updater.json";
+import enVmstate from "./locales/en/vmstate.json";
 import enWindows from "./locales/en/windows.json";
 
 export const SUPPORTED_LANGUAGES = [
@@ -95,7 +99,10 @@ const enResources = [
   enCommon,
   enConnect,
   enCreate,
+  enDeviceWindow,
+  enEco,
   enEggs,
+  enExtras,
   enFleet,
   enImages,
   enInspectorApps,
@@ -118,6 +125,7 @@ const enResources = [
   enShell,
   enShellMotion,
   enUpdater,
+  enVmstate,
   enWindows,
 ] as const;
 

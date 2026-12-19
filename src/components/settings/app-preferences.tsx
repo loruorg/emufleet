@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { EcoModeControl } from "@/components/eco/eco-setting";
 import { Group, Switch } from "@/components/phone/screen";
 import {
   Note,
@@ -47,6 +48,7 @@ export function FleetDefaultsGroup() {
       <BootPolicyControl settings={settings} />
       <EmulatorWindowControl settings={settings} />
       <TileRateControl settings={settings} />
+      <EcoModeControl />
       <DownloadsControl settings={settings} />
     </Group>
   );

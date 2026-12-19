@@ -25,6 +25,7 @@ pub mod auth;
 pub mod backend;
 pub mod bridge;
 mod config;
+mod extras;
 mod hardware;
 mod image;
 mod input;

@@ -59,7 +59,7 @@ After that, EmuFleet opens straight to your fleet.
   APK install by drag and drop, files, logcat and a shell.
 - Per-device routes through HTTP, HTTPS, SOCKS, Shadowsocks, VLESS, VMess,
   Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
-- A local API and MCP server with 54 tools for scripts and AI agents. One tap
+- A local API and MCP server with 60 tools for scripts and AI agents. One tap
   adds EmuFleet to 31 AI clients. See [docs/api.md](docs/api.md).
 - Light and dark themes, keyboard shortcuts and a command palette.
 

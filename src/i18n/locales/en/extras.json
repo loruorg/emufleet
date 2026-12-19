@@ -1,0 +1,59 @@
+{
+  "extras": {
+    "shake": {
+      "label": "Shake",
+      "note": "A short burst on the accelerometer. Apps read it as a shake.",
+      "action": "Shake",
+      "done": "{{name}} was shaken",
+      "failed": "{{name}} was not shaken",
+      "command": "Shake device"
+    },
+    "link": {
+      "menu": "Open link",
+      "command": "Open link in device",
+      "title": "Open a link in {{name}}",
+      "body": "A web link or a deep link, such as https://example.com or myapp://product/42.",
+      "field": "Link",
+      "placeholder": "https://example.com",
+      "open": "Open",
+      "cancel": "Cancel",
+      "opened": "Opened in {{name}}",
+      "failed": "The link did not open"
+    },
+    "camera": {
+      "title": "Cameras",
+      "front": "Front camera",
+      "back": "Back camera",
+      "emulated": "Emulated",
+      "virtualScene": "Virtual scene",
+      "webcam": "Webcam: {{name}}",
+      "none": "None",
+      "nextStart": "A change applies at the next start.",
+      "saved": "Applies at the next start of {{name}}",
+      "failed": "The camera was not changed",
+      "readFailed": "The cameras could not be read"
+    },
+    "gallery": {
+      "devices": "{{count}} devices",
+      "added_one": "Added {{count}} file to {{target}}",
+      "added_other": "Added {{count}} files to {{target}}",
+      "copied_one": "Copied {{count}} file to Download on {{target}}",
+      "copied_other": "Copied {{count}} files to Download on {{target}}",
+      "failed_one": "{{count}} file was not copied",
+      "failed_other": "{{count}} files were not copied",
+      "notRunning": "Start {{name}} before you drop files on it.",
+      "installed": "Installed on {{name}}",
+      "installFailed": "The app was not installed on {{name}}",
+      "dropMedia_one": "{{count}} photo or video",
+      "dropMedia_other": "{{count}} photos and videos",
+      "dropFiles_one": "{{count}} file",
+      "dropFiles_other": "{{count}} files",
+      "titleOne": "Copy to {{name}}",
+      "titleMany": "Copy to {{count}} devices",
+      "where": "Photos and videos go to the gallery. Other files go to Download.",
+      "skipped_one": "{{count}} folder is not copied",
+      "skipped_other": "{{count}} folders are not copied",
+      "foldersHint": "Drop the files, not the folder."
+    }
+  }
+}

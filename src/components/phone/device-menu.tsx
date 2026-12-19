@@ -3,7 +3,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon, type IconProps } from "@/components/icons";
+import { useExtraMenuRows } from "@/components/extras/menu-rows";
+import { Icon, type IconName, type IconProps } from "@/components/icons";
 import { Mark } from "@/components/icons/mark";
 import { Pill, RoundButton, Row, Switch } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
@@ -53,6 +54,7 @@ export function DeviceMenu({
   const busy = actions.busy.has(device.id);
   const running = status === "running";
   const stopped = status === "stopped" || status === "error";
+  const extras = useExtraMenuRows(device, () => setSheet(null));
 
   return (
     <>
@@ -79,6 +81,7 @@ export function DeviceMenu({
               void openDeviceWindow(device.id, stopped);
             },
           },
+          ...extras,
           {
             key: "restart",
             icon: "restart",
@@ -140,7 +143,7 @@ export function DeviceMenu({
 
 interface MenuRow {
   key: string;
-  icon: "window" | "restart" | "settings" | "disk" | "trash";
+  icon: IconName;
   label: string;
   /** Why the row cannot run now, or `null` when it can. */
   reason: string | null;
