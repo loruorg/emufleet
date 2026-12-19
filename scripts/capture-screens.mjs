@@ -11,8 +11,10 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readdir } from "node:fs/promises";
 import { createServer } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -354,6 +356,52 @@ function stopDev(child) {
   }
 }
 
+/**
+ * Headless Chromium. When the build that this playwright-core expects is not
+ * installed (its download can be blocked), use the newest headless shell in
+ * the Playwright cache.
+ */
+async function launchBrowser() {
+  const options = {
+    headless: true,
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  };
+  try {
+    return await chromium.launch(options);
+  } catch (error) {
+    const executablePath = await newestHeadlessShell();
+    if (!executablePath) throw error;
+    console.log(`using ${executablePath}`);
+    return chromium.launch({ ...options, executablePath });
+  }
+}
+
+async function newestHeadlessShell() {
+  const cache =
+    process.platform === "darwin"
+      ? path.join(os.homedir(), "Library/Caches/ms-playwright")
+      : process.platform === "win32"
+        ? path.join(os.homedir(), "AppData/Local/ms-playwright")
+        : path.join(os.homedir(), ".cache/ms-playwright");
+  const builds = (await readdir(cache).catch(() => []))
+    .filter((name) => name.startsWith("chromium_headless_shell-"))
+    .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+  for (const build of builds) {
+    const root = path.join(cache, build);
+    for (const dir of await readdir(root).catch(() => [])) {
+      const binary = path.join(
+        root,
+        dir,
+        process.platform === "win32"
+          ? "chrome-headless-shell.exe"
+          : "chrome-headless-shell",
+      );
+      if (existsSync(binary)) return binary;
+    }
+  }
+  return null;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const out = path.resolve(args.out);
@@ -371,10 +419,13 @@ async function main() {
     process.exit(130);
   });
 
-  const browser = await chromium.launch({
-    headless: true,
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  });
+  let browser;
+  try {
+    browser = await launchBrowser();
+  } catch (error) {
+    stop();
+    throw error;
+  }
   const failures = [];
   try {
     for (const theme of args.themes) {
