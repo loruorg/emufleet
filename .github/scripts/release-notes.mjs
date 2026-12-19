@@ -71,6 +71,8 @@ ${rows.join("\n")}
 macOS, with Homebrew:
 
 \`\`\`sh
+brew tap loruorg/tap
+brew trust loruorg/tap
 brew install --cask loruorg/tap/emufleet
 \`\`\`
 

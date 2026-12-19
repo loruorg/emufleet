@@ -76,7 +76,9 @@ The release workflow cannot write to other repositories. Two repositories
 poll the release every 3 hours instead, with their own `GITHUB_TOKEN`:
 
 - `loruorg/homebrew-tap`: `Casks/emufleet.rb`, from `packaging/homebrew-tap/`.
-  `brew install --cask loruorg/tap/emufleet`
+  `brew tap loruorg/tap`, `brew trust loruorg/tap`, then
+  `brew install --cask loruorg/tap/emufleet`. Homebrew 7 loads casks only
+  from a trusted tap.
 - `loruorg/scoop-bucket`: `bucket/emufleet.json`, from
   `packaging/scoop-bucket/`.
   `scoop bucket add loruorg https://github.com/loruorg/scoop-bucket`, then

@@ -81,6 +81,8 @@ All files, with their SHA-256 sums, are on the
 [releases page](https://github.com/loruorg/emufleet/releases/latest).
 
 ```sh
+brew tap loruorg/tap
+brew trust loruorg/tap
 brew install --cask loruorg/tap/emufleet              # macOS
 scoop bucket add loruorg https://github.com/loruorg/scoop-bucket
 scoop install loruorg/emufleet                        # Windows
