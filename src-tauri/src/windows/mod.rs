@@ -9,6 +9,8 @@
 //! asks about live devices, and a quit closes every other window with it.
 //! Closing any other window closes only that window and stops its streams.
 
+pub mod prefs;
+
 use crate::catalog::find_preset;
 use crate::device::{Device, DeviceStore};
 use serde::Serialize;
@@ -125,6 +127,7 @@ pub fn open_device(app: &AppHandle, device: &Device, start: bool) -> Result<(), 
   }
   let screen = find_preset(&device.preset_id).map_or(FALLBACK_SCREEN, |p| (p.width, p.height));
   let (width, height) = device_window_size(screen);
+  let kept = prefs::get(&device.id);
   let built = styled(WebviewWindowBuilder::new(
     app,
     &label,
@@ -133,6 +136,8 @@ pub fn open_device(app: &AppHandle, device: &Device, start: bool) -> Result<(), 
   .title(&device.display_name)
   .inner_size(width, height)
   .min_inner_size(320.0, 480.0)
+  .always_on_top(kept.pinned)
+  .fullscreen(kept.full_screen)
   .build();
   if let Err(error) = built {
     pending_starts().remove(&label);

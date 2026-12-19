@@ -33,9 +33,11 @@ import {
   useFleetAnnouncer,
 } from "@/hooks/use-fleet";
 import { useMotionReduced } from "@/hooks/use-motion-preference";
+import { usePaused, usePausedIds } from "@/hooks/use-paused";
 import { useWindowVisible } from "@/hooks/use-window-visible";
 import { androidName } from "@/lib/android";
 import { isMacPlatform, serialFor } from "@/lib/format";
+import { shownStatus } from "@/lib/paused";
 import { openFleetWindow } from "@/lib/windows";
 import type { Device, DevicePreset } from "@/types/device";
 
@@ -69,6 +71,7 @@ export function FleetHome() {
   } = useShell();
   const devices = useDevices();
   const bootStatus = useBootReports();
+  const pausedIds = usePausedIds();
   const loading = useFleetLoading();
   const health = useFleetHealth();
   const presets = useDevicePresets();
@@ -301,7 +304,10 @@ export function FleetHome() {
                 }
                 icon={
                   <StatusDot
-                    status={device.status}
+                    status={shownStatus(
+                      device.status,
+                      pausedIds.has(device.id),
+                    )}
                     progress={
                       barrierScore(
                         bootStatus[device.id] ?? null,
@@ -311,7 +317,7 @@ export function FleetHome() {
                   />
                 }
                 label={device.display_name}
-                description={`${androidName(device.api_level)} · ${t(`common.status.${device.status}`)}`}
+                description={`${androidName(device.api_level)} · ${t(`common.status.${shownStatus(device.status, pausedIds.has(device.id))}`)}`}
                 detail={
                   device.status === "stopped" ? null : serialFor(device.port)
                 }
@@ -381,11 +387,12 @@ function FrontCard({
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
+  const shown = shownStatus(device.status, usePaused(device.id));
   const stopped = device.status === "stopped" || device.status === "error";
   const state =
     device.status === "booting"
       ? t("phone.fleet.booting", { passed })
-      : t(`common.status.${device.status}`);
+      : t(`common.status.${shown}`);
 
   return (
     <div className="px-5 pt-4 pb-6">
@@ -398,7 +405,7 @@ function FrontCard({
             {device.display_name}
           </h3>
           <p className="text-muted mt-1 flex items-center gap-2 text-sm">
-            <StatusDot status={device.status} progress={passed / 4} />
+            <StatusDot status={shown} progress={passed / 4} />
             <span>{state}</span>
             <span aria-hidden="true">·</span>
             <span>{androidName(device.api_level)}</span>

@@ -261,7 +261,9 @@ export type BatchOperation =
   | { kind: "snapshotDelete"; name: string }
   | { kind: "installApk"; apkPath: string; options?: InstallOptions }
   | { kind: "wipe" }
-  | { kind: "setProperty"; key: string; value: string };
+  | { kind: "setProperty"; key: string; value: string }
+  | { kind: "pause" }
+  | { kind: "resume" };
 
 /**
  * Where one device has got to.

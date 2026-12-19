@@ -4,8 +4,11 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { StatusDot } from "@/components/phone/status-dot";
+import { PausedVeil } from "@/components/vmstate/paused-veil";
 import { subscribePicture, useTileStream } from "@/hooks/use-device-stream";
 import { useDevicePresets } from "@/hooks/use-fleet";
+import { usePaused } from "@/hooks/use-paused";
+import { shownStatus } from "@/lib/paused";
 import { cn } from "@/lib/utils";
 import type { Device, DevicePreset } from "@/types/device";
 
@@ -64,7 +67,8 @@ function Tile({
   const stream = useTileStream(device.id);
   const width = stream.width || preset?.width || 9;
   const height = stream.height || preset?.height || 19.5;
-  const status = t(`common.status.${device.status}`);
+  const shown = shownStatus(device.status, usePaused(device.id));
+  const status = t(`common.status.${shown}`);
 
   return (
     <button
@@ -92,10 +96,11 @@ function Tile({
               {status}
             </span>
           )}
+          <PausedVeil device={device} compact />
         </span>
       </span>
       <span className="flex w-full min-w-0 items-center gap-1.5 px-1">
-        <StatusDot status={device.status} size={10} />
+        <StatusDot status={shown} size={10} />
         <span className="text-ink min-w-0 flex-1 truncate text-xs">
           {device.display_name}
         </span>

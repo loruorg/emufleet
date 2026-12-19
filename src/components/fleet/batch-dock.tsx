@@ -5,12 +5,13 @@ import { useTranslation } from "react-i18next";
 
 import { specFromSelection } from "@/components/fleet/sync-model";
 import { createSyncGroup } from "@/components/fleet/sync-store";
-import { Play, Stop } from "@/components/icons";
+import { Pause, Play, Stop } from "@/components/icons";
 import { Pill } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import { refreshFleet } from "@/hooks/use-devices";
 import { messageOf } from "@/hooks/use-fleet";
 import { runBatch } from "@/hooks/use-ops";
+import { usePausedIds } from "@/hooks/use-paused";
 import { startHeadless } from "@/hooks/use-settings";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import type { Device } from "@/types/device";
@@ -42,6 +43,12 @@ export function BatchDock({
   const [busy, setBusy] = useState(false);
   const startable = devices.filter((device) => STARTABLE.has(device.status));
   const stoppable = devices.filter((device) => STOPPABLE.has(device.status));
+  // One control: Pause while a selected device runs, else Resume.
+  const pausedIds = usePausedIds();
+  const running = devices.filter((device) => device.status === "running");
+  const pausable = running.filter((device) => !pausedIds.has(device.id));
+  const resumable = running.filter((device) => pausedIds.has(device.id));
+  const pausing = pausable.length > 0 || resumable.length === 0;
   const leader = devices.find((device) => device.id === focusedId);
 
   const batch = async (run: () => Promise<unknown>) => {
@@ -120,6 +127,21 @@ export function BatchDock({
         >
           <Stop className="size-4" />
           {t("fleet.stop")}
+        </Pill>
+        <Pill
+          tone="soft"
+          className="flex-1"
+          disabled={busy || (pausing ? pausable : resumable).length === 0}
+          onClick={() =>
+            void batch(() =>
+              pausing
+                ? runBatch({ kind: "pause" }, pausable)
+                : runBatch({ kind: "resume" }, resumable),
+            )
+          }
+        >
+          {pausing ? <Pause className="size-4" /> : <Play className="size-4" />}
+          {pausing ? t("vmstate.pause") : t("vmstate.resume")}
         </Pill>
         <Pill
           tone="soft"

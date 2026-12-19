@@ -186,6 +186,7 @@ pub async fn run(
   timeout: Duration,
 ) -> Result<Captured, AdbError> {
   check_args(args)?;
+  super::refuse_if_paused(serial)?;
   let mut command = adb.targeted(serial);
   command.arg("shell").arg(command_line(args, quoting));
   super::capture_async(command, timeout).await
@@ -224,6 +225,7 @@ pub async fn exec_out(
   timeout: Duration,
 ) -> Result<Captured, AdbError> {
   check_args(args)?;
+  super::refuse_if_paused(serial)?;
   let mut command = adb.targeted(serial);
   command.arg("exec-out").arg(command_line(args, quoting));
   super::capture_async(command, timeout).await

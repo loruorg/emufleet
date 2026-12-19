@@ -1,0 +1,26 @@
+/*
+ * Pause and the device window extras. The resting style is the finished
+ * state; the entrance is the only motion, and reduced motion turns it off.
+ */
+
+/* A paused device's glass: the last frame, dimmed, under the pause mark. */
+.paused-veil {
+  background: color-mix(in srgb, var(--black) 55%, transparent);
+  animation: paused-veil-in 150ms var(--ease-out);
+}
+
+@keyframes paused-veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+html[data-motion="reduced"] .paused-veil {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paused-veil {
+    animation: none;
+  }
+}

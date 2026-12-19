@@ -6,6 +6,7 @@
 //! then go through [`parse`], so the two surfaces cannot drift apart.
 
 use super::apps::{self, AppsOp};
+use super::extras::{self, ExtrasOp};
 use super::hardware::{self, HardwareOp};
 use super::image;
 use super::input::{self, InputOp};
@@ -65,6 +66,7 @@ pub enum Op {
   Hardware(HardwareOp),
   Network(NetworkOp),
   Lifecycle(LifecycleOp),
+  Extras(ExtrasOp),
 }
 
 /// For tools that take no arguments: anything but `{}` or nothing is refused.
@@ -437,6 +439,7 @@ pub fn parse(name: &str, value: Value) -> Result<Op, ParseError> {
     other if hardware::NAMES.contains(&other) => Op::Hardware(hardware::parse(other, value)?),
     other if network::NAMES.contains(&other) => Op::Network(network::parse(other, value)?),
     other if lifecycle::NAMES.contains(&other) => Op::Lifecycle(lifecycle::parse(other, value)?),
+    other if extras::NAMES.contains(&other) => Op::Extras(extras::parse(other, value)?),
     other => return Err(ParseError::UnknownTool(other.to_string())),
   };
   Ok(op)
@@ -813,6 +816,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
   .chain(hardware::tools())
   .chain(network::tools())
   .chain(lifecycle::tools())
+  .chain(extras::tools())
   .collect()
 });
 
@@ -838,6 +842,7 @@ mod tests {
           "values" => json!([1.0]),
           "path" | "local_path" => json!(absolute),
           "package" => json!("system-images;android-35;google_apis;x86_64"),
+          "url" => json!("https://example.com"),
           _ => json!("x"),
         };
         args.insert(key.to_string(), value);
@@ -859,7 +864,7 @@ mod tests {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), TOOLS.len());
-    assert_eq!(names.len(), 47);
+    assert_eq!(names.len(), 51);
   }
 
   #[test]

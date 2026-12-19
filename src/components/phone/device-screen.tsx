@@ -20,9 +20,11 @@ import {
 import { SurfaceBoundary } from "@/components/shell/surface-boundary";
 import { useBootReport, useDevice } from "@/hooks/use-devices";
 import { useDeviceActions, useDevicePresets } from "@/hooks/use-fleet";
+import { usePaused } from "@/hooks/use-paused";
 import { useWindowVisible } from "@/hooks/use-window-visible";
 import { androidName } from "@/lib/android";
 import { serialFor } from "@/lib/format";
+import { shownStatus } from "@/lib/paused";
 import type { Device } from "@/types/device";
 
 /** A mark for each built-in section; a section without one shows none. */
@@ -79,6 +81,7 @@ export function DeviceScreen({ id }: { id: string }) {
   const presets = useDevicePresets();
   const actions = useDeviceActions(refresh);
   const sections = inspectorSections.useEntries();
+  const paused = usePaused(id);
 
   const grouped = useMemo(() => {
     if (!device) return [];
@@ -124,10 +127,13 @@ export function DeviceScreen({ id }: { id: string }) {
       title={device.display_name}
       subtitle={
         <span className="flex items-center gap-2">
-          <StatusDot status={device.status} progress={passed / 4} />
+          <StatusDot
+            status={shownStatus(status, paused)}
+            progress={passed / 4}
+          />
           {status === "booting"
             ? t("phone.fleet.booting", { passed })
-            : t(`common.status.${status}`)}
+            : t(`common.status.${shownStatus(status, paused)}`)}
           <span aria-hidden="true">·</span>
           {androidName(device.api_level)}
           {live || stopping ? (

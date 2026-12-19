@@ -603,6 +603,11 @@ pub enum Verb {
   AvdPath,
   /// `avd windowtype` — answers `windowtype=headless` or `windowtype=qtwindow`.
   AvdWindowType,
+  /// `avd pause` — `pause the virtual device`. The process stays; `avd status`
+  /// then answers `virtual device is stopped`.
+  AvdPause,
+  /// `avd resume` — `resume the virtual device`.
+  AvdResume,
 
   // -- location -------------------------------------------------------------
   /// `geo fix <longitude> <latitude> [<altitude> [<satellites> [<velocity>]]]`.
@@ -892,6 +897,8 @@ impl Verb {
       | Self::AvdId
       | Self::AvdPath
       | Self::AvdWindowType
+      | Self::AvdPause
+      | Self::AvdResume
       | Self::SnapshotList
       | Self::SnapshotSave { .. }
       | Self::SnapshotLoad { .. }
@@ -975,6 +982,8 @@ impl Verb {
       | Self::AvdId
       | Self::AvdPath
       | Self::AvdWindowType
+      | Self::AvdPause
+      | Self::AvdResume
       | Self::PowerDisplay
       | Self::NetworkStatus
       | Self::NetworkCaptureStop
@@ -1236,6 +1245,8 @@ impl Verb {
       Self::AvdId => "avd id".to_string(),
       Self::AvdPath => "avd path".to_string(),
       Self::AvdWindowType => "avd windowtype".to_string(),
+      Self::AvdPause => "avd pause".to_string(),
+      Self::AvdResume => "avd resume".to_string(),
 
       Self::GeoFix {
         longitude,
@@ -2282,6 +2293,8 @@ pub(crate) mod tests {
     assert_eq!(Verb::AvdId.render(), "avd id");
     assert_eq!(Verb::AvdPath.render(), "avd path");
     assert_eq!(Verb::AvdWindowType.render(), "avd windowtype");
+    assert_eq!(Verb::AvdPause.render(), "avd pause");
+    assert_eq!(Verb::AvdResume.render(), "avd resume");
   }
 
   // -- fingerprint -----------------------------------------------------------
@@ -2753,6 +2766,8 @@ pub(crate) mod tests {
       Verb::AvdId,
       Verb::AvdPath,
       Verb::AvdWindowType,
+      Verb::AvdPause,
+      Verb::AvdResume,
       Verb::GeoFix {
         longitude: 1.0,
         latitude: 2.0,

@@ -1,0 +1,9 @@
+{
+  "deviceWindow": {
+    "pin": "Pin on top",
+    "unpin": "Unpin",
+    "fullScreen": "Full screen",
+    "leaveFullScreen": "Leave full screen",
+    "prefsFailed": "The window did not change"
+  }
+}

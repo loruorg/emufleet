@@ -13,6 +13,7 @@ import "@/styles/library.css";
 import "@/styles/sections.css";
 import "@/styles/routes.css";
 import "@/styles/onboarding.css";
+import "@/styles/extras.css";
 
 export const metadata: Metadata = {
   title: "EmuFleet",

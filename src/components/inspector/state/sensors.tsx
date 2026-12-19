@@ -20,6 +20,8 @@
 
 import type { TFunction } from "i18next";
 import { useCallback, useState } from "react";
+import { ShakeRow } from "@/components/extras/shake";
+import { Rows } from "@/components/inspector/kit";
 import { Fingerprint } from "@/components/inspector/state/sensors-finger";
 import { SensorList } from "@/components/inspector/state/sensors-list";
 import { Physical } from "@/components/inspector/state/sensors-physical";
@@ -83,6 +85,9 @@ export function SensorsBody({ device, t }: { device: Device; t: TFunction }) {
         <>
           <Live message={announcement} />
           <TiltPad sensors={value} {...parts} />
+          <Rows>
+            <ShakeRow device={device} t={t} />
+          </Rows>
           <Physical sensors={value} {...parts} />
           <SensorList sensors={value} {...parts} />
           <Fingerprint {...parts} />

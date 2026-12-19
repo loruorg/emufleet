@@ -91,6 +91,10 @@ pub enum BatchOperation {
   Wipe,
   /// `adb shell setprop <key> <value>`.
   SetProperty { key: String, value: String },
+  /// `avd pause`: freeze the VM. See [`crate::vmstate`].
+  Pause,
+  /// `avd resume`.
+  Resume,
 }
 
 impl BatchOperation {
@@ -106,6 +110,8 @@ impl BatchOperation {
       Self::InstallApk { .. } => "install an APK on",
       Self::Wipe => "wipe",
       Self::SetProperty { .. } => "set a property on",
+      Self::Pause => "pause",
+      Self::Resume => "resume",
     }
   }
 
@@ -125,6 +131,8 @@ impl BatchOperation {
       Self::InstallApk { .. } => "given an APK",
       Self::Wipe => "reset to factory data",
       Self::SetProperty { .. } => "given a property",
+      Self::Pause => "paused",
+      Self::Resume => "resumed",
     }
   }
 
@@ -138,6 +146,8 @@ impl BatchOperation {
         | Self::SnapshotDelete { .. }
         | Self::InstallApk { .. }
         | Self::SetProperty { .. }
+        | Self::Pause
+        | Self::Resume
     )
   }
 
@@ -155,7 +165,7 @@ impl BatchOperation {
   /// Reject an argument before a single device is touched. Pure.
   pub fn validate(&self) -> Result<(), FleetError> {
     match self {
-      Self::Start { .. } | Self::Stop | Self::Wipe => Ok(()),
+      Self::Start { .. } | Self::Stop | Self::Wipe | Self::Pause | Self::Resume => Ok(()),
       // The console's own validator refuses path separators and `..` in a
       // snapshot name; this only catches the empty case early so twenty
       // devices are not each told separately.
@@ -804,6 +814,28 @@ async fn run_one(
       wipe_one(ctx, device, &dir).await
     }
     BatchOperation::SetProperty { key, value } => set_property(device, key, value).await,
+    BatchOperation::Pause | BatchOperation::Resume => pause_one(ctx, operation, device).await,
+  }
+}
+
+async fn pause_one(
+  ctx: &BatchContext<'_>,
+  operation: &BatchOperation,
+  device: &Device,
+) -> Result<String, FleetError> {
+  let app = ctx
+    .app
+    .ok_or_else(|| FleetError::tool("pause needs the app"))?;
+  if matches!(operation, BatchOperation::Pause) {
+    crate::vmstate::pause(app, &device.id)
+      .await
+      .map_err(FleetError::tool)?;
+    Ok(format!("{} is paused.", device.display_name))
+  } else {
+    crate::vmstate::resume(app, &device.id)
+      .await
+      .map_err(FleetError::tool)?;
+    Ok(format!("{} runs again.", device.display_name))
   }
 }
 
@@ -1242,6 +1274,8 @@ mod tests {
         key: "k".to_string(),
         value: "v".to_string(),
       },
+      BatchOperation::Pause,
+      BatchOperation::Resume,
     ] {
       let active = operation.label();
       let passive = operation.passive_label();

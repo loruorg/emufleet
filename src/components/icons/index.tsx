@@ -1,5 +1,6 @@
 import { Clone, Disk, Fleet, Image, Package, Snapshot } from "./devices";
 import { Camera, Logcat, Record, Terminal } from "./diagnostics";
+import { Link, Pause, Shake } from "./extras";
 import {
   Check,
   Chevron,
@@ -32,6 +33,14 @@ import { Battery, Fold, Location, Network, Sensors } from "./simulation";
 
 export { Clone, Disk, Fleet, Image, Package, Snapshot } from "./devices";
 export { Camera, Logcat, Record, Terminal } from "./diagnostics";
+export {
+  ExitFullScreen,
+  FullScreen,
+  Link,
+  Pause,
+  Pin,
+  Shake,
+} from "./extras";
 export {
   Check,
   Chevron,
@@ -107,6 +116,9 @@ export const ICONS = {
   copy: Copy,
   eye: Eye,
   bolt: Bolt,
+  pause: Pause,
+  shake: Shake,
+  link: Link,
 } as const;
 
 export type IconName = keyof typeof ICONS;

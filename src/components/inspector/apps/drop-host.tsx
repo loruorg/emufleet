@@ -21,7 +21,13 @@
  * the status bar.
  */
 
-import { listen, TauriEvent, type UnlistenFn } from "@tauri-apps/api/event";
+import {
+  type EventCallback,
+  listen,
+  TauriEvent,
+  type UnlistenFn,
+} from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { TFunction } from "i18next";
 import {
   type CSSProperties,
@@ -34,6 +40,11 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import {
+  importToDevices,
+  nonApps,
+  useImportPlan,
+} from "@/components/extras/media-drop";
 import { Close } from "@/components/icons";
 import { InstallMonitor } from "@/components/inspector/apps/install-panel";
 import {
@@ -59,6 +70,22 @@ interface DragPayload {
   position?: { x: number; y: number };
 }
 
+/**
+ * Drops on this window and on the fleet window, which act on the same
+ * selection. A device window takes the drops on it for its own device.
+ */
+function listenDrops(
+  event: TauriEvent,
+  handler: EventCallback<DragPayload>,
+): Promise<UnlistenFn> {
+  const labels = [getCurrentWebview().label, "fleet"];
+  return Promise.all(
+    labels.map((target) => listen<DragPayload>(event, handler, { target })),
+  ).then((offs) => () => {
+    for (const off of offs) off();
+  });
+}
+
 export function DropHost() {
   const { t } = useTranslation();
   const { selectedIds } = useShell();
@@ -79,13 +106,15 @@ export function DropHost() {
 
   const drop = useCallback(
     async (dropped: string[], targetDevices: Device[]) => {
-      if (!dropped.some(looksInstallable) || targetDevices.length === 0) {
-        return;
-      }
+      if (targetDevices.length === 0) return;
+      // Photos, videos and other files are copied to the devices; apps install.
+      void importToDevices(targetDevices, dropped);
+      const apps = dropped.filter(looksInstallable);
+      if (apps.length === 0) return;
       const ids = targetDevices.map((device) => device.id);
       let plan: SourcePlan;
       try {
-        plan = await planSources(dropped);
+        plan = await planSources(apps);
       } catch (error) {
         setNotice(String(error));
         return;
@@ -128,22 +157,22 @@ export function DropHost() {
   useEffect(() => {
     let live = true;
     const handles: Promise<UnlistenFn>[] = [
-      listen<DragPayload>(TauriEvent.DRAG_ENTER, (event) => {
+      listenDrops(TauriEvent.DRAG_ENTER, (event) => {
         if (!live || isFileDropClaimed()) return;
         setDragging(true);
         if (event.payload?.paths?.length) setPaths(event.payload.paths);
       }),
-      listen<DragPayload>(TauriEvent.DRAG_OVER, (event) => {
+      listenDrops(TauriEvent.DRAG_OVER, (event) => {
         if (!live || isFileDropClaimed()) return;
         setDragging(true);
         if (event.payload?.paths?.length) setPaths(event.payload.paths);
       }),
-      listen<DragPayload>(TauriEvent.DRAG_LEAVE, () => {
+      listenDrops(TauriEvent.DRAG_LEAVE, () => {
         if (!live) return;
         setDragging(false);
         setPaths([]);
       }),
-      listen<DragPayload>(TauriEvent.DRAG_DROP, (event) => {
+      listenDrops(TauriEvent.DRAG_DROP, (event) => {
         if (!live || isFileDropClaimed()) return;
         setDragging(false);
         const dropped = event.payload?.paths ?? [];
@@ -230,8 +259,16 @@ function DragOverlay({
   const apk = paths.find(looksInstallable);
   const installable = paths.filter(looksInstallable).length;
   const first = paths[0];
-  const wrongFile = first !== undefined && apk === undefined;
-  const noTarget = apk !== undefined && targets.length === 0;
+  // Files that are not apps are copied: photos and videos to the gallery,
+  // the rest to Download. Folders are not.
+  const others = nonApps(paths);
+  const copy = useImportPlan(paths);
+  const copied = copy?.items.length ?? others.length;
+  const media = copy?.items.filter((item) => item.kind !== "other").length ?? 0;
+  const wrongFile =
+    first !== undefined && apk === undefined && copy !== null && copied === 0;
+  const noTarget =
+    (apk !== undefined || others.length > 0) && targets.length === 0;
   const refused = wrongFile || noTarget;
 
   const names = targets.slice(0, 3).map((device) => device.display_name);
@@ -258,10 +295,10 @@ function DragOverlay({
 
           {wrongFile ? (
             <Refusal
-              title={t("inspectorApps.drop.wrongFile", {
-                name: baseName(first),
+              title={t("extras.gallery.skipped", {
+                count: copy?.skipped.length ?? 1,
               })}
-              body={t("inspectorApps.drop.wrongFileHint")}
+              body={t("extras.gallery.foldersHint")}
             />
           ) : noTarget ? (
             <Refusal
@@ -271,14 +308,31 @@ function DragOverlay({
           ) : (
             <>
               <p className="text-ink text-lg font-medium">
-                {targets.length === 1
-                  ? t("inspectorApps.drop.titleOne", {
-                      name: targets[0].display_name,
-                    })
-                  : t("inspectorApps.drop.titleMany", {
-                      count: targets.length,
-                    })}
+                {apk
+                  ? targets.length === 1
+                    ? t("inspectorApps.drop.titleOne", {
+                        name: targets[0].display_name,
+                      })
+                    : t("inspectorApps.drop.titleMany", {
+                        count: targets.length,
+                      })
+                  : targets.length === 1
+                    ? t("extras.gallery.titleOne", {
+                        name: targets[0].display_name,
+                      })
+                    : t("extras.gallery.titleMany", {
+                        count: targets.length,
+                      })}
               </p>
+              {copied > 0 ? (
+                <p className="text-muted text-sm text-pretty">
+                  {media > 0
+                    ? t("extras.gallery.dropMedia", { count: media })
+                    : t("extras.gallery.dropFiles", { count: copied })}
+                  {" · "}
+                  {t("extras.gallery.where")}
+                </p>
+              ) : null}
               {targets.length > 1 ? (
                 <p
                   className="text-muted max-w-full truncate text-sm"

@@ -25,6 +25,8 @@ use tauri::{AppHandle, Manager};
 /// Stop a device: its own emulator and every fan-out instance of it.
 pub async fn stop(fleet: &Fleet<'_>, device: &Device) -> Result<StopOutcome, String> {
   let sdk_path = crate::sdk::detect_sdk().ok_or("No Android SDK detected.")?;
+  // A paused device resumes first, so it can save and its recordings finish.
+  crate::vmstate::resume_before_stop(fleet.app, device).await;
   if fleet.devices.mark_stopping(&device.id)? {
     fleet.announce(&device.id);
   }

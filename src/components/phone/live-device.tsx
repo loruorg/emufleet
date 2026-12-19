@@ -9,6 +9,7 @@ import { BARRIERS, firstPending } from "@/components/fleet-strip/barriers";
 import { Power } from "@/components/icons";
 import { PendingMark } from "@/components/motion/pending-mark";
 import { Pill } from "@/components/phone/screen";
+import { PausedVeil } from "@/components/vmstate/paused-veil";
 import { rotationChannel } from "@/hooks/use-device-state";
 import {
   subscribePicture,
@@ -17,6 +18,7 @@ import {
 } from "@/hooks/use-device-stream";
 import { messageOf } from "@/hooks/use-fleet";
 import { useMotionReduced } from "@/hooks/use-motion-preference";
+import { usePaused } from "@/hooks/use-paused";
 import { useAppSettings } from "@/hooks/use-settings";
 import { DURATION, EASE } from "@/lib/motion";
 import { showErrorToast } from "@/lib/toast-utils";
@@ -73,7 +75,9 @@ export function LiveDevice({
   const stream = useTileStream(device.id);
   const stale = useStale(device.id);
   const status: string = device.status;
-  const armed = status === "running";
+  // A paused device keeps its last frame and takes no input.
+  const paused = usePaused(device.id);
+  const armed = status === "running" && !paused;
   const glass = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
@@ -175,6 +179,8 @@ export function LiveDevice({
               : t("phone.device.connecting")}
           </GlassNote>
         ) : null}
+
+        <PausedVeil device={device} />
 
         {captured ? <CaptureRing reduced={reduced} /> : null}
       </div>

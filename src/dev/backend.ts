@@ -9,6 +9,7 @@ import type { Channel } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { type ArtKind, drawScreen } from "@/dev/art";
+import { deviceExtraHandlers } from "@/dev/extras";
 import {
   ART,
   apiRequests,
@@ -114,6 +115,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
 
   const handlers: Record<string, Handler> = {
     ...extraHandlers(backend),
+    ...deviceExtraHandlers(backend, params),
     sdk_status: sdk,
     list_devices: () => backend.devices.map((d) => ({ ...d })),
     device_store_warning: () => null,

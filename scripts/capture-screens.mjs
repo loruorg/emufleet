@@ -145,6 +145,71 @@ const SCENES = [
     wait: 2600,
   },
   {
+    name: "device-paused",
+    query: "scene=fleet&paused=checkout",
+    act: device("Checkout QA"),
+    wait: 2600,
+  },
+  {
+    name: "device-menu-extras",
+    query: "scene=fleet",
+    act: async (page) => {
+      await device("Checkout QA")(page);
+      await press("^Device menu")(page);
+    },
+    wait: 1600,
+  },
+  {
+    name: "inspector-live-view",
+    query: "scene=fleet&eco=1&background=checkout",
+    act: device("Checkout QA", "Live view"),
+    wait: 2400,
+  },
+  {
+    name: "inspector-cameras",
+    query: "scene=fleet",
+    act: async (page) => {
+      await device("Checkout QA", "Hardware")(page);
+      await page.waitForTimeout(900);
+      await page.getByText("Back camera").first().scrollIntoViewIfNeeded();
+    },
+    wait: 1600,
+  },
+  {
+    name: "settings-eco",
+    query: "scene=fleet&eco=1",
+    act: async (page) => {
+      await tab("Settings")(page);
+      await page.waitForTimeout(900);
+      await page
+        .getByText("Eco mode for devices in the background")
+        .first()
+        .scrollIntoViewIfNeeded();
+    },
+    wait: 1600,
+  },
+  {
+    name: "device-window-paused",
+    path: "/device",
+    query: "device=checkout&paused=checkout&pinned=1",
+    viewport: { width: 371, height: 884 },
+    wait: 2600,
+  },
+  {
+    name: "device-window-fullscreen",
+    path: "/device",
+    query: "device=checkout&fullscreen=1",
+    viewport: { width: 1280, height: 800 },
+    wait: 2600,
+  },
+  {
+    name: "fleet-wall-paused",
+    path: "/fleet",
+    query: "scene=fleet&paused=checkout",
+    viewport: { width: 1120, height: 760 },
+    wait: 3200,
+  },
+  {
     name: "fleet-wall",
     path: "/fleet",
     query: "scene=fleet",

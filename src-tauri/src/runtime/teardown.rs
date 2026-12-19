@@ -153,6 +153,9 @@ pub fn for_device(device_id: &str, instance_id: &str, console_port: u16) -> Stop
   // starts again.
   crate::widgets::radio::forget(instance_id);
   crate::widgets::network::forget(instance_id);
+  // A pause and a background priority belong to the run that ended.
+  crate::vmstate::forget(device_id);
+  crate::eco::forget(device_id);
 
   Stopped {
     logcat,
