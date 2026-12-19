@@ -106,10 +106,12 @@ pub fn device_ready(device: Device, state: BootState) {
   tauri::async_runtime::spawn(async move {
     for verb in &verbs {
       if let Err(error) = pool().execute(&target, verb).await {
+        // The verb's word only: its arguments can hold a Wi-Fi password or
+        // the start position.
         log::warn!(
           "{} did not take its start state ({}): {error}",
           device.display_name,
-          verb.render()
+          verb.top_level()
         );
         return;
       }

@@ -102,11 +102,12 @@ impl Session {
     if self.proven.lock().is_ok_and(|p| p.as_ref() == Some(&key)) {
       return Trust::Proven;
     }
-    let mut nonce = [0u8; 32];
-    if getrandom::fill(&mut nonce).is_err() {
+    let Ok(nonce) = (0..4)
+      .map(|_| getrandom::u64().map(|n| format!("{n:016x}")))
+      .collect::<Result<String, _>>()
+    else {
       return Trust::Unproven;
-    }
-    let nonce: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+    };
     let answer = client
       .get(format!("{}/v1/proof?nonce={nonce}", endpoint.base))
       .send()

@@ -73,6 +73,11 @@ function mergeTranslations(parts: readonly TranslationTree[]): TranslationTree {
     path: readonly string[],
   ): TranslationTree => {
     for (const [key, value] of Object.entries(source)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        throw new Error(
+          `Reserved translation key: ${[...path, key].join(".")}`,
+        );
+      }
       const existing = target[key];
       if (isTranslationTree(existing) && isTranslationTree(value)) {
         merge(existing, value, [...path, key]);
