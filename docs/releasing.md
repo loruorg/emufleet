@@ -21,6 +21,15 @@ replace their files in the draft. Delete the draft and the tag to start over.
 A version with a hyphen (`v0.2.0-beta.1`) is a prerelease: the in-app updater,
 the tap, the bucket and the flake skip it.
 
+## Rehearsal
+
+Actions > Release > Run workflow, with the tag to rehearse (`v0.2.0`), runs
+every step from the chosen commit into a draft release: gates, the four builds
+with signing and notarization, `latest.json`, `downloads.json` and
+`SHA256SUMS.txt`. It does not publish, attest or change `flake.nix`, and it
+needs no tag. Check the files in the draft, then delete the draft before you
+push the real tag.
+
 ## Files of a release
 
 | Target | Files |
