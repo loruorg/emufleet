@@ -1,0 +1,107 @@
+{
+  "shell": {
+    "appName": "EmuFleet",
+    "rail": {
+      "label": "Surfaces"
+    },
+    "panes": {
+      "fleet": "Fleet",
+      "settings": "Settings"
+    },
+    "canvas": {
+      "empty": "No surface is registered yet."
+    },
+    "inspector": {
+      "label": "Inspector",
+      "none": "Select a device to inspect it.",
+      "noSections": "No inspector sections are registered yet.",
+      "open": "Show inspector",
+      "close": "Hide inspector",
+      "resize": "Resize inspector"
+    },
+    "status": {
+      "running": "running",
+      "booting": "booting",
+      "failed": "failed",
+      "total": "devices",
+      "sdkReady": "SDK ready",
+      "sdkMissing": "SDK incomplete",
+      "accelOn": "Accelerated",
+      "accelOff": "No acceleration",
+      "accelUnknown": "Acceleration unknown",
+      "commands": "Commands"
+    },
+    "theme": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System",
+      "action": "Switch to {{mode}} theme"
+    },
+    "roster": {
+      "emptyTitle": "No devices yet",
+      "emptyBody": "EmuFleet manages its own Android SDK and creates AVDs natively. Create the first device to start a fleet.",
+      "emptyAction": "Create a device"
+    },
+    "settings": {
+      "tagline": "Self-contained Android emulator fleet manager.",
+      "sdkPath": "SDK directory",
+      "sdkState": "SDK state",
+      "ready": "Ready",
+      "incomplete": "Incomplete",
+      "missing": "Missing"
+    },
+    "surface": {
+      "failed": "{{surface}} could not be drawn",
+      "retry": "Try again",
+      "failedShort": "unavailable"
+    }
+  },
+  "strip": {
+    "label": "Fleet strip",
+    "barriers": {
+      "transport": "adb transport",
+      "systemBoot": "sys.boot_completed",
+      "bootAnimation": "bootanim stopped",
+      "packageManager": "pm ready"
+    },
+    "barrierWord": "barriers",
+    "of4": "of 4 boot barriers passed"
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search commands",
+    "clear": "Clear the search",
+    "scopedTo": "{{name}} · {{serial}}",
+    "scopeNone": "No device selected",
+    "noResults": "Nothing matches “{{query}}”.",
+    "groups": {
+      "device": "Device",
+      "fleet": "Fleet",
+      "images": "Images",
+      "view": "View",
+      "system": "System"
+    },
+    "commands": {
+      "start": "Start device",
+      "stop": "Stop device",
+      "refresh": "Refresh device status",
+      "clearSelection": "Clear selection",
+      "viewFleet": "Go to fleet",
+      "viewSettings": "Go to settings",
+      "showInspector": "Show inspector",
+      "hideInspector": "Hide inspector",
+      "themeDark": "Use the dark theme",
+      "themeLight": "Use the light theme",
+      "themeSystem": "Follow the system theme"
+    }
+  },
+  "inspector": {
+    "boot": {
+      "title": "Boot",
+      "passed": "passed",
+      "waiting": "waiting",
+      "stalled": "stalled",
+      "elapsed": "Booting for {{time}}."
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "EmuFleet",
+  "version": "0.1.0",
+  "identifier": "com.emufleet.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:12342",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "EmuFleet",
+        "width": 430,
+        "height": 880,
+        "minWidth": 360,
+        "minHeight": 640,
+        "maxWidth": 544,
+        "resizable": true,
+        "maximizable": false,
+        "minimizable": true,
+        "center": true,
+        "decorations": true,
+        "fullscreen": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 16,
+          "y": 24
+        }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; font-src 'self' data:; img-src 'self' asset: http://asset.localhost data:; script-src 'self'; style-src 'self' 'unsafe-inline'",
+      "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://localhost:12342 ws://localhost:12342; font-src 'self' data:; img-src 'self' asset: http://asset.localhost data:; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis", "msi", "deb", "rpm", "appimage"],
+    "publisher": "Internet Technology Services LLC",
+    "homepage": "https://emufleet.com",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "category": "DeveloperTool",
+    "shortDescription": "Android emulator manager",
+    "longDescription": "EmuFleet installs the Android SDK and runs a fleet of Android virtual devices from one window.",
+    "copyright": "Copyright © 2026 Internet Technology Services LLC",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "frameworks": [],
+      "minimumSystemVersion": "12.0",
+      "exceptionDomain": "",
+      "signingIdentity": "-",
+      "providerShortName": null
+    },
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "depends": ["xdg-utils", "libnss3", "libpulse0", "libxkbfile1"]
+      },
+      "rpm": {
+        "depends": [
+          "xdg-utils",
+          "libnss3.so()(64bit)",
+          "libpulse.so.0()(64bit)",
+          "libxkbfile.so.1()(64bit)"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "../packaging/windows/nsis-header.bmp",
+        "uninstallerHeaderImage": "../packaging/windows/nsis-header.bmp",
+        "sidebarImage": "../packaging/windows/nsis-sidebar.bmp",
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      },
+      "wix": {
+        "upgradeCode": "e4c59734-f767-49d6-adc8-dd9d00b5c938",
+        "bannerPath": "../packaging/windows/wix-banner.bmp",
+        "dialogImagePath": "../packaging/windows/wix-dialog.bmp"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUzNzkxOEUyQUE1NkE2MEQKUldRTnBsYXE0aGg1NHlEdm9nWTJpajlDejRRTjdXWXd6aTIwQjhvSExMc2xhL29IYXJKTFhQUVMK",
+      "endpoints": [
+        "https://github.com/loruorg/emufleet/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

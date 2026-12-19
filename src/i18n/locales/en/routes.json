@@ -1,0 +1,409 @@
+{
+  "routes": {
+    "common": {
+      "cancel": "Cancel",
+      "retry": "Try again"
+    },
+    "entry": {
+      "title": "Routes",
+      "footer": "Send a device's traffic through a proxy or a VPN. If the route fails, TCP stops. UDP, IPv6 and DNS can go direct.",
+      "saved": "{{ok}} checked OK",
+      "proxy": {
+        "none": "No proxies saved"
+      },
+      "vpn": {
+        "none": "No VPNs saved"
+      }
+    },
+    "list": {
+      "proxy": {
+        "title": "Proxies",
+        "none": "No proxies saved",
+        "add": "Add a proxy",
+        "search": "Search name, address, country or tag",
+        "checkFooter": "A check sends one HTTPS request through each proxy. It finds the exit address, the country and the time.",
+        "import": "Import proxies",
+        "importHint": "Paste a list or drop a file",
+        "exportAll": "Export proxies"
+      },
+      "vpn": {
+        "title": "VPNs",
+        "none": "No VPNs saved",
+        "add": "Add a WireGuard config",
+        "search": "Search name, endpoint, country or tag",
+        "checkFooter": "A check sends one HTTPS request through each VPN. It finds the exit address, the country and the time.",
+        "import": "Import WireGuard configs",
+        "importHint": "Paste a .conf text or drop a .conf file",
+        "exportAll": "Export VPNs"
+      },
+      "reading": "Reading the routes",
+      "unread": "The routes could not be read",
+      "summary_one": "{{count}} proxy · {{ok}} checked OK",
+      "summary_other": "{{count}} proxies · {{ok}} checked OK",
+      "summaryVpn_one": "{{count}} VPN · {{ok}} checked OK",
+      "summaryVpn_other": "{{count}} VPNs · {{ok}} checked OK",
+      "select": "Select",
+      "done": "Done",
+      "selected_one": "{{count}} selected",
+      "selected_other": "{{count}} selected",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "check": "Check",
+      "export": "Export",
+      "delete": "Delete",
+      "clearSearch": "Clear the search",
+      "protocol": "Protocol",
+      "allProtocols": "All",
+      "checkAll": "Check all",
+      "checkShown_one": "Check {{count}} shown",
+      "checkShown_other": "Check {{count}} shown",
+      "checkButton": "Check",
+      "stop": "Stop",
+      "okOf": "{{ok}} of {{count}} answered at the last check",
+      "runProgress": "{{done}} of {{total}} checked",
+      "runFooter": "Three checks run at a time. Each row shows its own result.",
+      "matches_one": "{{count}} match",
+      "matches_other": "{{count}} matches",
+      "noMatch": "Nothing matches \"{{query}}\".",
+      "noProtocol": "No route uses this protocol.",
+      "reset": "Show all",
+      "move": "Import and export",
+      "exportHint": "Copy or save as text. The text holds passwords."
+    },
+    "row": {
+      "devices_one": "{{count}} device",
+      "devices_other": "{{count}} devices"
+    },
+    "check": {
+      "now": "Check now",
+      "running": "Checking",
+      "queued": "Queued",
+      "never": "Not checked",
+      "answered": "Answered",
+      "failed": "Failed",
+      "failedShort": "Failed",
+      "okShort": "OK",
+      "couldNotRun": "The check did not run"
+    },
+    "core": {
+      "title": "Xray core",
+      "body": "VLESS, VMess and Trojan proxies need the Xray core. EmuFleet does not include it.",
+      "note": "EmuFleet downloads the core one time and keeps it for all proxies.",
+      "install": "Download the core",
+      "retry": "Try the download again",
+      "downloading": "Downloading the core",
+      "starting": "Starting the download",
+      "progress": "{{received}} of {{total}}",
+      "failed": "The core did not install",
+      "done": "The Xray core is installed.",
+      "doneVersion": "Xray core {{version}} is installed."
+    },
+    "empty": {
+      "proxy": {
+        "title": "No proxies",
+        "body": "Add a proxy with its fields or paste a link. To add many, import a list.",
+        "add": "Add a proxy",
+        "import": "Import"
+      },
+      "vpn": {
+        "title": "No VPNs",
+        "body": "Paste a WireGuard config or drop a .conf file.",
+        "add": "Add a WireGuard config"
+      }
+    },
+    "detail": {
+      "proxy": "Proxy",
+      "vpn": "VPN",
+      "gone": {
+        "proxy": "This proxy is not in the library. It was deleted.",
+        "vpn": "This VPN is not in the library. It was deleted."
+      },
+      "edit": "Edit",
+      "editRow": "Edit the proxy",
+      "noTraffic": "No device uses it",
+      "lastCheck": "Last check",
+      "checkFooter": "A check sends one HTTPS request through the route.",
+      "checkedAt": "Checked {{when}}",
+      "result": "Result",
+      "error": "Reason",
+      "exitIp": "Exit address",
+      "country": "Country",
+      "latency": "Time",
+      "dns": "Encrypted DNS",
+      "dnsYes": "Reaches port 853",
+      "dnsNo": "Does not reach port 853",
+      "fields": "Settings",
+      "tunnel": "Tunnel",
+      "nameTags": "Name and tags",
+      "none": "None",
+      "saved": "Saved",
+      "deleteProxy": "Delete the proxy",
+      "deleteVpn": "Delete the VPN",
+      "up": "Up",
+      "down": "Down"
+    },
+    "field": {
+      "name": "Name",
+      "protocol": "Protocol",
+      "host": "Host",
+      "port": "Port",
+      "username": "User name",
+      "password": "Password",
+      "key": "Key",
+      "cipher": "Cipher",
+      "transport": "Transport",
+      "tags": "Tags",
+      "endpoint": "Endpoint",
+      "addresses": "Addresses",
+      "dns": "DNS"
+    },
+    "history": {
+      "title": "History",
+      "footer": "The last 20 checks. A cross is a failed check.",
+      "empty": "No checks yet.",
+      "reading": "Reading the history",
+      "failed": "The history could not be read",
+      "older": "older",
+      "newer": "newer",
+      "label_one": "{{count}} check, {{failures}} failed. The slowest answer took {{slowest}} ms.",
+      "label_other": "{{count}} checks, {{failures}} failed. The slowest answer took {{slowest}} ms."
+    },
+    "users": {
+      "title": "Devices",
+      "footer": "Set direct sends the traffic of the device direct again.",
+      "empty": {
+        "proxy": "No device uses this proxy.",
+        "vpn": "No device uses this VPN."
+      },
+      "emptyHint": "Choose the route on the Route row of a device.",
+      "setDirect": "Set direct",
+      "directDone": "{{name}} goes direct now.",
+      "directFailed": "The route did not change."
+    },
+    "delete": {
+      "titleOne": "Delete {{name}}?",
+      "titleMany_one": "Delete {{count}} route?",
+      "titleMany_other": "Delete {{count}} routes?",
+      "body": "You cannot undo this.",
+      "inUse_one": "{{count}} device uses this. It must go direct before the delete.",
+      "inUse_other": "{{count}} devices use this. They must go direct before the delete.",
+      "inUseMany_one": "{{count}} device uses one of these routes. It must go direct before the delete.",
+      "inUseMany_other": "{{count}} devices use these routes. They must go direct before the delete.",
+      "confirm": "Delete",
+      "directAndDelete_one": "Set {{count}} device direct and delete",
+      "directAndDelete_other": "Set {{count}} devices direct and delete",
+      "doneOne": "Deleted {{name}}.",
+      "doneMany_one": "Deleted {{count}} route.",
+      "doneMany_other": "Deleted {{count}} routes.",
+      "failed": "The delete did not finish"
+    },
+    "form": {
+      "title": "Add a proxy",
+      "editTitle": "Edit proxy",
+      "subtitle": "Type the fields or paste a link.",
+      "mode": "How to add",
+      "fields": "Fields",
+      "paste": "Paste",
+      "connection": "Connection",
+      "address": "Host and port",
+      "asLink": "link",
+      "needsCore": "needs the Xray core",
+      "coreNote": "VLESS, VMess and Trojan proxies come as a link. Paste the link above.",
+      "pasteFooter": "One line or one link. For more, use Import.",
+      "link": "Link or line",
+      "linkPlaceholder": "socks5://user:pass@host:1080 or vless://…",
+      "linkNote": "Any proxy line, or an ss, vless, vmess or trojan link.",
+      "linkKeep": "Paste a new link to replace the saved one. Leave it empty to keep it.",
+      "reading": "Reading the link",
+      "nothingFound": "No proxy found in this text.",
+      "many_one": "This text holds {{count}} proxy.",
+      "many_other": "This text holds {{count}} proxies. Use Import to add more than one.",
+      "oneOnly": "Paste one line only. Use Import for a list.",
+      "duplicate": "The same proxy is saved as {{name}}.",
+      "openDuplicate": "Open it",
+      "optional": "Optional",
+      "needHost": "Type a host name or an address.",
+      "needPort": "Type a port from 1 to 65535.",
+      "needCipher": "Type the cipher. The server sets it.",
+      "needPassword": "Shadowsocks needs a password.",
+      "secretKept": "The saved password stays. Type a new one to replace it.",
+      "secretCleared": "The saved password will be removed.",
+      "clearSecret": "Remove it",
+      "keepSecret": "Keep it",
+      "secretPlaceholder": "Saved",
+      "nameTags": "Name and tags",
+      "namePlaceholder": "From the address",
+      "tagsNote": "Separate tags with commas.",
+      "tagsPlaceholder": "work, eu",
+      "add": "Add the proxy",
+      "save": "Save",
+      "saving": "Saving",
+      "saved": "Saved.",
+      "notSaved": "Not saved",
+      "fixFields": "Correct the marked fields."
+    },
+    "import": {
+      "proxy": {
+        "title": "Import proxies",
+        "subtitle": "Lines, links or a JSON export",
+        "placeholder": "host:port\nhost:port:user:pass\nsocks5://user:pass@host:1080\nvless://…",
+        "footer": "One proxy on each line. Share links and EmuFleet JSON exports also work."
+      },
+      "vpn": {
+        "title": "Import WireGuard",
+        "subtitle": "One or more .conf texts",
+        "placeholder": "[Interface]\nPrivateKey = …\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.com:51820",
+        "footer": "Paste the text of a WireGuard config, or drop one or more .conf files."
+      },
+      "text": "Text",
+      "dropLabel": "Drop a file here",
+      "drop": "Drop a .txt, .json or .conf file here.",
+      "dropNow": "Release to read the file.",
+      "choose": "Choose a file",
+      "tooLarge": "{{name}} is too large. The limit is 4 MB.",
+      "noScheme": "Lines with no scheme",
+      "noSchemeFooter": "A line such as host:port:user:pass has no scheme. EmuFleet reads it as this protocol.",
+      "preview": "Preview",
+      "reading": "Reading",
+      "failed": "The import did not finish",
+      "summary": "{{ready}} new · {{duplicate}} saved before · {{failed}} with errors",
+      "format": {
+        "lines": "Lines",
+        "json": "JSON export",
+        "wireguard": "WireGuard"
+      },
+      "kept_one": "{{count}} selected",
+      "kept_other": "{{count}} selected",
+      "line": "Line {{line}}",
+      "item": "Item {{item}}",
+      "duplicate": "Saved before. The import skips it.",
+      "duplicateOf": "Saved before as {{name}}. The import skips it.",
+      "duplicateFooter": "The import skips an item that is saved before.",
+      "unusable": "EmuFleet cannot use this line.",
+      "nothing": "Nothing found",
+      "nothingDetail": "The text holds no proxy and no WireGuard config.",
+      "change": "Change the text",
+      "commit_one": "Import {{count}}",
+      "commit_other": "Import {{count}}",
+      "importing": "Importing",
+      "done_one": "Added {{count}} route.",
+      "done_other": "Added {{count}} routes.",
+      "skipped_one": "Skipped {{count}}.",
+      "skipped_other": "Skipped {{count}}.",
+      "secretNote": "The backend reads the text again on import. Passwords do not come back to this window."
+    },
+    "export": {
+      "proxy": {
+        "title": "Export proxies",
+        "count_one": "{{count}} proxy",
+        "count_other": "{{count}} proxies",
+        "txtLabel": "Lines",
+        "txt": "One line or link for each proxy. Other apps can read it.",
+        "json": "All fields and tags. EmuFleet can import it again."
+      },
+      "vpn": {
+        "title": "Export VPNs",
+        "count_one": "{{count}} VPN",
+        "count_other": "{{count}} VPNs",
+        "txtLabel": "WireGuard",
+        "txt": "The WireGuard config texts, one after the other.",
+        "json": "All fields and tags. EmuFleet can import it again."
+      },
+      "which": "Which",
+      "selected_one": "Selected · {{count}}",
+      "selected_other": "Selected · {{count}}",
+      "all_one": "All · {{count}}",
+      "all_other": "All · {{count}}",
+      "format": "Format",
+      "warnTitle": "The text holds passwords and keys",
+      "warnBody": "A person with this text can use these routes. Keep it private. Do not share it in a chat or a ticket.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "save": "Save as a file",
+      "saved": "Saved",
+      "failed": "The export did not finish"
+    },
+    "device": {
+      "title": "Route",
+      "direct": "Direct",
+      "reading": "Reading",
+      "change": "Change route",
+      "open": {
+        "proxy": "Open the proxy",
+        "vpn": "Open the VPN"
+      },
+      "state": {
+        "direct": "Direct. Traffic leaves from this computer.",
+        "pending": "Saved. It applies when the device starts.",
+        "pendingRunning": "Saved. The gateway of the device is not up yet.",
+        "active": "Active. Traffic goes through the route.",
+        "failed": "Failed. The route does not answer. TCP traffic is blocked. It does not go direct."
+      },
+      "short": {
+        "direct": "Direct",
+        "pending": "Applies at the next start",
+        "active": "Active",
+        "failed": "Failed. TCP traffic is blocked."
+      },
+      "summary": {
+        "direct": "Direct",
+        "pending": "{{name}} · next start",
+        "active": "{{name}}",
+        "failed": "{{name}} · failed"
+      }
+    },
+    "coverage": {
+      "title": "Which traffic uses the route",
+      "tcp": "TCP:",
+      "dns": "DNS:",
+      "udp": "UDP and IPv6:",
+      "values": {
+        "tcp": {
+          "route": "goes through the route.",
+          "direct": "leaves from this computer."
+        },
+        "dns": {
+          "route": "goes through the route as encrypted DNS.",
+          "direct": "leaves from this computer.",
+          "unchecked": "the resolver of this computer answers. The route has no check yet; encrypted DNS goes on after a check reaches port 853.",
+          "noEncryptedDns": "the resolver of this computer answers. The last check of the route did not reach encrypted DNS on port 853.",
+          "notYet": "the resolver of this computer answers until the guard is on, at the end of the boot."
+        },
+        "udp": {
+          "blocked": "are blocked.",
+          "direct": "leave from this computer.",
+          "noRoot": "leave from this computer. This system image has no root, so EmuFleet cannot block them.",
+          "notYet": "leave from this computer until the guard is on, at the end of the boot."
+        }
+      }
+    },
+    "pick": {
+      "title": "Route",
+      "directBody": "No route. Traffic leaves from this computer.",
+      "footer": "The route applies when the device starts.",
+      "footerRunning": "The device is on. A new route applies at once: its connections close and open again through the new route.",
+      "addProxy": "Add a proxy",
+      "noProxies": "No proxies saved",
+      "addVpn": "Add a WireGuard config",
+      "noVpns": "No VPNs saved",
+      "blockNote": "If the route fails, TCP traffic stops. It does not go direct. If the gateway cannot start, the device does not start. UDP, IPv6 and DNS go direct until the boot is complete, and UDP and IPv6 always go direct on an image with no root.",
+      "doneRoute": "The device uses {{name}} now.",
+      "doneDirect": "The device goes direct now.",
+      "pendingNote": "It applies when the device starts.",
+      "failed": "The route did not change"
+    },
+    "usage": {
+      "oneDevice": "1 device",
+      "state": {
+        "pending": "Applies when {{device}} starts.",
+        "failed": "The route does not answer. TCP traffic of {{device}} is blocked."
+      }
+    },
+    "commands": {
+      "proxies": "Open proxies",
+      "vpns": "Open VPNs",
+      "checkAll": "Check all routes",
+      "keywords": "route proxy vpn wireguard socks shadowsocks vless trojan vmess exit"
+    }
+  }
+}

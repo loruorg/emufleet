@@ -1,0 +1,13 @@
+{
+  "setup": {
+    "versionLabel": "Android version",
+    "licencesSubtitle": "Google's terms for the packages setup installs",
+    "card": {
+      "imageTitle": "System image missing",
+      "imageBody_one": "{{name}} cannot start: its system image is not on this computer.",
+      "imageBody_other": "{{name}} and {{more}} more devices cannot start: their system images are not on this computer.",
+      "download": "Download image",
+      "downloading": "Downloading"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Block accidental push of the 'nightly' tag — it is CI-managed.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ "$remote_ref" == "refs/tags/nightly" ]]; then
+    echo "Refusing to push 'nightly' tag manually — this tag is CI-managed."
+    exit 1
+  fi
+done
+
+exit 0

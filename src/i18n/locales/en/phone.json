@@ -1,0 +1,132 @@
+{
+  "phone": {
+    "back": "Back",
+    "retry": "Retry",
+    "search": "Search",
+    "searchHint": "Search commands ({{shortcut}})",
+    "missingTitle": "Not available",
+    "missingScreen": "This screen is not available",
+    "tabs": {
+      "label": "Sections",
+      "fleet": "Fleet",
+      "images": "Library",
+      "create": "Create",
+      "closeCreate": "Close Create",
+      "connect": "Connect",
+      "settings": "Settings",
+      "fleetCount": "{{label}}, {{count}} running",
+      "imagesCount": "{{label}}, {{count}} downloading"
+    },
+    "downloads": {
+      "unknown": "{{count}} downloads in progress",
+      "known": "{{count}} downloads, {{percent}} done"
+    },
+    "fleet": {
+      "title": "Fleet",
+      "reading": "Reading devices",
+      "summary_one": "{{count}} device · {{running}} running",
+      "summary_other": "{{count}} devices · {{running}} running",
+      "problem": "Problem",
+      "unreadable": "The device list could not be read",
+      "warning": "Part of the device list could not be read",
+      "emptyTitle": "No devices yet",
+      "emptyBody": "Start a phone with the newest Android, or choose a model.",
+      "all": "All devices",
+      "booting": "Booting {{passed}}/4",
+      "start": "Start",
+      "starting": "Starting",
+      "stop": "Stop",
+      "stopping": "Stopping",
+      "open": "Open",
+      "details": "Details",
+      "startFirst": "Start a phone",
+      "chooseModel": "Choose a model"
+    },
+    "stage": {
+      "role": "carousel",
+      "label": "Devices. {{name}} in front. Drag or use the arrows to change.",
+      "empty": "No devices",
+      "previous": "Previous device",
+      "next": "Next device",
+      "dimension": "{{inches, number(minimumFractionDigits: 1; maximumFractionDigits: 1)}}″ · {{width}}×{{height}} · {{density}} dpi"
+    },
+    "device": {
+      "title": "Device",
+      "gone": "Device removed",
+      "goneBody": "This device is no longer in the fleet.",
+      "screen": "{{name}} screen",
+      "screenLive": "{{name}} live screen. Click or drag to touch, scroll to scroll, type to enter text.",
+      "tapToStart": "Stopped. Press to start.",
+      "connecting": "Connecting to the screen",
+      "keyFailed": "The key could not be sent",
+      "rotateFailed": "The device could not rotate",
+      "notResponding": "The device is slow to boot. EmuFleet keeps waiting. Use Stop to end it.",
+      "screenRetrying": "The screen does not answer. Trying again.",
+      "stale": "This picture is not current. Reconnecting.",
+      "typing_one": "Sending {{count}} character.",
+      "typing_other": "Sending {{count}} characters.",
+      "captured": "Keys go to the device. Esc is Back. Tab leaves the screen.",
+      "showLog": "Show log",
+      "dismiss": "Dismiss",
+      "noLog": "This device has no log yet.",
+      "logFailed": "The log could not be opened",
+      "bootStep": {
+        "transport": "Connecting to the device",
+        "system_boot": "Starting Android",
+        "boot_animation": "Finishing the boot",
+        "package_manager": "Starting apps"
+      }
+    },
+    "keys": {
+      "label": "Hardware keys",
+      "back": "Back",
+      "home": "Home",
+      "overview": "Recent apps",
+      "rotate": "Rotate",
+      "volumeDown": "Volume down",
+      "volumeUp": "Volume up",
+      "power": "Power key",
+      "screenshot": "Screenshot"
+    },
+    "bands": {
+      "identity": "Device",
+      "state": "Simulate",
+      "ops": "Operate",
+      "contents": "Contents",
+      "advanced": "Advanced"
+    },
+    "menu": {
+      "label": "Device menu",
+      "restart": "Restart",
+      "rename": "Rename",
+      "wipe": "Wipe data",
+      "delete": "Delete",
+      "needsRunning": "Start the device first.",
+      "needsStopped": "Stop the device first.",
+      "fullHeight": "Full-height screen",
+      "fullHeightNote": "The screen fills the window height.",
+      "renameTitle": "Rename device",
+      "renameBody": "Only the name changes. The files and the settings stay.",
+      "renameField": "Device name",
+      "renameConfirm": "Save name",
+      "cancel": "Cancel",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteBody": "This removes the device, its data and its snapshots from this computer. You cannot undo this.",
+      "deleteConfirm": "Delete device",
+      "restartFailed": "{{name}} did not restart",
+      "renameFailed": "{{name}} was not renamed",
+      "deleteFailed": "{{name}} was not deleted"
+    },
+    "shot": {
+      "reveal": "Reveal",
+      "copy": "Copy",
+      "copied": "Screenshot copied",
+      "actionFailed": "The screenshot action failed"
+    },
+    "prefs": {
+      "emulatorWindow": "Show emulator window",
+      "emulatorWindowNote": "Off: the device shows only in EmuFleet. The change applies at the next start.",
+      "chooseFolder": "Choose folder"
+    }
+  }
+}

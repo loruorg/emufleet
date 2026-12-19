@@ -1,0 +1,114 @@
+/* ---------------------------------------------------------------------------
+ * The library tab
+ *
+ * One authored moment: a download arriving, drawn as a package whose outline
+ * fills in ink as bytes land, is dimensioned when verified, gives up its
+ * image while extracting, and seats it with a tick when done. Every mark
+ * rests fully drawn; only the `from` frames hide anything.
+ * ------------------------------------------------------------------------- */
+
+/* The outline follows the measured bytes. */
+.pkg-ink {
+  transition: stroke-dashoffset var(--dur-fill) var(--ease-out);
+}
+
+/* A mark drawn once when its phase is reached (pathLength = 1). */
+.pkg-draw {
+  animation: pkg-draw 420ms var(--ease-out);
+}
+
+@keyframes pkg-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* The image rising out of the opening while it is extracted. */
+.pkg-rise {
+  animation: pkg-rise 420ms var(--ease-out);
+}
+
+@keyframes pkg-rise {
+  from {
+    transform: translate3d(0, 9px, 0);
+  }
+}
+
+/* Seated: a short drop into place when the install finishes. */
+.pkg-seat {
+  animation: pkg-seat 300ms var(--ease-out);
+}
+
+@keyframes pkg-seat {
+  from {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+/* ---- Segmented control ---------------------------------------------------- */
+
+.lib-segment {
+  transition:
+    color var(--dur-state) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out),
+    box-shadow var(--dur-state) var(--ease-out);
+}
+
+.lib-segment[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 2px var(--cast-near);
+}
+
+/* ---- Licence consent ------------------------------------------------------ */
+
+.lib-check {
+  transition:
+    background-color var(--dur-feedback) var(--ease-out),
+    box-shadow var(--dur-feedback) var(--ease-out);
+}
+
+.lib-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--dur-state) var(--ease-out);
+}
+
+input:checked + .lib-check path {
+  stroke-dashoffset: 0;
+}
+
+input:focus-visible + .lib-check {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- Reduced motion ------------------------------------------------------- */
+
+html[data-motion="reduced"] .pkg-ink,
+html[data-motion="reduced"] .lib-segment,
+html[data-motion="reduced"] .lib-check,
+html[data-motion="reduced"] .lib-check path {
+  transition: none;
+}
+
+html[data-motion="reduced"] .pkg-draw,
+html[data-motion="reduced"] .pkg-rise,
+html[data-motion="reduced"] .pkg-seat {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .pkg-ink,
+  html[data-motion="system"] .lib-segment,
+  html[data-motion="system"] .lib-check,
+  html[data-motion="system"] .lib-check path {
+    transition: none;
+  }
+
+  html[data-motion="system"] .pkg-draw,
+  html[data-motion="system"] .pkg-rise,
+  html[data-motion="system"] .pkg-seat {
+    animation: none;
+  }
+}

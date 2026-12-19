@@ -1,0 +1,50 @@
+name: Workflows
+
+# The CI itself: workflow syntax and embedded shell (actionlint), workflow
+# security (zizmor, .github/zizmor.yml), the shell scripts, and the tests of
+# the release and packaging scripts. Called by checks.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+        with:
+          version: 1.7.12
+          cache: false
+          files: ".github/workflows/*.yml, packaging/*/.github/workflows/*.yml"
+
+      # Fails on findings of medium severity and above.
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          annotations: true
+          min-severity: medium
+          inputs: .github/workflows packaging/homebrew-tap/.github/workflows packaging/scoop-bucket/.github/workflows
+
+      - name: shellcheck
+        run: shellcheck -S warning scripts/*.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      # Standard library only, so nothing is installed.
+      - name: Test the release and packaging scripts
+        run: node --test .github/scripts/*.test.mjs packaging/*/.github/scripts/*.test.mjs

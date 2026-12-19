@@ -1,0 +1,16 @@
+{
+  "windows": {
+    "openDevice": "Open in window",
+    "startDevice": "Start in window",
+    "openFleet": "Open the wall in a window",
+    "fleetRow": "Wall window",
+    "fleetRowNote": "All devices as live tiles, in a window of their own.",
+    "openFailed": "The window did not open",
+    "fleetTitle": "Fleet",
+    "fleetEmpty": "No devices yet. Create one in the main window.",
+    "commands": {
+      "openDevice": "Open the device in a window",
+      "openFleet": "Open the wall in a window"
+    }
+  }
+}

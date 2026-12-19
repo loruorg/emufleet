@@ -1,0 +1,10 @@
+{
+  "sections": {
+    "copy": "Copy {{value}}",
+    "copied": "Copied",
+    "copyFailed": "Could not copy. Select the text and copy it by hand.",
+    "boot": {
+      "counted": "{{count}} of {{total}} barriers crossed"
+    }
+  }
+}

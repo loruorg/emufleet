@@ -1,0 +1,391 @@
+/* ---------------------------------------------------------------------------
+ * The phone frame
+ *
+ * The window is the size of a phone, so the interface uses a phone's grammar:
+ * a status bar on top, one stack of screens per tab, a tab bar at the bottom.
+ *
+ * Every transition here is a CSS transition or a WAAPI animation on a layer
+ * at rest, never a JS frame loop. The resting state of every layer is its
+ * plain style, so a stalled or throttled webview shows the finished screen,
+ * never a half-entered one.
+ * ------------------------------------------------------------------------- */
+
+:root {
+  --bar-top: 2.75rem; /* 44px status bar */
+  --bar-bottom: 4.25rem; /* 68px tab bar */
+  --traffic: 0px; /* room for the macOS window buttons */
+  --push: 380ms;
+  --push-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --radius-group: 1.125rem; /* 18px grouped list */
+  --radius-card: 1.5rem; /* 24px the selected-device card */
+}
+
+html[data-platform="mac"] {
+  --traffic: 5.25rem;
+}
+
+html,
+body {
+  overscroll-behavior: none;
+}
+
+/* ---- Status bar ---------------------------------------------------------- */
+
+.phone-status {
+  height: var(--bar-top);
+  padding-inline-start: max(0.875rem, var(--traffic));
+  padding-inline-end: 0.625rem;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---- Stack --------------------------------------------------------------- */
+
+.stack-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  transition:
+    transform var(--push) var(--push-ease),
+    visibility 0s;
+}
+
+/* The shade over a covered screen. Opacity only, so it stays on the
+ * compositor; a drag sets `--cover` from 1 to 0 as it uncovers the screen. */
+.stack-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--push) var(--push-ease);
+}
+
+/* A screen covered by the one on top of it parks a little to the left under
+ * the shade, then hides once the cover has finished arriving. Push and pop of
+ * the top screen are WAAPI animations started from where the layer is. */
+.stack-layer[data-under] {
+  transform: translate3d(-28%, 0, 0);
+  visibility: hidden;
+  transition:
+    transform var(--push) var(--push-ease),
+    visibility 0s linear var(--push);
+}
+
+.stack-layer[data-under]::after {
+  opacity: var(--cover, 1);
+}
+
+.stack-layer[data-leave] {
+  pointer-events: none;
+}
+
+.stack-layer[data-dragging],
+.stack-layer[data-dragging]::after {
+  transition: none;
+  visibility: visible;
+}
+
+/* A loop on a screen nobody can see waits. Covered screens and other tabs
+ * stay mounted to keep their place; their CSS loops pause with them. */
+.tab-root[data-active="false"] *,
+.stack-layer[data-under] * {
+  animation-play-state: paused;
+}
+
+[data-screen-title]:focus {
+  outline: none;
+}
+
+/* ---- Tabs ---------------------------------------------------------------- */
+
+.tab-root {
+  position: absolute;
+  inset: 0;
+}
+
+.tab-root[data-active="false"] {
+  visibility: hidden;
+}
+
+/* ---- Tab bar ------------------------------------------------------------- */
+
+.tab-bar {
+  height: var(--bar-bottom);
+  background: var(--ground);
+}
+
+/* One column wide, moved a whole column per tab: `--tab` is the index. */
+.tab-marker {
+  position: absolute;
+  top: 0;
+  left: 0.25rem;
+  width: calc((100% - 0.5rem) / 5);
+  transform: translate3d(calc(var(--tab, 0) * 100%), 0, 0);
+  transition:
+    transform 240ms var(--ease-out),
+    opacity var(--dur-state) var(--ease-out);
+}
+
+.tab-marker[data-hidden="true"] {
+  opacity: 0;
+}
+
+.tab-button {
+  transition:
+    color var(--dur-state) var(--ease-out),
+    transform var(--dur-feedback) var(--ease-out);
+}
+
+.tab-button:active {
+  transform: scale(0.92);
+}
+
+.tab-create {
+  box-shadow: 0 6px 16px -6px var(--cast-far);
+  transition:
+    transform var(--dur-state) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out);
+}
+
+.tab-create:active {
+  transform: scale(0.9);
+}
+
+.tab-create svg {
+  transition: transform 320ms var(--push-ease);
+}
+
+.tab-create[data-active="true"] svg {
+  transform: rotate(45deg);
+}
+
+/* ---- Screen header -------------------------------------------------------- */
+
+.screen-head-title {
+  opacity: 0;
+  transform: translate3d(0, 0.375rem, 0);
+  transition:
+    opacity var(--dur-state) var(--ease-out),
+    transform var(--dur-state) var(--ease-out);
+}
+
+[data-scrolled="true"] .screen-head-title,
+[data-compact="true"] .screen-head-title {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Grouped list: a panel tone on the ground, rows set apart by height --- */
+
+.inset-group {
+  border-radius: var(--radius-group);
+  background: var(--panel);
+  overflow: clip;
+}
+
+/* On a sheet or a dialog the float is the panel's tone in light, so a group
+ * there steps down to the ground: one tone off the float in both themes. */
+[data-slot="dialog-content"] .inset-group {
+  background: var(--ground);
+}
+
+.group-row {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.group-row[data-pressable]:hover {
+  background: var(--hover);
+}
+
+.group-row[data-pressable]:active {
+  background: var(--raised);
+}
+
+/* ---- Buttons in the phone grammar ---------------------------------------- */
+
+.pill {
+  transition:
+    transform var(--dur-feedback) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out),
+    box-shadow var(--dur-state) var(--ease-out);
+}
+
+.pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.pill:disabled {
+  opacity: var(--disabled);
+  cursor: not-allowed;
+}
+
+/* Every round control takes a pointer in a 44px square, also when it is
+ * drawn at 32px or 36px. In the components layer, so a utility such as
+ * `absolute` still sets the position. */
+@layer components {
+  .pill {
+    position: relative;
+  }
+
+  .pill::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc(50% - 1.375rem));
+  }
+}
+
+.switch-knob {
+  box-shadow: 0 1px 2px var(--cast-near);
+  transition: transform 300ms var(--push-ease);
+}
+
+.status-arc {
+  transition: stroke-dashoffset var(--dur-fill) var(--ease-out);
+}
+
+/* ---- Drawing: the technical-drawing marks that frame the stage ------------ */
+
+.draw-line {
+  stroke-dasharray: var(--len, 200);
+  animation: draw-line 640ms var(--ease-out);
+}
+
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: var(--len, 200);
+  }
+}
+
+.tick-in {
+  animation: tick-in 420ms var(--ease-out);
+}
+
+@keyframes tick-in {
+  from {
+    transform: translate3d(0, 40%, 0);
+    opacity: 0.35;
+  }
+}
+
+/* ---- Reduced motion ------------------------------------------------------- */
+
+html[data-motion="reduced"]
+  :is(
+    .stack-layer,
+    .stack-layer[data-under],
+    .stack-layer::after,
+    .tab-marker,
+    .switch-knob,
+    .status-arc
+  ) {
+  transition: none;
+}
+
+html[data-motion="reduced"] :is(.draw-line, .tick-in) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]
+    :is(
+      .stack-layer,
+      .stack-layer[data-under],
+      .stack-layer::after,
+      .tab-marker,
+      .switch-knob,
+      .status-arc
+    ) {
+    transition: none;
+  }
+  html[data-motion="system"] :is(.draw-line, .tick-in) {
+    animation: none;
+  }
+}
+
+/* ---- Live ring: the one ambient motion, and it means "running" ----------- */
+
+.live-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: live-ring 2.4s var(--ease-out) infinite;
+}
+
+@keyframes live-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+html[data-motion="reduced"] .live-ring,
+html[data-window-hidden="true"] .live-ring {
+  animation: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .live-ring {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ---- The device arriving in hand ---------------------------------------- */
+
+/* Only while its screen is pushed from the fleet, in the time of the push.
+ * When the push ends or a pop interrupts it, the attribute goes and the
+ * frame is at rest. */
+.device-arrive {
+  transform-origin: 50% 60%;
+}
+
+.stack-layer[data-enter="push"] .device-arrive {
+  animation: device-arrive var(--push) var(--push-ease);
+}
+
+@keyframes device-arrive {
+  from {
+    transform: perspective(1400px) rotateY(-26deg) rotateX(9deg)
+      translate3d(18%, 3%, 0) scale(0.84);
+  }
+}
+
+.boot-sweep {
+  animation: boot-sweep 1.2s var(--ease-in-out) infinite;
+}
+
+@keyframes boot-sweep {
+  from {
+    transform: scaleX(0);
+    opacity: 0.8;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0.25;
+  }
+}
+
+html[data-window-hidden="true"] .boot-sweep {
+  animation-play-state: paused;
+}
+
+html[data-motion="reduced"] :is(.device-arrive, .boot-sweep) {
+  /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over the push-scoped animation rule. */
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] :is(.device-arrive, .boot-sweep) {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over the push-scoped animation rule. */
+    animation: none !important;
+  }
+}

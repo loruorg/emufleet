@@ -1,0 +1,120 @@
+[package]
+name = "emufleet"
+version = "0.1.0"
+description = "Self-contained cross-platform Android emulator manager"
+authors = ["Internet Technology Services LLC"]
+license = "MIT"
+edition = "2024"
+default-run = "emufleet"
+
+[lib]
+name = "emufleet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+doctest = false
+
+[[bin]]
+name = "emufleet"
+path = "src/main.rs"
+
+# Stdio bridge for MCP clients that only speak stdio. A console binary, so it
+# keeps its stdio on Windows, where the GUI binary has none.
+[[bin]]
+name = "emufleet-mcp"
+path = "src/bin/emufleet-mcp.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-log = "2.10.2"
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-clipboard-manager = "2.5.0"
+# In-app updates. native-tls, as the app's own reqwest uses.
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.2", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+# `system-proxy`: downloads follow the proxy set in the OS network settings.
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "stream", "http2", "system-proxy"] }
+futures-util = "0.3.34"
+log = "0.4"
+
+uuid = { version = "1.29", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "7"
+
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
+quick-xml = { version = "0.42", features = ["serialize"] }
+sha1 = "0.11"
+sha2 = "0.11"
+url = "2.5"
+# Local API and MCP server: HTTP/1 on 127.0.0.1 only.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+getrandom = "0.4.4"
+# Route gateway: one local HTTP proxy per routed device, TLS to HTTPS proxies
+# and for route checks, and share-link decoding.
+hyper = { version = "1.13", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+http-body-util = "0.1.5"
+bytes = "1.12"
+tokio-native-tls = "0.3.1"
+base64 = "0.23.1"
+# Live frames: decode a screencap PNG to scale it down for a tile.
+png = "0.18"
+# Live frames and touch through the emulator's gRPC service. The client code
+# is generated and kept in src/grpc/proto, so the build needs no protoc.
+tonic = { version = "0.14", default-features = false, features = ["channel", "codegen"] }
+tonic-prost = "0.14"
+prost = "0.14"
+percent-encoding = "2.3"
+# AI client config files, edited in place: comments and key order survive.
+jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
+toml_edit = "0.25"
+yaml-rust2 = { version = "0.13", default-features = false }
+# Agent screenshots: scaled, and as JPEG when asked.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Route engines (src/tunnel): WireGuard in user space over a TCP/IP stack of
+# its own, and Shadowsocks.
+boringtun = { version = "0.7.1", default-features = false }
+smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp", "iface-max-addr-count-8"] }
+shadowsocks = { version = "1.25", default-features = false, features = ["aead-cipher", "aead-cipher-2022"] }
+
+# Shadowsocks uses aws-lc, whose x64 assembly needs NASM on Windows. This
+# lets the build use the prebuilt objects when NASM is not installed.
+[target.'cfg(windows)'.dependencies]
+aws-lc-rs = { version = "1.20", default-features = false, features = ["prebuilt-nasm"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-webdriver-automation = { version = "=0.1.3", optional = true }
+
+[dev-dependencies]
+tempfile = "3.27"
+tokio = { version = "1.54.2", features = ["test-util"] }
+
+[profile.dev]
+codegen-units = 256
+incremental = true
+opt-level = 0
+split-debuginfo = "unpacked"
+
+[profile.release]
+codegen-units = 1
+opt-level = 3
+lto = "thin"
+split-debuginfo = "unpacked"
+
+[profile.test]
+codegen-units = 256
+incremental = true
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+webdriver-e2e = ["dep:tauri-plugin-webdriver-automation"]
+
+[lints.rust]
+unsafe_code = "forbid"

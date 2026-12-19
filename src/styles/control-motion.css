@@ -1,0 +1,74 @@
+/* Controls remain fully drawn even when transitions are paused or unsupported. */
+.inspector-content {
+  transform: translateX(0);
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.inspector-chevron {
+  transform: rotate(-90deg);
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.inspector-toggle-chevron {
+  transform: rotate(90deg);
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+[data-inspector-toggle][aria-expanded="true"] .inspector-toggle-chevron {
+  transform: rotate(-90deg);
+}
+
+[data-section-toggle][aria-expanded="true"] .inspector-chevron {
+  transform: rotate(0deg);
+}
+
+.select-chevron {
+  transform: rotate(0deg);
+  transition: transform var(--dur-feedback) var(--ease-out);
+}
+
+[data-slot="select-trigger"][data-state="open"] .select-chevron {
+  transform: rotate(180deg);
+}
+
+.select-settle {
+  transform: translateY(0);
+  transform-origin: var(--radix-select-content-transform-origin);
+  transition: transform 150ms var(--ease-out);
+}
+
+@starting-style {
+  .inspector-content {
+    /* Settle from the canvas side; the scrollbar stays inside the viewport. */
+    transform: translateX(-6px);
+  }
+
+  .select-settle[data-side="bottom"] {
+    transform: translateY(-3px);
+  }
+
+  .select-settle[data-side="top"] {
+    transform: translateY(3px);
+  }
+}
+
+:root[data-motion="reduced"]
+  :is(
+    .inspector-content,
+    .inspector-chevron,
+    .inspector-toggle-chevron,
+    .select-chevron,
+    .select-settle
+  ) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector-content,
+  .inspector-chevron,
+  .inspector-toggle-chevron,
+  .select-chevron,
+  .select-settle {
+    transition: none;
+  }
+}

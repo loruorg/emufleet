@@ -1,0 +1,71 @@
+/* Command feedback uses the same open, parallel cuts as the identity. The
+   lanes stay visible even if animation is paused at any point. */
+@keyframes pending-lane {
+  0%,
+  100% {
+    opacity: 0.38;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+.pending-mark path {
+  animation: pending-lane 1200ms linear infinite;
+}
+
+.pending-mark path:nth-child(2) {
+  animation-delay: -800ms;
+}
+
+.pending-mark path:nth-child(3) {
+  animation-delay: -400ms;
+}
+
+:root[data-window-hidden="true"] :is(.pending-mark path, .sweep, .stalled) {
+  animation-play-state: paused;
+}
+
+/* The in-app choice extends the system rules in globals.css. No preference
+   can turn movement back on when the operating system requests reduction. */
+:root[data-motion="reduced"] {
+  scroll-behavior: auto;
+}
+
+/* Important, so an inline transition or animation cannot win over it. */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over inline transitions and animations. */
+  animation-duration: 1ms !important;
+  /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over inline transitions and animations. */
+  animation-iteration-count: 1 !important;
+  /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over inline transitions and animations. */
+  transition-duration: 1ms !important;
+}
+
+:root[data-motion="reduced"] .stalled {
+  animation: none;
+  opacity: 0.62;
+}
+
+:root[data-motion="reduced"] .sweep {
+  animation: none;
+  width: 32%;
+  transform: none;
+  opacity: 0.6;
+}
+
+:root[data-motion="reduced"] :is(.trace-run, .pending-mark path) {
+  animation: none;
+}
+
+:root[data-motion="reduced"] .clip-fill {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending-mark path {
+    animation: none;
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "connect": {
+    "title": "Connect",
+    "command": "Open Connect: local API and MCP",
+    "commandKeywords": "api mcp agent token server http claude cursor",
+    "subtitleOn": "Serving on {{url}}",
+    "subtitleStarting": "Starting the local API",
+    "subtitleOff": "Local API and MCP for scripts and agents",
+    "liveMark": "Local API is serving on port {{port}}",
+    "state": {
+      "off": "The local API is off. Agents cannot reach EmuFleet.",
+      "starting": "The local API is starting.",
+      "on_one": "The local API is on. {{count}} request so far.",
+      "on_other": "The local API is on. {{count}} requests so far.",
+      "last_one": "{{count}} request so far. The last: {{request}}, {{status}}, at {{time}}.",
+      "last_other": "{{count}} requests so far. The last: {{request}}, {{status}}, at {{time}}."
+    },
+    "server": "Local API",
+    "serverFooter": "Listens on 127.0.0.1 only. Every request needs the token.",
+    "enable": "Local API and MCP",
+    "listening": "Listening on port {{port}}",
+    "off": "Off",
+    "address": "MCP address",
+    "copyAddress": "Copy the MCP address",
+    "port": "Port",
+    "save": "Save",
+    "token": "Token",
+    "noToken": "Created when you turn the API on",
+    "showToken": "Show the token",
+    "hideToken": "Hide the token",
+    "copyToken": "Copy the token",
+    "rotate": "Make a new token",
+    "rotated": "New token made. EmuFleet updated the AI clients it added. Update other clients yourself.",
+    "rotateConfirm": {
+      "title": "Make a new token?",
+      "body": "The old token stops working at once. EmuFleet updates the AI clients it added. Scripts and other clients that use the old token need the new one.",
+      "action": "Make a new token"
+    },
+    "bridge": {
+      "title": "Stdio bridge",
+      "footer": "The stdio bridge reads the port and the token from EmuFleet's own files, and sends the token only to a server that proves it has it.",
+      "launch": "Start EmuFleet from AI clients",
+      "launchBody": "When EmuFleet is off, a tool call through the stdio bridge starts it.",
+      "all": "Use the bridge for all clients",
+      "allBody": "Every AI client starts the stdio bridge, so no client config holds the token. Then make a new token, so old copies stop working."
+    },
+    "confirm": {
+      "cancel": "Cancel",
+      "failed": "It did not finish"
+    },
+    "copied": "{{what}} copied",
+    "copyFailed": "Could not copy",
+    "recent": "Recent requests",
+    "recentEmpty": "Requests appear here as they arrive. Bodies and tokens are never kept.",
+    "noRequests": "No requests yet"
+  }
+}

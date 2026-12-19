@@ -1,0 +1,37 @@
+# Advisories the dependency scan passes over, each with why and until when.
+# Every entry is a crate this repository cannot move on its own. On
+# `effectiveUntil` the advisory fails the scan again and has to be looked at.
+# Anything with a fix is fixed, not listed here.
+
+# chrono is unmaintained (all versions). EmuFleet uses it directly; the way
+# out is a move to jiff or time.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono is unmaintained, all versions; no release to update to until the app moves to another date library."
+effectiveUntil = 2027-03-31
+
+# The AVX-512 backend of curve25519-dalek 4.1.3 builds on nightly Rust only;
+# releases build on stable. It comes in through boringtun 0.7.1 ->
+# x25519-dalek 2, and boringtun has no release on curve25519-dalek 5 yet.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+reason = "AVX-512 backend only, built on nightly Rust alone; releases use stable. Through boringtun 0.7.1, which has no release on curve25519-dalek 5."
+effectiveUntil = 2027-02-28
+
+# zvariant, zvariant_derive and zbus_names moved into zbus 6. zbus 5 comes in
+# through tauri-plugin-opener and tauri-plugin-single-instance, which have no
+# release on zbus 6 yet.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+reason = "zvariant merged into zbus 6; the Tauri plugins that pull in zbus still require zbus 5."
+effectiveUntil = 2027-02-28
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+reason = "zbus_names merged into zbus 6; the Tauri plugins that pull in zbus still require zbus 5."
+effectiveUntil = 2027-02-28
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+reason = "zvariant_derive merged into zbus 6; the Tauri plugins that pull in zbus still require zbus 5."
+effectiveUntil = 2027-02-28

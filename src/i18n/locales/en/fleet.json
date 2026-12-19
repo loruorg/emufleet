@@ -1,0 +1,47 @@
+{
+  "fleet": {
+    "select": "Select",
+    "selectLabel": "Select devices",
+    "done": "Done",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "start": "Start",
+    "stop": "Stop",
+    "group": "Sync",
+    "groupHint": "Select two or more devices to sync them.",
+    "toggleHint": "Hold {{key}} and click a row to add it to the selection.",
+    "batchFailed": "The command did not reach every device",
+    "more": "Many devices",
+    "wall": "Wall",
+    "wallNote": "All devices as live tiles.",
+    "syncGroups": "Sync groups",
+    "syncNote": "One device leads, the others copy each tap, key and text.",
+    "tile": "{{name}}, {{status}}",
+    "wallEmpty": "No devices yet.",
+    "wallIdle": "Stopped",
+    "wallLimit_one": "Live pictures show on the first {{count}} running device.",
+    "wallLimit_other": "Live pictures show on the first {{count}} running devices.",
+    "sync": {
+      "empty": "No sync groups. Select two or more devices on the fleet, then press Sync.",
+      "defaultName": "{{name}} and {{count}} more",
+      "leader": "Leads",
+      "follower": "Copies",
+      "receiving": "Copy the leader",
+      "running": "Group on",
+      "delete": "Delete group",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteBody": "The devices stay. Only the group goes.",
+      "created": "{{name}} syncs now",
+      "failed": "The sync group did not change",
+      "liftNote": "While the group is on, a gesture on the leader reaches all devices when you lift the pointer."
+    },
+    "commands": {
+      "selectAll": "Select all devices",
+      "wall": "Show the device wall",
+      "syncGroups": "Show sync groups",
+      "group": "Sync the selected devices"
+    }
+  }
+}

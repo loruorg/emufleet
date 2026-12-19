@@ -1,0 +1,177 @@
+{
+  "integrations": {
+    "entry": {
+      "title": "AI clients",
+      "clients": "Add to AI clients",
+      "clientsCount": "{{added}} of {{found}} found have EmuFleet",
+      "clientsNoneFound": "No AI clients found on this computer",
+      "clientsLoading": "Looking for AI clients",
+      "stale_one": "{{count}} needs an update",
+      "stale_other": "{{count}} need an update",
+      "examples": "API examples",
+      "examplesDescription": "cURL, JavaScript, Python, Go and PowerShell",
+      "footer": "EmuFleet writes one entry named emufleet in each client's own config file. Everything else in the file stays."
+    },
+    "commands": {
+      "clients": "Add EmuFleet to AI clients",
+      "clientsKeywords": "mcp claude cursor codex vscode windsurf zed gemini agent install",
+      "examples": "Show API examples",
+      "examplesKeywords": "api curl python javascript go powershell openapi postman"
+    },
+    "clients": {
+      "title": "AI clients",
+      "subtitle": "{{added}} of {{found}} found have EmuFleet",
+      "subtitleNone": "No AI clients found on this computer",
+      "loading": "Looking for AI clients",
+      "loadFailed": "Could not read the AI clients",
+      "addAll": "Add to all found",
+      "addAllAria": "Add EmuFleet to {{count}} AI clients",
+      "addAllReady_one": "{{count}} client found can get EmuFleet.",
+      "addAllReady_other": "{{count}} clients found can get EmuFleet.",
+      "addAllNone": "No AI clients found on this computer.",
+      "addAllDone": "Every client found has EmuFleet.",
+      "addAllFooter": "Adds EmuFleet to each client found that does not have it, and updates old entries. Restart a client to load EmuFleet.",
+      "apiOff": "The local API is off. Adding a client turns it on.",
+      "category": {
+        "desktop-app": "Desktop apps",
+        "editor": "Editors",
+        "editor-extension": "Editor extensions",
+        "cli": "Command line"
+      },
+      "state": {
+        "absent": "Not installed",
+        "ready": "Ready to add",
+        "added": "Added",
+        "stale": "Update needed"
+      },
+      "bridge": "Stdio bridge",
+      "add": "Add",
+      "update": "Update",
+      "remove": "Remove",
+      "working": "Working",
+      "addAria": "Add EmuFleet to {{name}}",
+      "updateAria": "Update EmuFleet in {{name}}",
+      "removeAria": "Remove EmuFleet from {{name}}",
+      "added": "Added to {{name}}. Restart {{name}} to load EmuFleet.",
+      "updated": "Updated in {{name}}. Restart {{name}} to load the change.",
+      "removed": "Removed from {{name}}.",
+      "addedMany_one": "Added to {{count}} client. Restart it to load EmuFleet.",
+      "addedMany_other": "Added to {{count}} clients. Restart them to load EmuFleet.",
+      "failedMany": "Could not change {{names}}.",
+      "apiTurnedOn": "The local API is now on.",
+      "apiNotRunning": "The local API did not start: {{error}}",
+      "autoUpdated_one": "EmuFleet updated {{count}} AI client.",
+      "autoUpdated_other": "EmuFleet updated {{count}} AI clients.",
+      "autoFailed": "Could not update {{names}}.",
+      "notes": {
+        "pi": "Pi reads MCP servers only with its MCP adapter extension.",
+        "crush": "A crushrc file in the same folder replaces crush.json.",
+        "continue": "EmuFleet keeps its own file in this folder.",
+        "kiro": "The Kiro IDE and Kiro CLI share this file."
+      },
+      "other": {
+        "title": "Other client",
+        "label": "Entry format",
+        "http": "HTTP",
+        "stdio": "Stdio",
+        "httpFooter": "Paste this into the MCP config of a client that is not in the list. Copy puts the real token in the text.",
+        "stdioFooter": "For a client that only starts local commands. The bridge finds the running app and its token.",
+        "copy": "Copy",
+        "copied": "Entry copied. It contains your token.",
+        "copiedBridge": "Entry copied."
+      },
+      "removeAll": "Remove from all",
+      "removeAllReady_one": "{{count}} client has EmuFleet",
+      "removeAllReady_other": "{{count}} clients have EmuFleet",
+      "removedMany_one": "Removed EmuFleet from {{count}} client",
+      "removedMany_other": "Removed EmuFleet from {{count}} clients"
+    },
+    "examples": {
+      "title": "API examples",
+      "language": "Language",
+      "tokenWarning": "Each example reads the token from the token file of EmuFleet when it runs. Only your user account can read that file.",
+      "apiOff": "The local API is off. Turn it on in Connect to try a request.",
+      "rest": "REST",
+      "mcp": "MCP",
+      "openapi": "OpenAPI",
+      "copy": "Copy",
+      "copyAria": "Copy the {{title}} example",
+      "copied": "Example copied. It contains your token.",
+      "tryIt": "Try it",
+      "trying": "Sending",
+      "tryAria": "Send the {{title}} request",
+      "status": "Status",
+      "time": "{{ms}} ms",
+      "truncated": "The answer is longer than 64 KB. The rest is not shown.",
+      "deviceNote": "Examples use your first device. Change the id to use another one.",
+      "devicePlaceholder": "Examples use DEVICE_ID. Replace it with a device id or name.",
+      "items": {
+        "listDevices": {
+          "title": "List devices",
+          "description": "Every device with its status."
+        },
+        "startDevice": {
+          "title": "Start a device",
+          "description": "Starts the device. Poll it until its status is running."
+        },
+        "screenshot": {
+          "title": "Take a screenshot",
+          "description": "Returns the PNG as png_base64."
+        },
+        "stopDevice": {
+          "title": "Stop a device",
+          "description": "Stops the device."
+        },
+        "openapi": {
+          "title": "OpenAPI document",
+          "description": "Every route with its parameters."
+        },
+        "mcpListTools": {
+          "title": "List MCP tools",
+          "description": "The tools an agent can call."
+        },
+        "mcpCallTool": {
+          "title": "Call an MCP tool",
+          "description": "Runs list_devices through MCP."
+        }
+      },
+      "openapiUrl": "Document address",
+      "copyUrl": "Copy the address",
+      "urlCopied": "Address copied",
+      "file": "Document file",
+      "fileDescription": "Saves to the Downloads folder.",
+      "save": "Save JSON",
+      "saving": "Saving",
+      "saved": "Saved to {{path}}",
+      "saveFailed": "Could not save the document",
+      "openapiFooter": "Import the saved file into Postman, Insomnia or Bruno. The file has no token."
+    },
+    "copyFailed": "Could not copy",
+    "preview": {
+      "title": {
+        "add": "Add EmuFleet to {{name}}?",
+        "update": "Update EmuFleet in {{name}}?",
+        "remove": "Remove EmuFleet from {{name}}?",
+        "addAll_one": "Add EmuFleet to {{count}} client?",
+        "addAll_other": "Add EmuFleet to {{count}} clients?",
+        "removeAll_one": "Remove EmuFleet from {{count}} client?",
+        "removeAll_other": "Remove EmuFleet from {{count}} clients?"
+      },
+      "body": "These lines change in each file. The token shows as dots. The file as it is now stays beside it as .emufleet-backup.",
+      "action": {
+        "add": "Add",
+        "update": "Update",
+        "remove": "Remove",
+        "addAll": "Add to all",
+        "removeAll": "Remove from all"
+      },
+      "reading": "Reading the files",
+      "none": "No file changes.",
+      "creates": "new file",
+      "deletes": "the file goes",
+      "line": "from line {{line}}",
+      "more_one": "{{count}} more line",
+      "more_other": "{{count}} more lines"
+    }
+  }
+}

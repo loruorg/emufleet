@@ -1,0 +1,98 @@
+name: Rust
+
+# rustfmt, clippy, the unit tests and a debug build of the app on each desktop
+# OS. Called by checks.yml and release.yml.
+on:
+  workflow_call:
+    inputs:
+      cache:
+        description: Use the pnpm and Rust caches. A release passes false.
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Checks never need debug info; without it builds are smaller and faster.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-22.04: the oldest glibc the Linux release supports.
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Keep line endings as committed
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ inputs.cache && 'pnpm' || '' }}
+          package-manager-cache: ${{ inputs.cache }}
+
+      # src-tauri/rust-toolchain.toml names the toolchain and its components.
+      - name: Install Rust
+        working-directory: src-tauri
+        run: rustup toolchain install --profile minimal
+
+      # Only main writes the cache; pull requests read it.
+      - name: Rust cache
+        if: inputs.cache
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "src-tauri -> target"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install the Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The app embeds dist/ at compile time.
+      - name: Build the frontend
+        run: pnpm build
+
+      - name: rustfmt
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --all-features -- -D warnings -D clippy::all
+
+      - name: Unit tests
+        working-directory: src-tauri
+        run: cargo test --lib
+
+      # The app as the release builds it, in the debug profile, without the
+      # installers. dist/ is already built.
+      - name: Build the app
+        shell: bash
+        run: pnpm tauri build --debug --no-bundle --config '{"build":{"beforeBuildCommand":""}}'

@@ -1,0 +1,13 @@
+{
+  "operationsMotion": {
+    "recording": {
+      "starting": "Starting…",
+      "stopping": "Stopping…"
+    },
+    "screenshot": {
+      "open": "View screenshot: {{description}}",
+      "title": "Screenshot of {{name}}",
+      "unavailable": "This screenshot could not be read."
+    }
+  }
+}

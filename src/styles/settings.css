@@ -1,0 +1,162 @@
+/* ---------------------------------------------------------------------------
+ * Settings: the theme reveal, the theme picker and the motion preview.
+ * ------------------------------------------------------------------------- */
+
+/* ---- Theme reveal --------------------------------------------------------
+ * `switchTheme` sets `data-theme-reveal` for the life of one view transition.
+ * The default cross-fade is replaced by a clip-path circle that the script
+ * animates on the new snapshot, and every CSS transition holds still so the
+ * new theme is not seen fading in under the circle. */
+
+html[data-theme-reveal]::view-transition-old(root),
+html[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-reveal]::view-transition-new(root) {
+  z-index: 2;
+}
+
+html[data-theme-reveal] *,
+html[data-theme-reveal] *::before,
+html[data-theme-reveal] *::after {
+  /* biome-ignore lint/complexity/noImportantStyles: for one transition only, it must outrank every component's own transition rule. */
+  transition: none !important;
+}
+
+/* ---- Theme picker -------------------------------------------------------- */
+
+.theme-choice {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.theme-choice:hover {
+  background: var(--hover);
+}
+
+.theme-mini {
+  transition:
+    box-shadow var(--dur-state) var(--ease-out),
+    transform var(--dur-feedback) var(--ease-out);
+}
+
+.theme-choice:active .theme-mini {
+  transform: scale(0.95);
+}
+
+/* The chosen phone wears a 2px ink ring with a ground-coloured gap: the same
+ * "this one" mark a selected device carries, drawn without a hue. */
+.theme-mini-on {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 3.5px var(--ink);
+}
+
+/* ---- Motion preview ------------------------------------------------------ */
+
+.motion-preview {
+  color: var(--muted);
+  background: var(--well);
+}
+
+.motion-preview:hover {
+  color: var(--ink);
+}
+
+.motion-preview-page {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: var(--ground);
+  transition: transform var(--push) var(--push-ease);
+}
+
+.motion-preview-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--overlay);
+  opacity: 0;
+  transition: opacity var(--push) var(--push-ease);
+}
+
+.motion-preview-under {
+  transform: translate3d(-28%, 0, 0);
+}
+
+.motion-preview-under::after {
+  opacity: 1;
+}
+
+.motion-preview-out {
+  transform: translate3d(100%, 0, 0);
+}
+
+/* Reduced: the same change, made at once. The preview follows the effective
+ * preference the row reads, so it shows exactly what the app will do. */
+.motion-preview[data-reduced="true"]
+  :is(.motion-preview-page, .motion-preview-page::after) {
+  transition: none;
+}
+
+/* ---- Tile rate: one sweep per captured frame ----------------------------- */
+
+.cadence-fill {
+  transform-origin: left;
+  animation: cadence var(--period, 1s) linear infinite;
+}
+
+@keyframes cadence {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+html[data-window-hidden="true"] .cadence-fill {
+  animation-play-state: paused;
+}
+
+html[data-motion="reduced"] .cadence-fill {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .cadence-fill {
+    animation: none;
+  }
+}
+
+/* ---- Port mapping direction: the dot runs to the post where it rests ----- */
+
+.port-travel {
+  --travel: -24px;
+  animation: port-travel 1.7s var(--ease-in-out) infinite;
+}
+
+.port-travel[data-reversed="true"] {
+  --travel: 24px;
+}
+
+@keyframes port-travel {
+  from {
+    transform: translateX(var(--travel));
+  }
+  68% {
+    transform: none;
+  }
+}
+
+html[data-window-hidden="true"] .port-travel {
+  animation-play-state: paused;
+}
+
+html[data-motion="reduced"] .port-travel {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .port-travel {
+    animation: none;
+  }
+}

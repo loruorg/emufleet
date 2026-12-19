@@ -1,0 +1,39 @@
+name: Stale
+
+# Marks issues and pull requests without activity for 60 days, and closes them
+# 14 days later unless someone comments.
+on:
+  schedule:
+    - cron: "35 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stale
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    name: Mark and close
+    if: github.repository == 'loruorg/emufleet'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Mark stale issues and pull requests
+        uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          days-before-stale: 60
+          days-before-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: pinned,security,confirmed
+          exempt-pr-labels: pinned,security
+          stale-issue-message: "No activity for 60 days. This issue closes in 14 days unless someone comments."
+          stale-pr-message: "No activity for 60 days. This pull request closes in 14 days unless someone comments."
+          close-issue-reason: not_planned

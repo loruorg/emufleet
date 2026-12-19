@@ -1,0 +1,452 @@
+name: Release
+
+# A tag v<version> builds, signs and publishes that version:
+#
+#   version   the tag must equal the version in every manifest, and the
+#             signing secrets must be set; anything else stops here
+#   gates     the same checks as a pull request, without caches
+#   draft     a draft release for the tag
+#   build     tauri-action builds the four targets into the draft
+#   publish   latest.json, downloads.json, SHA256SUMS.txt and provenance
+#             attestations from the uploaded files; then the draft goes public
+#   flake     flake.nix on main points at the new AppImage
+#
+# docs/releasing.md lists the secrets and the steps around a release.
+on:
+  push:
+    tags: ["v*"]
+
+# Each job names what it needs.
+permissions:
+  contents: read
+
+# A tag is released once. A second push of the same tag waits for the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version and secrets
+    if: github.repository == 'loruorg/emufleet'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the tag with every manifest
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node .github/scripts/check-version.mjs "$TAG")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Only the names of empty secrets reach this step, never a value.
+      - name: Require the signing secrets
+        env:
+          MISSING: >-
+            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && 'TAURI_SIGNING_PRIVATE_KEY' || '' }}
+            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD == '' && 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD' || '' }}
+            ${{ secrets.APPLE_CERTIFICATE == '' && 'APPLE_CERTIFICATE' || '' }}
+            ${{ secrets.APPLE_CERTIFICATE_KEY == '' && 'APPLE_CERTIFICATE_KEY' || '' }}
+            ${{ secrets.APPLE_SIGNING_IDENTITY == '' && 'APPLE_SIGNING_IDENTITY' || '' }}
+            ${{ secrets.APPLE_ID == '' && 'APPLE_ID' || '' }}
+            ${{ secrets.APPLE_PASSWORD == '' && 'APPLE_PASSWORD' || '' }}
+            ${{ secrets.APPLE_TEAM_ID == '' && 'APPLE_TEAM_ID' || '' }}
+        run: |
+          missing=$(xargs <<< "$MISSING")
+          if [ -n "$missing" ]; then
+            echo "::error::Set these repository secrets first: $missing"
+            exit 1
+          fi
+
+  js:
+    name: JavaScript
+    needs: version
+    uses: ./.github/workflows/lint-js.yml
+    with:
+      cache: false
+    permissions:
+      contents: read
+
+  rust:
+    name: Rust
+    needs: version
+    uses: ./.github/workflows/rust.yml
+    with:
+      cache: false
+    permissions:
+      contents: read
+
+  spelling:
+    name: Spelling
+    needs: version
+    uses: ./.github/workflows/spellcheck.yml
+    permissions:
+      contents: read
+
+  codeql:
+    name: CodeQL
+    needs: version
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  osv:
+    name: Dependency advisories
+    needs: version
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      scan-args: |-
+        -r
+        --config=osv-scanner.toml
+        --lockfile=pnpm-lock.yaml
+        --lockfile=src-tauri/Cargo.lock
+        ./
+
+  draft:
+    name: Draft release
+    needs: [version, js, rust, spelling, codeql, osv]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      # A re-run reuses the draft of the first run. A published release is
+      # never touched again.
+      - name: Create or reuse the draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.tag_name == env.TAG)][0] // empty | "\(.id) \(.draft)"')
+          if [ -n "$existing" ]; then
+            read -r id draft <<< "$existing"
+            if [ "$draft" != "true" ]; then
+              echo "::error::$TAG is already published."
+              exit 1
+            fi
+          else
+            prerelease=false
+            if [[ "$VERSION" == *-* ]]; then prerelease=true; fi
+            id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f name="EmuFleet $VERSION" -f body="Building." \
+              -F draft=true -F prerelease="$prerelease" --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: [version, draft]
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app
+            arch: aarch64
+          # Built on Apple silicon for Intel.
+          - name: macOS x64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            bundles: app
+            arch: x64
+          - name: Windows x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+            arch: x64
+          # The oldest supported glibc, so the packages run on older systems.
+          - name: Linux x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    # Builds take 20 to 45 minutes; this stops only a hung runner.
+    timeout-minutes: 120
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+      BUNDLE: src-tauri/target/${{ matrix.target }}/release/bundle
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      # No cache: a release builds only from what this run downloads.
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      # src-tauri/rust-toolchain.toml names the toolchain and its components.
+      - name: Install Rust
+        working-directory: src-tauri
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add "$TARGET"
+
+      - name: Install the Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config xdg-utils
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A keychain of this run only, deleted at the end of the job.
+      - name: Import the Apple certificate
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_KEY: ${{ secrets.APPLE_CERTIFICATE_KEY }}
+        run: |
+          cert="$RUNNER_TEMP/cert.cer"
+          key="$RUNNER_TEMP/cert.key"
+          pem="$RUNNER_TEMP/cert.pem"
+          p12="$RUNNER_TEMP/cert.p12"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -base64 32)
+          p12_password=$(openssl rand -base64 32)
+          trap 'rm -f "$cert" "$key" "$pem" "$p12"' EXIT
+
+          base64 --decode <<< "$APPLE_CERTIFICATE" > "$cert"
+          base64 --decode <<< "$APPLE_CERTIFICATE_KEY" > "$key"
+          openssl x509 -inform DER -in "$cert" -out "$pem"
+          openssl pkcs12 -export -out "$p12" -inkey "$key" -in "$pem" -passout "pass:$p12_password"
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -P "$p12_password" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain"
+          security list-keychain -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain"
+
+      # Windows code signing: no certificate yet. When one exists, sign the
+      # binaries and installers here, through `bundle.windows.signCommand`
+      # in tauri.conf.json (passed with --config) so the updater packages are
+      # signed before Tauri signs them for the updater.
+
+      # Signs, notarizes and staples the macOS app, signs the updater
+      # packages, and uploads every bundle and its .sig to the draft.
+      # tauri.release.conf.json turns on the updater packages, which need the
+      # signing key; a local build without the key leaves them out.
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # The AppImage carries where its next version is, and linuxdeploy
+          # writes the .zsync file that AppImageUpdate reads.
+          LDAI_UPDATE_INFORMATION: ${{ runner.os == 'Linux' && format('gh-releases-zsync|{0}|{1}|latest|EmuFleet_*_amd64.AppImage.zsync', github.repository_owner, github.event.repository.name) || '' }}
+        with:
+          releaseId: ${{ needs.draft.outputs.id }}
+          uploadUpdaterJson: false
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
+
+      - name: Upload the AppImage's .zsync file
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          appimages=("$BUNDLE"/appimage/*.AppImage)
+          zsyncs=("$BUNDLE"/appimage/*.AppImage.zsync src-tauri/*.AppImage.zsync ./*.AppImage.zsync)
+          if [ "${#appimages[@]}" -ne 1 ] || [ "${#zsyncs[@]}" -ne 1 ]; then
+            echo "::error::Expected one AppImage and one .zsync file."
+            ls -la "$BUNDLE/appimage" src-tauri
+            exit 1
+          fi
+          chmod +x "${appimages[0]}"
+          info=$("${appimages[0]}" --appimage-updateinformation)
+          if [[ "$info" != gh-releases-zsync\|* ]]; then
+            echo "::error::The AppImage carries no update information: '$info'"
+            exit 1
+          fi
+          gh release upload "$TAG" "${zsyncs[0]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Set up Python for the disk image
+        if: runner.os == 'macOS'
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          update-environment: false
+
+      # The disk image with the designed layout, built from the notarized
+      # app, then signed, notarized and stapled itself.
+      - name: Build and upload the disk image
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHON: ${{ steps.python.outputs.python-path }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          app="$BUNDLE/macos/EmuFleet.app"
+          xcrun stapler validate "$app"
+          dmg="$RUNNER_TEMP/EmuFleet_${VERSION}_${ARCH}.dmg"
+          scripts/build-macos-dmg.sh "$app" "$dmg"
+          gh release upload "$TAG" "$dmg" --clobber --repo "$GITHUB_REPOSITORY"
+
+      # The app and its MCP bridge in a folder, with the note that keeps the
+      # in-app updater from replacing a copy it did not install.
+      - name: Build and upload the portable zip
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          release="src-tauri/target/$TARGET/release"
+          folder="$RUNNER_TEMP/EmuFleet"
+          mkdir -p "$folder"
+          cp "$release/emufleet.exe" "$folder/EmuFleet.exe"
+          cp "$release/emufleet-mcp.exe" "$folder/emufleet-mcp.exe"
+          cp LICENSE "$folder/LICENSE.txt"
+          printf '%s\r\n' \
+            "This is the portable copy of EmuFleet. It does not update itself." \
+            "Get a new version from https://github.com/loruorg/emufleet/releases" \
+            "or with 'scoop update emufleet'." > "$folder/portable.txt"
+          zip="$RUNNER_TEMP/EmuFleet_${VERSION}_x64-portable.zip"
+          (cd "$RUNNER_TEMP" && 7z a -tzip -mx=9 "$zip" EmuFleet > /dev/null)
+          gh release upload "$TAG" "$zip" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Delete the keychain
+        if: always() && runner.os == 'macOS'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+  publish:
+    name: Index and publish
+    needs: [version, draft, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # Full history and tags, for the notes.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Download the uploaded files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets"
+
+      - name: Write the notes, latest.json, downloads.json and SHA256SUMS.txt
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          assets="$RUNNER_TEMP/assets"
+          node .github/scripts/release-notes.mjs "$TAG" "$RUNNER_TEMP/changes.md"
+          node .github/scripts/release-manifest.mjs "$assets" "$TAG" "$GITHUB_REPOSITORY" "$now" "$RUNNER_TEMP/changes.md"
+          node .github/scripts/release-notes.mjs "$TAG" "$RUNNER_TEMP/changes.md" "$assets/downloads.json" "$RUNNER_TEMP/notes.md"
+          cat "$assets/SHA256SUMS.txt"
+
+      - name: Upload the index files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ${{ runner.temp }}/assets
+        run: gh release upload "$TAG" latest.json downloads.json SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+
+      # Check one with `gh attestation verify <file> --repo loruorg/emufleet`.
+      - name: Attest every file
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS.txt
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=(--draft=false --notes-file "$RUNNER_TEMP/notes.md" --title "EmuFleet $VERSION")
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); else flags+=(--latest); fi
+          gh release edit "$TAG" "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+
+  flake:
+    name: Update the flake
+    needs: [version, publish]
+    if: ${{ !contains(needs.version.outputs.version, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # One commit through the contents API, signed by GitHub, with no token
+      # in the git config.
+      - name: Point flake.nix at the new AppImage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha256=$(gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern downloads.json --output - \
+            | jq -r '.assets[] | select(.os == "linux" and .arch == "x64" and .kind == "appimage") | .sha256')
+          node .github/scripts/flake-bump.mjs flake.nix "$VERSION" "$sha256"
+          if git diff --quiet -- flake.nix; then
+            echo "flake.nix already names $VERSION."
+            exit 0
+          fi
+          blob=$(gh api "repos/$GITHUB_REPOSITORY/contents/flake.nix?ref=main" --jq .sha)
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/flake.nix" \
+            -f message="chore: flake for $TAG" \
+            -f content="$(base64 -w0 flake.nix)" \
+            -f branch=main \
+            -f sha="$blob" \
+            --jq .commit.html_url

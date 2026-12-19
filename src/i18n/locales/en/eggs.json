@@ -1,0 +1,35 @@
+{
+  "eggs": {
+    "names": {
+      "build": "Build number",
+      "konami": "Konami code",
+      "gravity": "Glyph gravity",
+      "matrix": "adb shell",
+      "lollipop": "Lollipop",
+      "kitkat": "KitKat",
+      "marshmallow": "Marshmallow",
+      "jellybean": "Jelly Bean",
+      "honeycomb": "Honeycomb",
+      "pie": "Pie",
+      "oreo": "Oreo",
+      "teapot": "Teapot"
+    },
+    "caption": "{{name}}. Easter egg {{found}} of {{total}}. Press any key to close.",
+    "announce": "Easter egg found: {{name}}. {{found}} of {{total}}.",
+    "countdown_one": "{{count}} tap from fleet command.",
+    "countdown_other": "{{count}} taps from fleet command.",
+    "banner": "Try the Konami code.",
+    "about": {
+      "label": "Easter eggs",
+      "count": "{{found}} of {{total}}"
+    },
+    "list": {
+      "title": "Easter eggs",
+      "subtitle": "{{found}} of {{total}} found",
+      "play": "Play",
+      "hidden": "Not found yet",
+      "terminal": "Plays in a terminal",
+      "footer": "Tap a found egg to play it again."
+    }
+  }
+}

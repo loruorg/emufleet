@@ -1,0 +1,6 @@
+# zizmor configuration: https://docs.zizmor.sh/configuration/
+rules:
+  # The `uses: $/...` form it asks for fails actionlint 1.7.12. Switch to it
+  # when actionlint reads it.
+  self-repository:
+    disable: true

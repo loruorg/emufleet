@@ -1,0 +1,127 @@
+/* ---------------------------------------------------------------------------
+ * First run
+ *
+ * One frame, one readout, one button. The frame is the device that setup is
+ * making: its glass fills from the bottom as bytes land. Every motion here
+ * starts from the plain, finished style.
+ * ------------------------------------------------------------------------- */
+
+.glass-frame {
+  height: clamp(9.5rem, 30vh, 17rem);
+  aspect-ratio: 0.47;
+  transform-origin: center;
+}
+
+.glass-fill {
+  transition: transform 420ms var(--ease-out);
+}
+
+/* The share reads on black and on ink. */
+.glass-share {
+  mix-blend-mode: difference;
+}
+
+.glass-mark {
+  transition: color 220ms var(--ease-out);
+}
+
+.glass-frame[data-state="ready"] .glass-mark {
+  color: var(--ground);
+}
+
+.glass-frame[data-state="filling"] .glass-mark,
+.glass-frame[data-state="failed"] .glass-mark {
+  visibility: hidden;
+}
+
+/* Checking: a line passes down the glass, as on a scanner bed. A live state
+ * only; it stops as soon as the download starts. */
+.glass-scan {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, var(--ink) 0 1.5px, transparent 1.5px);
+  animation: glass-scan 1.6s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes glass-scan {
+  from {
+    transform: translate3d(0, 8%, 0);
+  }
+  to {
+    transform: translate3d(0, 92%, 0);
+  }
+}
+
+/* The run's meter: a scaled plane, so its fill is compositor-only. */
+.meter {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--track);
+}
+
+.meter-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 420ms var(--ease-out);
+}
+
+/* A package that lands: the check is drawn at its full size, then settles. */
+.plan-done {
+  animation: plan-done 320ms var(--ease-out);
+}
+
+@keyframes plan-done {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+.fix-details summary {
+  list-style: none;
+}
+
+.fix-details summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The fleet card while setup runs out of sight. */
+.setup-card-meter {
+  margin-top: 0.75rem;
+}
+
+:root[data-window-hidden="true"] .glass-scan {
+  animation-play-state: paused;
+}
+
+:root[data-motion="reduced"] .glass-scan {
+  animation: none;
+  transform: translate3d(0, 50%, 0);
+}
+
+:root[data-motion="reduced"] :is(.glass-fill, .meter-fill) {
+  transition: none;
+}
+
+:root[data-motion="reduced"] .plan-done {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion="system"] .glass-scan {
+    animation: none;
+    transform: translate3d(0, 50%, 0);
+  }
+
+  :root[data-motion="system"] :is(.glass-fill, .meter-fill) {
+    transition: none;
+  }
+
+  :root[data-motion="system"] .plan-done {
+    animation: none;
+  }
+}

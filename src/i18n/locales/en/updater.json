@@ -1,0 +1,35 @@
+{
+  "updater": {
+    "available": "EmuFleet {{version}} is available",
+    "downloading": "Downloading EmuFleet {{version}}",
+    "ready": "EmuFleet {{version}} is ready",
+    "restarting": "Installing EmuFleet {{version}}",
+    "download": "Download",
+    "restart": "Restart to update",
+    "later": "Later",
+    "retry": "Try again",
+    "releasePage": "Open release page",
+    "progress": "{{percent}}%",
+    "failed": {
+      "check": "The update check failed",
+      "download": "The download failed",
+      "restart": "The update was not installed"
+    },
+    "manual": {
+      "portable": "This portable copy does not update itself. Download the new version, or run scoop update emufleet.",
+      "nix": "Nix manages this copy. Update your flake input to get the new version.",
+      "translocated": "Move EmuFleet to Applications, open it from there, then update.",
+      "unpacked": "This AppImage runs unpacked. Download the new version.",
+      "development": "This build has no installer. Download the new version."
+    },
+    "about": {
+      "check": "Check for updates",
+      "checking": "Checking…",
+      "current": "Up to date",
+      "available": "{{version}} available",
+      "failed": "Check failed",
+      "automatic": "Check automatically",
+      "automaticNote": "At each launch, EmuFleet asks GitHub for the latest version number."
+    }
+  }
+}

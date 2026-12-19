@@ -1,0 +1,159 @@
+name: Checks
+
+on:
+  pull_request:
+    branches: ["main"]
+  merge_group:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+# A new push to a pull request makes the previous run moot. Runs on main all
+# finish, so every commit there has a result.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Which suites a pull request can affect. Pushes and merge groups run all.
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      deps: ${{ steps.filter.outputs.deps }}
+    steps:
+      - name: Check out the merge commit and its base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Classify the changed files
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ] || ! git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"; then
+            { echo "code=true"; echo "deps=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          deps=false
+          while IFS= read -r file; do
+            case "$file" in
+              # Text and repository settings that no build or test reads.
+              *.md|LICENSE|docs/*|.github/ISSUE_TEMPLATE/*|.github/dependabot.yml|\
+              packaging/homebrew-tap/*|packaging/scoop-bucket/*|flake.nix|flake.lock) ;;
+              *) code=true ;;
+            esac
+            case "$file" in
+              package.json|pnpm-lock.yaml|src-tauri/Cargo.toml|src-tauri/Cargo.lock|osv-scanner.toml)
+                deps=true ;;
+            esac
+          done < "$RUNNER_TEMP/changed"
+          { echo "code=$code"; echo "deps=$deps"; } >> "$GITHUB_OUTPUT"
+          echo "$(wc -l < "$RUNNER_TEMP/changed") files changed: code=$code deps=$deps"
+
+  js:
+    name: JavaScript
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/lint-js.yml
+    with:
+      cache: true
+    permissions:
+      contents: read
+
+  rust:
+    name: Rust
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/rust.yml
+    with:
+      cache: true
+    permissions:
+      contents: read
+
+  spelling:
+    name: Spelling
+    uses: ./.github/workflows/spellcheck.yml
+    permissions:
+      contents: read
+
+  workflows:
+    name: Workflows
+    uses: ./.github/workflows/lint-workflows.yml
+    permissions:
+      contents: read
+
+  codeql:
+    name: CodeQL
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  # Only what a pull request adds; the full scan runs on main and weekly.
+  osv-pr:
+    name: Dependency advisories
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.deps == 'true'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      scan-args: |-
+        -r
+        --config=osv-scanner.toml
+        --lockfile=pnpm-lock.yaml
+        --lockfile=src-tauri/Cargo.lock
+        ./
+
+  osv-full:
+    name: Dependency advisories
+    if: github.event_name != 'pull_request'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      scan-args: |-
+        -r
+        --config=osv-scanner.toml
+        --lockfile=pnpm-lock.yaml
+        --lockfile=src-tauri/Cargo.lock
+        ./
+
+  # The one check to require on main: green only when every suite the change
+  # can affect passed.
+  passed:
+    name: Checks passed
+    if: always()
+    needs: [changes, js, rust, spelling, workflows, codeql, osv-pr, osv-full]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every needed job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[]
+            | select(.value.result != "success" and (.key == "changes" or .value.result != "skipped"))
+            | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "::error::Not passed: $(tr '\n' ' ' <<< "$failed")"
+            exit 1
+          fi
+          echo "Every needed check passed."

@@ -1,0 +1,55 @@
+name: Update cask
+
+# Polls the latest EmuFleet release and commits Casks/emufleet.rb when it
+# changes. The EmuFleet repository cannot push here, so this repository pulls.
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-cask
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update
+    if: github.repository == 'loruorg/homebrew-tap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the cask writer
+        run: node --test .github/scripts/update-cask.test.mjs
+
+      - name: Write the cask
+        run: node .github/scripts/update-cask.mjs
+
+      # Through the contents API: one signed commit by github-actions, and no
+      # token in the git config.
+      - name: Commit the cask when it changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FILE: Casks/emufleet.rb
+        run: |
+          if git diff --quiet -- "$FILE" && git ls-files --error-unmatch "$FILE" > /dev/null 2>&1; then
+            echo "No change."
+            exit 0
+          fi
+          version=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$FILE")
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/contents/$FILE?ref=$GITHUB_REF_NAME" --jq .sha 2> /dev/null || true)
+          args=(-X PUT "repos/$GITHUB_REPOSITORY/contents/$FILE"
+            -f "message=emufleet $version"
+            -f "content=$(base64 -w0 "$FILE")"
+            -f "branch=$GITHUB_REF_NAME")
+          if [ -n "$sha" ]; then args+=(-f "sha=$sha"); fi
+          gh api "${args[@]}" --jq .commit.html_url

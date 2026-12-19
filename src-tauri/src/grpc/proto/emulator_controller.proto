@@ -1,0 +1,144 @@
+// Copyright (C) 2018 The Android Open Source Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Modified by EmuFleet: a subset of emulator_controller.proto from Android
+// Emulator 36.2.12 (build 14214601). Only the calls and messages that EmuFleet
+// uses are kept. Names, field numbers and types are unchanged, so the subset
+// is wire compatible with the full service.
+syntax = "proto3";
+
+package android.emulation.control;
+import "google/protobuf/empty.proto";
+
+service EmulatorController {
+    // Send a keyboard event. Translating the event.
+    rpc sendKey(KeyboardEvent) returns (google.protobuf.Empty) {}
+    // Send touch/mouse events. Note that mouse events can be simulated
+    // by touch events.
+    rpc sendTouch(TouchEvent) returns (google.protobuf.Empty) {}
+    rpc sendMouse(MouseEvent) returns (google.protobuf.Empty) {}
+    // Retrieve the status of the emulator. This will contain general
+    // hardware information, and whether the device has booted or not.
+    rpc getStatus(google.protobuf.Empty) returns (EmulatorStatus) {}
+    // Gets an individual screenshot in the desired format.
+    rpc getScreenshot(ImageFormat) returns (Image) {}
+    // Streams a series of screenshots in the desired format. A new frame is
+    // delivered whenever the device produces a new frame.
+    rpc streamScreenshot(ImageFormat) returns (stream Image) {}
+}
+
+message Touch {
+    int32 x = 1;
+    int32 y = 2;
+    int32 identifier = 3;
+    int32 pressure = 4;
+    int32 touch_major = 5;
+    int32 touch_minor = 6;
+
+    enum EventExpiration {
+        EVENT_EXPIRATION_UNSPECIFIED = 0;
+        NEVER_EXPIRE = 1;
+    }
+
+    EventExpiration expiration = 7;
+    int32 orientation = 8;
+}
+
+message TouchEvent {
+    repeated Touch touches = 1;
+    int32 display = 2;
+}
+
+message MouseEvent {
+    int32 x = 1;
+    int32 y = 2;
+    int32 buttons = 3;
+    int32 display = 4;
+}
+
+message KeyboardEvent {
+    enum KeyCodeType {
+        Usb = 0;
+        Evdev = 1;
+        XKB = 2;
+        Win = 3;
+        Mac = 4;
+    }
+
+    enum KeyEventType {
+        keydown = 0;
+        keyup = 1;
+        keypress = 2;
+    }
+
+    KeyCodeType codeType = 1;
+    KeyEventType eventType = 2;
+    int32 keyCode = 3;
+    string key = 4;
+    string text = 5;
+}
+
+message ImageFormat {
+    enum ImgFormat {
+        PNG = 0;
+        RGBA8888 = 1;
+        RGB888 = 2;
+    }
+
+    ImgFormat format = 1;
+    Rotation rotation = 2;
+    uint32 width = 3;
+    uint32 height = 4;
+    uint32 display = 5;
+}
+
+message Image {
+    ImageFormat format = 1;
+    uint32 width = 2 [deprecated = true];
+    uint32 height = 3 [deprecated = true];
+    bytes image = 4;
+    uint32 seq = 5;
+    uint64 timestampUs = 6;
+}
+
+message Rotation {
+    enum SkinRotation {
+        PORTRAIT = 0;
+        LANDSCAPE = 1;
+        REVERSE_PORTRAIT = 2;
+        REVERSE_LANDSCAPE = 3;
+    }
+
+    SkinRotation rotation = 1;
+    double xAxis = 2;
+    double yAxis = 3;
+    double zAxis = 4;
+}
+
+message Entry {
+    string key = 1;
+    string value = 2;
+}
+
+message EntryList {
+    repeated Entry entry = 1;
+}
+
+message EmulatorStatus {
+    string version = 1;
+    uint64 uptime = 2;
+    bool booted = 3;
+    EntryList hardwareConfig = 5;
+    uint64 heartbeat = 6;
+}

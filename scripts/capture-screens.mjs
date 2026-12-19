@@ -1,0 +1,312 @@
+#!/usr/bin/env node
+/**
+ * Capture the app's screens from `next dev` with the dev harness (fixture
+ * backend in `src/dev/`), in headless Chromium.
+ *
+ *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms]
+ *
+ * Starts `next dev` on a free port, saves one PNG per scene and theme to
+ * `<out-dir>`, then stops the server and the browser. The main window is
+ * 430 x 880 at 2x; the device window and the fleet wall use their own sizes.
+ */
+
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { createServer } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const MAIN = { width: 430, height: 880 };
+
+/** Press a tab in the tab bar by its accessible name. */
+const tab = (name) => async (page) => {
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: new RegExp(`^${name}`, "i") })
+    .click();
+};
+
+/** Open a device from the fleet list, then optionally a section row. */
+const device = (name, section) => async (page) => {
+  await page
+    .getByRole("button", { name: new RegExp(name, "i") })
+    .first()
+    .click();
+  await page.waitForTimeout(900);
+  if (section) {
+    await page
+      .getByRole("button", { name: new RegExp(`^${section}`, "i") })
+      .first()
+      .click();
+  }
+};
+
+const press = (name) => async (page) => {
+  await page.getByRole("button", { name: new RegExp(name, "i") }).click();
+};
+
+/**
+ * The scenes. `query` picks the fixture state (see `src/dev/backend.ts`),
+ * `act` drives the page, `wait` lets motion settle before the shot.
+ */
+const SCENES = [
+  { name: "fleet", query: "scene=fleet", wait: 2600 },
+  { name: "library", query: "scene=fleet", act: tab("Library"), wait: 2400 },
+  { name: "create", query: "scene=fleet", act: tab("Create"), wait: 2600 },
+  { name: "connect", query: "scene=fleet", act: tab("Connect"), wait: 2400 },
+  { name: "settings", query: "scene=fleet", act: tab("Settings"), wait: 2400 },
+  {
+    name: "device",
+    query: "scene=fleet",
+    act: device("Checkout QA"),
+    wait: 2600,
+  },
+  {
+    name: "device-booting",
+    query: "scene=fleet",
+    act: device("Tablet Review"),
+    wait: 1600,
+  },
+  {
+    name: "inspector-battery",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Battery"),
+    wait: 2400,
+  },
+  {
+    name: "inspector-location",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Location"),
+    wait: 2400,
+  },
+  {
+    name: "inspector-apps",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Apps"),
+    wait: 2400,
+  },
+  {
+    name: "inspector-files",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Files"),
+    wait: 2400,
+  },
+  {
+    name: "inspector-checkpoints",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Checkpoints"),
+    wait: 2400,
+  },
+  {
+    name: "inspector-capture",
+    query: "scene=fleet",
+    act: device("Checkout QA", "Capture"),
+    wait: 2400,
+  },
+  { name: "setup-welcome", query: "scene=fresh", wait: 1600 },
+  {
+    name: "setup-downloading",
+    query: "scene=downloading",
+    act: press("^Download"),
+    wait: 5000,
+  },
+  { name: "setup-fail-accel", query: "scene=fail-accel", wait: 1600 },
+  { name: "setup-fail-disk", query: "scene=fail-disk", wait: 1600 },
+  { name: "setup-fail-offline", query: "scene=fail-offline", wait: 1600 },
+  {
+    name: "setup-fail-download",
+    query: "scene=fail-download",
+    act: press("^Download"),
+    wait: 9000,
+  },
+  {
+    name: "setup-done",
+    query: "scene=fresh",
+    act: async (page) => {
+      await press("^Download")(page);
+      await page.waitForSelector(".first-run", {
+        state: "detached",
+        timeout: 60_000,
+      });
+    },
+    // The device finishes booting and its live screen powers on.
+    wait: 6500,
+  },
+  { name: "empty", query: "scene=empty", wait: 1600 },
+  {
+    name: "device-window",
+    path: "/device",
+    query: "device=checkout",
+    viewport: { width: 371, height: 884 },
+    wait: 2600,
+  },
+  {
+    name: "fleet-wall",
+    path: "/fleet",
+    query: "scene=fleet",
+    viewport: { width: 1120, height: 760 },
+    wait: 3200,
+  },
+];
+
+function parseArgs(argv) {
+  const args = { out: null, only: null, themes: ["dark", "light"], wait: 0 };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--only") args.only = argv[++i].split(",");
+    else if (arg === "--theme") args.themes = [argv[++i]];
+    else if (arg === "--wait") args.wait = Number(argv[++i]);
+    else if (!args.out) args.out = arg;
+  }
+  if (!args.out) {
+    console.error(
+      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms]",
+    );
+    process.exit(2);
+  }
+  return args;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function startDev(port) {
+  const child = spawn(
+    path.join(root, "node_modules/.bin/next"),
+    ["dev", "--turbopack", "-p", String(port), "-H", "127.0.0.1"],
+    {
+      cwd: root,
+      env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", BROWSER: "none" },
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    },
+  );
+  let log = "";
+  child.stdout.on("data", (chunk) => {
+    log += chunk;
+  });
+  child.stderr.on("data", (chunk) => {
+    log += chunk;
+  });
+  const url = `http://127.0.0.1:${port}/`;
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error(`next dev exited:\n${log}`);
+    try {
+      const response = await fetch(url);
+      if (response.ok) return { child, url };
+    } catch {
+      // Not up yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`next dev did not answer within 3 minutes:\n${log}`);
+}
+
+function stopDev(child) {
+  if (child.exitCode !== null) return;
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    child.kill("SIGTERM");
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const out = path.resolve(args.out);
+  await mkdir(out, { recursive: true });
+  const scenes = SCENES.filter(
+    (scene) => !args.only || args.only.includes(scene.name),
+  );
+
+  const port = await freePort();
+  console.log(`starting next dev on ${port}`);
+  const { child, url } = await startDev(port);
+  const stop = () => stopDev(child);
+  process.on("SIGINT", () => {
+    stop();
+    process.exit(130);
+  });
+
+  const browser = await chromium.launch({
+    headless: true,
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  });
+  const failures = [];
+  try {
+    for (const theme of args.themes) {
+      for (const scene of scenes) {
+        const viewport = scene.viewport ?? MAIN;
+        const context = await browser.newContext({
+          viewport,
+          deviceScaleFactor: 2,
+          colorScheme: theme,
+        });
+        await context.addInitScript((value) => {
+          try {
+            window.localStorage.setItem("theme", value);
+          } catch {
+            // A storage-less context still renders.
+          }
+        }, theme);
+        const page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(String(error)));
+        page.on("console", (message) => {
+          if (message.type() === "error") errors.push(message.text());
+        });
+        const target = `${url.replace(/\/$/, "")}${scene.path ?? "/"}?${scene.query ?? ""}`;
+        const file = path.join(out, `${scene.name}-${theme}.png`);
+        try {
+          await page.goto(target, {
+            waitUntil: "networkidle",
+            timeout: 120_000,
+          });
+          // The Next.js dev badge is not part of the app.
+          await page.addStyleTag({
+            content: "nextjs-portal { display: none !important; }",
+          });
+          await page.waitForTimeout(1200);
+          if (scene.act) await scene.act(page);
+          await page.waitForTimeout(Math.max(args.wait, scene.wait ?? 1400));
+          await page.screenshot({ path: file });
+          console.log(`saved ${path.relative(root, file)}`);
+        } catch (error) {
+          failures.push(
+            `${scene.name}-${theme}: ${error.message.split("\n")[0]}`,
+          );
+          await page.screenshot({ path: file }).catch(() => undefined);
+          console.log(`FAILED ${scene.name}-${theme}`);
+        }
+        for (const error of errors.slice(0, 4))
+          console.log(`  ${scene.name}: ${error.slice(0, 300)}`);
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    stop();
+  }
+  if (failures.length > 0) {
+    console.error(
+      `\n${failures.length} scene(s) failed:\n${failures.join("\n")}`,
+    );
+    process.exitCode = 1;
+  }
+}
+
+await main();

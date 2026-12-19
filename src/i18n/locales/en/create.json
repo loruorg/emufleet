@@ -1,0 +1,167 @@
+{
+  "create": {
+    "pane": "New device",
+    "title": "New device",
+    "subtitle": "Each step has a default. Create works from any step.",
+    "command": "Create a device",
+    "commandKeywords": "new add avd preset catalog emulator device model android",
+    "progress": "Step {{step}} of {{total}}",
+    "next": "Next",
+    "nextTo": "Next: {{step}}",
+    "submit": "Create",
+    "submitting": "Creating…",
+    "retry": "Try again",
+    "dockSummary": "Creates {{model}} on {{version}}",
+    "steps": {
+      "model": "Model",
+      "version": "Android version",
+      "details": "Name and hardware"
+    },
+    "form": {
+      "title": "Form factor",
+      "phone": "Phone",
+      "tablet": "Tablet",
+      "foldable": "Foldable",
+      "startsOn": "Starts on {{model}}",
+      "count_one": "{{count}} model",
+      "count_other": "{{count}} models"
+    },
+    "plural": {
+      "phone": "Phones",
+      "tablet": "Tablets",
+      "foldable": "Foldables"
+    },
+    "summary": {
+      "title": "Create makes",
+      "none": "None",
+      "noImage": "No Android version installed",
+      "details": "{{name}} · {{ram}} GB RAM · {{storage}} GB storage"
+    },
+    "dims": {
+      "verified": "Screen size from the maker's spec sheet.",
+      "template": "Screen size from the {{template}} template, so it is close, not exact."
+    },
+    "block": {
+      "catalogLoading": "Reading the device catalog.",
+      "catalogFailed": "The device catalog could not be read.",
+      "noModel": "Choose a model.",
+      "noSdk": "Set up the Android SDK first.",
+      "imagesLoading": "Reading the installed Android versions.",
+      "imagesFailed": "The installed Android versions could not be read.",
+      "noImage": "Download an Android version first.",
+      "noRunnable": "No installed Android version runs on this computer.",
+      "noName": "Name the device.",
+      "fix": {
+        "model": "Choose a model",
+        "version": "Choose a version",
+        "details": "Add a name"
+      }
+    },
+    "run": {
+      "announce": "Creating {{name}}.",
+      "done": "{{name}} created.",
+      "failed": "{{name}} was not created.",
+      "failedTitle": "{{name}} was not created",
+      "partialTitle": "{{name}} was created with default hardware",
+      "partial": "The hardware change failed: {{message}} Change it on the device screen.",
+      "openCreated": "Open device",
+      "phase": {
+        "create": "Writing the device",
+        "hardware": "Setting RAM and cores",
+        "storage": "Sizing storage",
+        "open": "Opening",
+        "start": "Starting"
+      },
+      "startFailed": "{{name}} did not start"
+    },
+    "tag": {
+      "google_apis_playstore": "Google Play",
+      "google_apis": "Google APIs",
+      "default": "AOSP",
+      "aosp_atd": "AOSP test image",
+      "google_atd": "Google test image",
+      "pages16k": "{{name}}, 16 KB pages"
+    },
+    "stage": {
+      "label": "{{name}}: screen {{width}} by {{height}} mm, {{diagonal}} inch diagonal",
+      "empty": "No model chosen"
+    },
+    "model": {
+      "search": "Search models",
+      "brand": "Brand",
+      "allBrands": "All brands",
+      "failed": "The device catalog could not be read",
+      "count_one": "{{count}} model",
+      "count_other": "{{count}} models, newest first",
+      "listLabel": "{{form}}",
+      "emptyTitle": "No {{form}} match.",
+      "emptyBody": "Change the search or the brand.",
+      "emptyOthers_one": "{{count}} model in another form factor matches. It is listed below.",
+      "emptyOthers_other": "{{count}} models in other form factors match. They are listed below.",
+      "clear": "Clear search and brand",
+      "others_one": "{{count}} in another form factor",
+      "others_other": "{{count}} in other form factors"
+    },
+    "version": {
+      "installed": "Installed",
+      "installedFailed": "The installed Android versions could not be read",
+      "noneInstalled": "No Android version is installed. Download one below.",
+      "blocked": "{{abi}} cannot run on {{arch}}",
+      "advice": "Download a {{abi}} version instead.",
+      "software": "This computer renders with {{mode}}, a software renderer. The device will be slow.",
+      "preview": "{{name}} preview",
+      "download": "Download",
+      "unreachable": "The image repository could not be reached. Only installed versions are listed.",
+      "catalogueFailed": "The image repository could not be read",
+      "catalogueLoading": "Reading the image repository",
+      "nothingNew": "Every version is installed",
+      "nothingNewBody": "Library has the other variants.",
+      "more_one": "Show {{count}} older version",
+      "more_other": "Show {{count}} older versions",
+      "fewer": "Show fewer",
+      "get": "Download {{name}}",
+      "cancel": "Stop downloading {{name}}",
+      "failed": "The download failed.",
+      "phase": {
+        "queued": "Waiting for a free download slot",
+        "download": "Downloading",
+        "verify": "Checking the download",
+        "extract": "Unpacking"
+      },
+      "library": "Open Library",
+      "libraryBody": "Every version and variant, and the downloads in progress.",
+      "sdkTitle": "Set up the Android SDK",
+      "sdkAction": "EmuFleet downloads and manages its own SDK.",
+      "sdkBody": "The installed versions show here when the SDK is ready.",
+      "kind": {
+        "minor": "Minor release",
+        "extension": "SDK extension"
+      },
+      "licenceFirst": "Accept its licence first. It opens in the library.",
+      "licenceFor": "Read the licence for {{name}}"
+    },
+    "details": {
+      "name": "Name",
+      "placeholder": "Name this device",
+      "resetName": "Use model name",
+      "makes": "Create makes",
+      "advanced": "Advanced",
+      "advancedBody": "RAM, storage and cores"
+    },
+    "hardware": {
+      "summary": "{{ram}} GB · {{storage}} GB · {{cores}} cores",
+      "ram": "RAM",
+      "storage": "Storage",
+      "cores": "Cores",
+      "ramFloor": "The emulator needs at least {{floor}} GB on {{version}}.",
+      "ramModel": "The model has {{ram}} GB.",
+      "storageNote": "{{min}} GB is the emulator's minimum.",
+      "coresNote": "This computer has {{max}} threads.",
+      "coresRange": "From 1 to {{max}}.",
+      "less": "Less {{what}}",
+      "more": "More {{what}}",
+      "reset": "Use defaults",
+      "footer": "Applied right after the device is written. Change them later on the device screen."
+    }
+  }
+}

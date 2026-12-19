@@ -1,0 +1,31 @@
+[files]
+extend-exclude = [
+  "pnpm-lock.yaml",
+]
+
+[default]
+# Xiaomi/OEM model codes are opaque alphanumeric strings that trip the spell
+# checker (e.g. "23116PN5BC" reads as "PN" -> "ON"). Ignore quoted model codes:
+# a run of uppercase letters/digits with at least one digit and one letter.
+extend-ignore-identifiers-re = ["[0-9]+[A-Z]+[0-9A-Z]*"]
+
+# Verbatim strings from tools EmuFleet drives. Correcting a quote would make it
+# stop matching the bytes it documents, so each pattern is the exact sentence
+# and nothing wider.
+extend-ignore-re = [
+  # AOSP `android/main-common.c`, recovered from the shipped
+  # `qemu-system-<arch>` string table. Google's misspelling, not ours.
+  "Increasing RAM to %iMB to accomodate min VM heap",
+  # `tasklist`'s output-format switch, spelled exactly as Windows spells it.
+  # `fleet::instances::probe_pid` passes it and its doc comments quote the whole
+  # command line; "FO" here is a Windows switch, not a misspelling of "OF".
+  # CSV rather than the default TABLE because CSV survives an image name that
+  # contains a space.
+  '/FO',
+]
+
+[default.extend-words]
+# three.js material property.
+metalness = "metalness"
+Helo = "Helo"
+Immortalis = "Immortalis"

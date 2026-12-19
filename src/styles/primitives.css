@@ -1,0 +1,67 @@
+/* ---------------------------------------------------------------------------
+ * Shared primitives in the phone world: the sheet, the palette, toasts and the
+ * segmented control. Every entrance is a CSS keyframe with only a `from`
+ * frame, so the resting state is the plain style and a stalled frame loop
+ * still shows the finished surface.
+ * ------------------------------------------------------------------------- */
+
+/* ---- Bottom sheet ------------------------------------------------------- */
+
+.sheet-rise {
+  animation: sheet-rise var(--push) var(--push-ease);
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+/* ---- Command palette: a top sheet. It opens at once, with no entrance. -- */
+
+.palette-row {
+  transition:
+    background-color var(--dur-feedback) var(--ease-out),
+    color var(--dur-feedback) var(--ease-out);
+}
+
+/* ---- Toasts ------------------------------------------------------------- */
+
+[data-sonner-toast].ef-toast {
+  box-shadow:
+    0 1px 1px var(--cast-near),
+    0 12px 28px -14px var(--cast-far),
+    inset 0 1px 0 var(--lip);
+  padding: 14px 16px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+
+[data-sonner-toast].ef-toast [data-description] {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+}
+
+/* ---- Segmented control -------------------------------------------------- */
+
+.seg-track {
+  background: var(--raised);
+}
+
+.seg-knob {
+  background: var(--thumb);
+  box-shadow: 0 1px 2px var(--cast-near);
+}
+
+/* ---- Reduced motion ----------------------------------------------------- */
+
+html[data-motion="reduced"] .sheet-rise {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .sheet-rise {
+    animation: none;
+  }
+}

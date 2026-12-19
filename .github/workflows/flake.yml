@@ -1,0 +1,41 @@
+name: Flake
+
+# Evaluates flake.nix and flake.lock without building: the package is the
+# release AppImage, which exists only after a release.
+on:
+  pull_request:
+    paths: ["flake.nix", "flake.lock", ".github/workflows/flake.yml"]
+  push:
+    branches: ["main"]
+    paths: ["flake.nix", "flake.lock", ".github/workflows/flake.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flake-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Check the flake
+        run: nix flake check --no-build --all-systems
+
+      - name: The app is the default
+        run: test "$(nix eval --raw .#apps.x86_64-linux.default.program)" = "$(nix eval --raw .#packages.x86_64-linux.default)/bin/emufleet"

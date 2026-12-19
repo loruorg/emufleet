@@ -1,0 +1,58 @@
+{
+  "images": {
+    "phase": {
+      "queued": "Queued",
+      "download": "Downloading",
+      "verify": "Verifying",
+      "extract": "Extracting",
+      "done": "Done",
+      "cancelled": "Cancelled",
+      "failed": "Failed"
+    },
+    "first": {
+      "heading": "No Android SDK here yet",
+      "lead": "EmuFleet downloads and owns its own SDK. It never touches Android Studio or a system-wide install.",
+      "into": "Installs into",
+      "checking": "Asking Google which archives exist for this host",
+      "blocked": "This host cannot run the Android emulator",
+      "blockedLead": "Google publishes no emulator archive for {{os}} on {{arch}}. Downloading would leave an SDK that cannot start a device, so EmuFleet will not start one.",
+      "warnings": "Worth knowing first",
+      "checkFailed": "Could not read the Android repository",
+      "retryCheck": "Check again",
+      "start": "Download the SDK",
+      "starting": "Starting",
+      "cancel": "Cancel the download",
+      "cancelling": "Cancelling",
+      "failed": "The download failed",
+      "failedHelp": "Nothing was installed. The most common cause is a dropped connection; the download resumes from what already arrived.",
+      "cancelled": "Cancelled. Partial files stay on disk and the next run resumes from them.",
+      "done": "The SDK is ready.",
+      "plan_one": "{{count}} package",
+      "plan_other": "{{count}} packages",
+      "planUnknown": "Reading the package plan",
+      "planFailed": "The package plan could not be read: {{error}}",
+      "stage": {
+        "fetch_manifests": "Reading the Android package manifests",
+        "install_packages": "Downloading in parallel",
+        "done": "Done"
+      },
+      "packages": {
+        "platformTools": {
+          "name": "Platform tools",
+          "note": "adb, the transport every device talks over"
+        },
+        "emulator": {
+          "name": "Emulator",
+          "note": "the process that runs a device"
+        },
+        "systemImage": {
+          "name": "System image",
+          "note": "API {{api}} · {{tag}} · {{abi}}"
+        }
+      }
+    },
+    "queue": {
+      "left": "left"
+    }
+  }
+}

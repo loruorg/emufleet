@@ -1,0 +1,9 @@
+{
+  "apps": {
+    "install": {
+      "errors": {
+        "noMatchingAbis": "{{package}} ships native code for {{apkAbis}}, and {{device}} runs {{deviceAbis}}. Android cannot translate one to the other. Install a build for this architecture, or create a device whose ABI matches the APK."
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "common": {
+    "buttons": {
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "status": {
+      "running": "Running",
+      "booting": "Booting",
+      "stopping": "Stopping",
+      "not_responding": "Not responding",
+      "stopped": "Stopped",
+      "error": "Error",
+      "stopping": "Stopping",
+      "not_responding": "Not responding",
+      "installed": "Installed",
+      "available": "Available"
+    }
+  },
+  "toasts": {
+    "emulatorCreated": "Emulator created",
+    "createFailed": "Failed to create emulator"
+  }
+}

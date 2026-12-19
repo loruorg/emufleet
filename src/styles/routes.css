@@ -1,0 +1,79 @@
+/* ---------------------------------------------------------------------------
+ * Routes: proxies and VPNs.
+ *
+ * A check sweeps like a radar while it runs, then its result ticks in. The
+ * import preview settles a few pixels per row. Every mark rests fully drawn;
+ * only `from` frames move anything, and the sweep runs only while a check
+ * runs.
+ * ------------------------------------------------------------------------- */
+
+/* The radar sweep. The wedge rests at twelve o'clock and turns from a full
+   turn back, so a paused frame still shows the wedge. */
+.route-radar {
+  animation: route-radar 1.2s linear infinite;
+}
+
+@keyframes route-radar {
+  from {
+    transform: rotate(-360deg);
+  }
+}
+
+/* A fresh reading inside a drawing ticks up into place. */
+.route-tick {
+  animation: route-tick 420ms var(--ease-out);
+}
+
+@keyframes route-tick {
+  from {
+    transform: translate3d(0, 5px, 0);
+    opacity: 0.35;
+  }
+}
+
+/* An import preview row settles into place. Text is readable at every frame. */
+.route-list-in {
+  animation: route-list-in 260ms var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 18) * 14ms);
+}
+
+@keyframes route-list-in {
+  from {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+/* The drop zone of the import screen while a file is over it. */
+.route-drop {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.route-drop[data-over="true"] {
+  background: var(--well);
+}
+
+html[data-motion="reduced"] .route-radar,
+html[data-motion="reduced"] .route-tick,
+html[data-motion="reduced"] .route-list-in {
+  animation: none;
+}
+
+html[data-motion="reduced"] .route-drop {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .route-radar,
+  html[data-motion="system"] .route-tick,
+  html[data-motion="system"] .route-list-in {
+    animation: none;
+  }
+
+  html[data-motion="system"] .route-drop {
+    transition: none;
+  }
+}
+
+:root[data-window-hidden="true"] .route-radar {
+  animation-play-state: paused;
+}

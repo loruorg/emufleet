@@ -1,0 +1,18 @@
+{
+  "logs": {
+    "crash": {
+      "kind": {
+        "java_exception": "App crash",
+        "native": "Native crash",
+        "anr": "Not responding"
+      }
+    },
+    "bugreport": {
+      "phase": {
+        "starting": "Asking the device…",
+        "generating": "Collecting from the device…",
+        "pulling": "Copying to this computer…"
+      }
+    }
+  }
+}

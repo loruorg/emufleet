@@ -1,0 +1,20 @@
+{
+  "canvas": {
+    "tile": {
+      "offPicture": "That click was on the letterbox bar. It landed on the nearest edge pixel."
+    },
+    "toast": {
+      "startFailed": "{{name}} would not start",
+      "stopFailed": "{{name}} would not stop",
+      "shotSaved": "Saved a screenshot of {{name}}",
+      "shotFailed": "Could not photograph {{name}}",
+      "inputFailed": "Input did not reach {{name}}"
+    },
+    "live": {
+      "running": "{{name}} is running",
+      "booting": "{{name}} is booting",
+      "stopped": "{{name}} stopped",
+      "error": "{{name}} failed: {{detail}}"
+    }
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "onboarding": {
+    "title": "Android on this computer",
+    "body": "EmuFleet gets the Android emulator and a system image from Google, then starts your first device.",
+    "bodyFinish": "The Android tools are here. EmuFleet makes your first device and starts it.",
+    "plan": "What downloads",
+    "package": {
+      "platform_tools": "Platform tools",
+      "emulator": "Android emulator"
+    },
+    "device": "First device",
+    "deviceDetail": "Pixel phone",
+    "reading": "Reading the package list",
+    "total": "Total",
+    "free": "{{size}} free on this disk",
+    "start": "Download {{size}} and start",
+    "startNoSize": "Download and start",
+    "startNothing": "Start my first device",
+    "licence": "This accepts Google's Android SDK licence.",
+    "readLicence": "Read it",
+    "licenceTitle": "Android SDK licence",
+    "licenceLoading": "Reading the licence",
+    "licenceFailed": "The licence could not be read: {{error}}",
+    "lookAround": "Look around",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling",
+    "cancelled": "Setup stopped. Parts that finished stay installed.",
+    "stage": {
+      "checking_host": "Checking this computer",
+      "downloading": "Downloading",
+      "unpacking": "Unpacking",
+      "creating_device": "Making your device",
+      "starting": "Starting your device",
+      "ready": "Ready"
+    },
+    "bytes": "{{done}} of {{total}}",
+    "left": "{{time}} left",
+    "waiting": "Waiting",
+    "done": "Done",
+    "card": {
+      "running": "Setting up",
+      "open": "Show",
+      "idleTitle": "Finish setup",
+      "idleBody": "Download the Android tools to start a device.",
+      "idleAction": "Set up"
+    },
+    "readyToast": "{{name}} is starting",
+    "readyOpen": "Open",
+    "warnings": "Notes about this computer",
+    "fix": {
+      "no_acceleration": {
+        "title": "Turn on virtualization",
+        "mac": "This Mac cannot run the Android emulator. It needs Apple silicon, or an Intel Mac with Hypervisor support.",
+        "windows": "Open Windows Features, turn on Windows Hypervisor Platform and restart. If it is on, turn on Intel VT-x or AMD-V in the BIOS or UEFI settings.",
+        "linux": "Turn on Intel VT-x or AMD-V in the BIOS or UEFI settings. Then make sure /dev/kvm exists and your user is in the kvm group.",
+        "action": "Check again"
+      },
+      "unsupported_host": {
+        "title": "This computer is not supported",
+        "body": "Google publishes no Android emulator for this system and processor.",
+        "action": "Check again"
+      },
+      "disk_space": {
+        "title": "Free up disk space",
+        "body": "Setup needs {{needed}} free. This disk has {{free}}.",
+        "bodyUnknown": "The disk does not have enough free space for the download.",
+        "hint": "Delete files you do not need, or pick an older Android version, which is smaller.",
+        "action": "Check again"
+      },
+      "network": {
+        "title": "No connection",
+        "body": "EmuFleet cannot reach Google's download server. Check your network.",
+        "hint": "Setup tries again when the connection comes back.",
+        "action": "Try again"
+      },
+      "download": {
+        "title": "Download stopped",
+        "body": "The connection broke during the download.",
+        "bodyBytes": "The download stopped at {{done}} of {{total}}.",
+        "hint": "Resume continues from where it stopped.",
+        "action": "Resume"
+      },
+      "device": {
+        "title": "The device was not made",
+        "body": "The downloads are installed. Making the first device failed.",
+        "action": "Try again"
+      },
+      "other": {
+        "title": "Setup stopped",
+        "body": "Setup stopped on an error. Open Details to see it.",
+        "action": "Try again"
+      },
+      "details": "Details",
+      "copy": "Copy details",
+      "copied": "Copied"
+    }
+  }
+}

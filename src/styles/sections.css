@@ -1,0 +1,1048 @@
+/* ---------------------------------------------------------------------------
+ * Device sections
+ *
+ * The bodies the device screen pushes as their own screens. Each one renders
+ * inside a rounded card (`.inset-group p-4`, owned by the device screen), so the
+ * grammar here is the inside of a phone settings card: a figure on top, then
+ * rows that run edge to edge, then the actions.
+ *
+ * Every animation here is data driven and CSS first. The resting state of
+ * every element is its plain style, so a stalled frame loop still shows the
+ * finished section. The reduced-motion block at the end turns each one off.
+ * ------------------------------------------------------------------------- */
+
+.sec-body {
+  /* The card's own padding. Rows bleed by exactly this much. */
+  --sec-pad: 1rem;
+  /* Control surfaces inside the card: a step off the panel in both themes. */
+  --sec-well: var(--well);
+  --sec-thumb: var(--thumb);
+  --sec-thumb-cast: 0 1px 2px var(--cast-near);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* ---- Rows that run to the card's edges ----------------------------------- */
+
+.sec-rows {
+  margin-inline: calc(-1 * var(--sec-pad));
+  display: flex;
+  flex-direction: column;
+}
+
+.sec-body > .sec-rows:first-child {
+  margin-top: calc(-1 * var(--sec-pad));
+}
+
+.sec-body > .sec-rows:last-child {
+  margin-bottom: calc(-1 * var(--sec-pad));
+}
+
+/* A caption directly above a row list sits close to the rows it names. */
+.sec-caption + .sec-rows {
+  margin-top: -0.75rem;
+}
+
+/* ---- Wells: inputs, selects, segmented tracks ----------------------------- */
+
+.sec-input {
+  height: 2.75rem;
+  width: 100%;
+  min-width: 0;
+  border-radius: 0.75rem;
+  background: var(--sec-well);
+  padding-inline: 0.875rem;
+  color: var(--ink);
+  font-size: var(--text-base);
+  outline: none;
+  transition:
+    box-shadow var(--dur-state) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out);
+}
+
+.sec-input::placeholder {
+  color: var(--muted);
+}
+
+.sec-input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--ring);
+}
+
+.sec-input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--error);
+}
+
+.sec-input:disabled {
+  opacity: var(--disabled);
+  cursor: not-allowed;
+}
+
+/* A select that sits at the end of a row: the value and a small up-down mark. */
+.sec-pick {
+  appearance: none;
+  max-width: 11rem;
+  min-height: 2.75rem;
+  border-radius: 0.625rem;
+  background: transparent;
+  padding-inline: 0.5rem 1.5rem;
+  margin-inline-end: -0.5rem;
+  color: var(--muted);
+  font-size: var(--text-base);
+  text-align: end;
+  text-overflow: ellipsis;
+  outline: none;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23888' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 8 3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.25rem center;
+  background-size: 0.875rem;
+  transition:
+    background-color var(--dur-feedback) var(--ease-out),
+    color var(--dur-feedback) var(--ease-out);
+}
+
+.sec-pick:hover:not(:disabled) {
+  color: var(--ink);
+  background-color: var(--sec-well);
+}
+
+.sec-pick:disabled {
+  opacity: var(--disabled);
+  cursor: not-allowed;
+}
+
+/* ---- Segmented control ---------------------------------------------------- */
+
+.sec-seg {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  height: 2.75rem;
+  border-radius: 9999px;
+  background: var(--sec-well);
+  padding: 0.1875rem;
+}
+
+.sec-seg[aria-disabled="true"] {
+  opacity: var(--disabled);
+}
+
+.sec-seg-thumb {
+  position: absolute;
+  inset-block: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  width: calc((100% - 0.375rem) / var(--seg-count, 2));
+  border-radius: 9999px;
+  background: var(--sec-thumb);
+  box-shadow: var(--sec-thumb-cast);
+  transform: translate3d(calc(var(--seg-index, 0) * 100%), 0, 0);
+  transition: transform 320ms var(--push-ease);
+}
+
+.sec-seg-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding-inline: 0.5rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-state) var(--ease-out);
+}
+
+.sec-seg-option[aria-checked="true"] {
+  color: var(--ink);
+}
+
+.sec-seg-option:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.sec-seg-option:disabled {
+  cursor: not-allowed;
+}
+
+/* ---- Range ---------------------------------------------------------------- */
+
+.sec-range {
+  --fill: 50%;
+  appearance: none;
+  width: 100%;
+  height: 2.75rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sec-range::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--ink) 0 var(--fill),
+    var(--track) var(--fill) 100%
+  );
+}
+
+.sec-range::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--track);
+}
+
+.sec-range::-moz-range-progress {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--ink);
+}
+
+.sec-range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -0.6875rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: var(--ground);
+  box-shadow:
+    0 1px 2px var(--cast-near),
+    0 2px 6px var(--cast-near);
+  transition: transform var(--dur-feedback) var(--ease-out);
+}
+
+.sec-range::-moz-range-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--ground);
+  box-shadow:
+    0 1px 2px var(--cast-near),
+    0 2px 6px var(--cast-near);
+}
+
+.sec-range:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+
+.sec-range:focus-visible {
+  outline: none;
+}
+
+.sec-range:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--ring),
+    0 2px 6px var(--cast-near);
+}
+
+.sec-range:disabled {
+  opacity: var(--disabled);
+  cursor: not-allowed;
+}
+
+/* ---- Meter: a rounded track whose fill travels by clip, caps fixed -------- */
+
+.sec-meter {
+  position: relative;
+  display: block;
+  height: 0.375rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--track);
+}
+
+.sec-meter-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0 round 9999px);
+  transition: clip-path var(--dur-fill) var(--ease-out);
+}
+
+.sec-meter[data-indeterminate] .sec-meter-fill {
+  clip-path: none;
+  width: 34%;
+  animation: sweep 1.25s var(--ease-in-out) infinite;
+}
+
+/* ---- Signal bars: each bar steps after the one before it ------------------ */
+
+.sec-bar {
+  fill: var(--track);
+  transition: fill 180ms var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+
+.sec-bar[data-on="true"] {
+  fill: currentColor;
+}
+
+/* ---- Dial: the needle turns to the value ---------------------------------- */
+
+.sec-needle {
+  transform-box: view-box;
+  transition: transform 420ms var(--ease-out);
+}
+
+.sec-arc {
+  transition: stroke-dashoffset 420ms var(--ease-out);
+}
+
+/* ---- Ring: circular progress ---------------------------------------------- */
+
+.sec-ring-arc {
+  transition: stroke-dashoffset 420ms var(--ease-out);
+}
+
+.sec-ring-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sec-spin 1.4s linear infinite;
+}
+
+@keyframes sec-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- Arrivals: a value or an item that just landed ------------------------ */
+
+/* A new item in a list or a timeline: rises a little, already readable. */
+.sec-arrive {
+  animation: sec-arrive 360ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+@keyframes sec-arrive {
+  from {
+    transform: translate3d(0, 0.5rem, 0);
+    opacity: 0.4;
+  }
+}
+
+/* A press confirmed: the control settles once. */
+.sec-confirm {
+  animation: sec-confirm 300ms var(--ease-out);
+}
+
+@keyframes sec-confirm {
+  50% {
+    transform: scale(0.94);
+  }
+}
+
+/* ---- Boot ladder (shell): the spine climbs as barriers are crossed ------- */
+
+.boot-link {
+  background: var(--track);
+  transition: background-color var(--dur-fill) var(--ease-out);
+}
+
+.boot-link[data-on="true"] {
+  background: var(--ink);
+}
+
+.boot-node {
+  transition:
+    fill var(--dur-fill) var(--ease-out),
+    stroke var(--dur-fill) var(--ease-out);
+}
+
+/* Turns only while its barrier is the one in progress: a live state. */
+.boot-node-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sec-spin 1.4s linear infinite;
+}
+
+html[data-motion="reduced"] .boot-node-spin {
+  animation: none;
+}
+
+html[data-motion="reduced"] :is(.boot-link, .boot-node) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .boot-node-spin {
+    animation: none;
+  }
+
+  html[data-motion="system"] :is(.boot-link, .boot-node) {
+    transition: none;
+  }
+}
+
+html[data-window-hidden="true"] .boot-node-spin {
+  animation-play-state: paused;
+}
+
+/* ===========================================================================
+ * Area blocks. Each area writes only inside its own block.
+ * ======================================================================== */
+
+/* ---- device: identity, hardware, disk ------------------------------------ */
+
+/* The RAM rail: effective RAM fills, the API floor is hatched over it, and
+ * the asked tick stands proud of the rail so it reads over the fill. */
+.dev-rail {
+  position: relative;
+  display: block;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--track);
+}
+
+.dev-rail-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0 round 9999px);
+  transition: clip-path var(--dur-fill) var(--ease-out);
+}
+
+.dev-rail-floor,
+.dev-swatch-floor {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--panel) 0 1.5px,
+    transparent 1.5px 4.5px
+  );
+}
+
+.dev-rail-floor {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--floor, 0%);
+}
+
+.dev-swatch-floor {
+  display: inline-block;
+  height: 0.5rem;
+  width: 0.875rem;
+  border-radius: 9999px;
+  background-color: var(--ink);
+}
+
+.dev-asked {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(100% - 2px);
+  transform: translate3d(var(--at, 0%), 0, 0);
+  transition: transform var(--dur-fill) var(--ease-out);
+}
+
+.dev-asked-mark {
+  display: block;
+  height: 100%;
+  width: 2px;
+  border-radius: 9999px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--panel);
+}
+
+/* The partition: what exists in ink, the growth a step lighter, and a
+ * dimension line with end ticks measuring the growth. */
+.dev-part {
+  position: relative;
+  display: block;
+  height: 0.75rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--track);
+}
+
+.dev-part-now {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  clip-path: inset(0 calc(100% - var(--now, 0%)) 0 0);
+}
+
+.dev-part-add {
+  position: absolute;
+  inset: 0;
+  background: var(--muted);
+  clip-path: inset(0 calc(100% - var(--to, 0%)) 0 var(--now, 0%));
+  transition: clip-path var(--dur-fill) var(--ease-out);
+}
+
+.dev-dim {
+  position: absolute;
+  top: 0.125rem;
+  left: var(--now, 0%);
+  width: var(--span, 0%);
+  height: 0.625rem;
+  border-inline: 1.5px solid var(--muted);
+}
+
+.dev-dim::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 1.5px solid var(--muted);
+  transform: translateY(-50%);
+  transform-origin: left;
+}
+
+.dev-dim-label {
+  position: absolute;
+  top: 0.9375rem;
+  left: clamp(2rem, var(--mid, 50%), calc(100% - 2rem));
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* The resize sequence: one band, a segment per step, each filling in turn. */
+.dev-step {
+  position: relative;
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--track);
+}
+
+.dev-step-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  clip-path: inset(0 100% 0 0 round 9999px);
+  transition: clip-path var(--dur-fill) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 90ms);
+}
+
+.dev-step[data-done="true"] .dev-step-fill {
+  clip-path: inset(0 0 0 0 round 9999px);
+}
+
+html[data-motion="reduced"]
+  :is(
+    .dev-rail-fill,
+    .dev-asked,
+    .dev-part-add,
+    .dev-dim,
+    .dev-dim-label,
+    .dev-step-fill
+  ) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]
+    :is(
+      .dev-rail-fill,
+      .dev-asked,
+      .dev-part-add,
+      .dev-dim,
+      .dev-dim-label,
+      .dev-step-fill
+    ) {
+    transition: none;
+  }
+}
+
+/* The one authored moment of each figure: on arrival the RAM fill and the
+ * growth run out from where they start, so the drawing explains itself. The
+ * resting style is the finished figure. */
+.dev-rail-fill {
+  animation: dev-rail-in 420ms var(--ease-out);
+}
+
+@keyframes dev-rail-in {
+  from {
+    clip-path: inset(0 100% 0 0 round 9999px);
+  }
+}
+
+.dev-part-add {
+  animation: dev-grow-in 420ms var(--ease-out) 80ms backwards;
+}
+
+@keyframes dev-grow-in {
+  from {
+    clip-path: inset(0 calc(100% - var(--now, 0%)) 0 var(--now, 0%));
+  }
+}
+
+/* The rule draws in from its left tick. Transform only: the span itself is
+ * placed at once. */
+.dev-dim::before {
+  animation: dev-dim-in 420ms var(--ease-out) 80ms backwards;
+}
+
+@keyframes dev-dim-in {
+  from {
+    transform: translateY(-50%) scaleX(0);
+  }
+}
+
+html[data-motion="reduced"] :is(.dev-rail-fill, .dev-part-add, .dev-dim) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] :is(.dev-rail-fill, .dev-part-add, .dev-dim) {
+    animation: none;
+  }
+}
+
+/* ---- end device ---- */
+
+/* ---- state: battery, network, cellular, sensors, location ---------------- */
+
+/* Battery: the level is one full-width rect scaled from the left edge, so the
+ * travel is a transform and the interior clip keeps the rounded corners. */
+.bat-fill {
+  fill: var(--ink);
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(var(--level, 0));
+  transition: transform var(--dur-fill) var(--ease-out);
+}
+
+.bat-cell[data-dragging] .bat-fill {
+  transition: none;
+}
+
+.bat-cell:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+/* Charging: the fill breathes on past the level and back. A loop only while
+ * the charger is in, which is the live state it describes. */
+.bat-charge {
+  fill: var(--ink);
+  opacity: 0.22;
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: bat-charge 1.6s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes bat-charge {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* The bolt inverts whatever it sits on, so it reads over fill and track. */
+.bat-bolt-cell {
+  fill: var(--white);
+  mix-blend-mode: difference;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bat-bolt 320ms var(--ease-out);
+}
+
+.bat-cell svg {
+  isolation: isolate;
+}
+
+.bat-bolt {
+  animation: bat-bolt 320ms var(--ease-out);
+}
+
+@keyframes bat-bolt {
+  from {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+}
+
+/* Sensors: the rotation glyph turns through the quarter it was given; the
+ * hinge leaf opens to the posture; the row chevron turns when opened. */
+.rot-glyph {
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  transform: rotate(var(--turn, 0deg));
+  transition: transform 420ms var(--push-ease);
+}
+
+.hinge-leaf {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transform: translate(14px, 15px) rotate(var(--open, 0deg));
+  transition: transform 420ms var(--push-ease);
+}
+
+.sensor-chevron {
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.sensor-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+/* Tilt dials: a needle follows a drag at once and settles over the state
+ * duration when the drag ends. Only the needle turns; the arc does not
+ * animate. The reduced-motion rules below are more specific and win. */
+.tilt-dials .sec-needle {
+  transition-duration: var(--dur-state);
+}
+
+.tilt-dials[data-dragging="true"] .sec-needle,
+.tilt-dials .sec-arc {
+  transition: none;
+}
+
+/* Location: on a route the device moves in a straight line for one tick, at
+ * the route's own pace, and jumps on a seek or a new lap (`--geo-glide` and
+ * `--geo-ease` from `markerMotion`). A fix set by hand settles and rings out
+ * once from where it landed. */
+.geo-marker {
+  transition: transform var(--geo-glide, var(--dur-fill))
+    var(--geo-ease, var(--ease-out));
+}
+
+.geo-heading {
+  transition: transform 300ms var(--ease-out);
+}
+
+.geo-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: geo-ping 900ms var(--ease-out);
+}
+
+@keyframes geo-ping {
+  from {
+    transform: scale(0.6);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+html[data-motion="reduced"]
+  :is(
+    .bat-fill,
+    .rot-glyph,
+    .hinge-leaf,
+    .sensor-chevron,
+    .geo-marker,
+    .geo-heading
+  ) {
+  transition: none;
+}
+
+html[data-motion="reduced"] :is(.bat-bolt, .bat-bolt-cell) {
+  animation: none;
+}
+
+html[data-motion="reduced"] :is(.bat-charge, .geo-ping) {
+  animation: none;
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]
+    :is(
+      .bat-fill,
+      .rot-glyph,
+      .hinge-leaf,
+      .sensor-chevron,
+      .geo-marker,
+      .geo-heading
+    ) {
+    transition: none;
+  }
+
+  html[data-motion="system"] :is(.bat-bolt, .bat-bolt-cell) {
+    animation: none;
+  }
+
+  html[data-motion="system"] :is(.bat-charge, .geo-ping) {
+    animation: none;
+    display: none;
+  }
+}
+
+html[data-window-hidden="true"] .bat-charge {
+  animation-play-state: paused;
+}
+
+/* ---- end state ---- */
+
+/* ---- ops: checkpoints, instances, clone, capture -------------------------- */
+
+/* The spine the checkpoint timeline and the instance lineage hang from: a
+ * 1.5px line down a 44px gutter. It stops at the first and last node, draws
+ * down as each item arrives, and goes dashed where the item is only planned. */
+.ops-spine {
+  margin-inline: calc(-1 * var(--sec-pad));
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+
+.ops-line {
+  position: relative;
+  display: flex;
+  min-height: 3.5rem;
+  align-items: stretch;
+  padding-inline-start: 0.375rem;
+}
+
+.ops-gutter {
+  position: relative;
+  display: grid;
+  width: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.ops-gutter::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 0.75px);
+  width: 1.5px;
+  background: var(--track);
+  transform-origin: 50% 0;
+  animation: ops-spine 420ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+.ops-line:first-child > .ops-gutter::before {
+  top: 50%;
+}
+
+.ops-line:last-child > .ops-gutter::before {
+  bottom: 50%;
+}
+
+.ops-line:only-child > .ops-gutter::before {
+  display: none;
+}
+
+.ops-line[data-planned] > .ops-gutter::before {
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--track) 0 3px,
+    transparent 3px 6px
+  );
+}
+
+@keyframes ops-spine {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* The chosen boot source: its node gains a ring, which arrives each time the
+ * choice moves. A just-restored node answers once. */
+.ops-node-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ops-ring 320ms var(--ease-out);
+}
+
+@keyframes ops-ring {
+  from {
+    transform: scale(0.55);
+    opacity: 0.4;
+  }
+}
+
+.ops-node[data-fresh] {
+  animation: ops-node-hit 600ms var(--ease-out);
+}
+
+@keyframes ops-node-hit {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+.ops-choose {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.ops-choose:hover {
+  background: var(--hover);
+}
+
+.ops-choose:active {
+  background: var(--raised);
+}
+
+/* Capture: a new picture drops into the frame, readable from its first frame. */
+.ops-shot-in {
+  transform-origin: 50% 40%;
+  animation: ops-shot-in 380ms var(--ease-out);
+}
+
+@keyframes ops-shot-in {
+  from {
+    transform: translate3d(0, -0.75rem, 0) scale(0.9);
+    opacity: 0.4;
+  }
+}
+
+html[data-motion="reduced"] :is(.ops-node-ring, .ops-node, .ops-shot-in),
+html[data-motion="reduced"] .ops-line > .ops-gutter::before {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] :is(.ops-node-ring, .ops-node, .ops-shot-in),
+  html[data-motion="system"] .ops-line > .ops-gutter::before {
+    animation: none;
+  }
+}
+
+/* ---- end ops ---- */
+
+/* ---- apps: packages, files, logcat, shell, logs --------------------------- */
+
+/* A recessed surface for text the device printed: a log, a shell's output, a
+ * crash block. */
+.apps-well {
+  border-radius: 0.875rem;
+  background: var(--well);
+}
+
+/* The log screen sits on the bare ground, not in a card, so its wells and
+ * segmented track take their step from the ground instead. */
+.apps-screen {
+  --sec-well: var(--panel);
+  --sec-thumb: var(--thumb);
+  --sec-thumb-cast: 0 1px 2px var(--cast-near);
+}
+
+.apps-screen .apps-well {
+  background: var(--panel);
+}
+
+/* The drag overlay: the backdrop deepens, the card rises into place. */
+.apps-overlay {
+  background: var(--overlay);
+  animation: apps-overlay-in 220ms var(--ease-out);
+}
+
+@keyframes apps-overlay-in {
+  from {
+    background: transparent;
+  }
+}
+
+.apps-drop-card {
+  animation: apps-rise 320ms var(--push-ease);
+}
+
+/* The arrow keeps pointing into the tray while the file is held over it. */
+.apps-drop-arrow {
+  animation:
+    draw-line 640ms var(--ease-out),
+    apps-nudge 1.4s var(--ease-in-out) 640ms infinite;
+}
+
+@keyframes apps-nudge {
+  50% {
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+/* The install sheet arrives from the tab bar. */
+.apps-sheet {
+  animation: apps-rise 320ms var(--push-ease);
+}
+
+@keyframes apps-rise {
+  from {
+    transform: translate3d(0, 1rem, 0);
+    opacity: 0.4;
+  }
+}
+
+html[data-motion="reduced"] .apps-overlay,
+html[data-motion="reduced"] .apps-drop-card,
+html[data-motion="reduced"] .apps-drop-arrow,
+html[data-motion="reduced"] .apps-sheet {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .apps-overlay,
+  html[data-motion="system"] .apps-drop-card,
+  html[data-motion="system"] .apps-drop-arrow,
+  html[data-motion="system"] .apps-sheet {
+    animation: none;
+  }
+}
+
+html[data-window-hidden="true"] .apps-drop-arrow {
+  animation-play-state: paused;
+}
+
+/* ---- end apps ---- */
+
+/* ===========================================================================
+ * Reduced motion. Every animation above, off.
+ * ======================================================================== */
+
+html[data-motion="reduced"]
+  :is(
+    .sec-seg-thumb,
+    .sec-bar,
+    .sec-needle,
+    .sec-arc,
+    .sec-ring-arc,
+    .sec-meter-fill
+  ) {
+  transition: none;
+}
+
+html[data-motion="reduced"] .sec-range::-webkit-slider-thumb {
+  transition: none;
+}
+
+html[data-motion="reduced"] :is(.sec-arrive, .sec-confirm, .sec-ring-spin),
+html[data-motion="reduced"] .sec-meter[data-indeterminate] .sec-meter-fill {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]
+    :is(
+      .sec-seg-thumb,
+      .sec-bar,
+      .sec-needle,
+      .sec-arc,
+      .sec-ring-arc,
+      .sec-meter-fill
+    ) {
+    transition: none;
+  }
+
+  html[data-motion="system"] :is(.sec-arrive, .sec-confirm, .sec-ring-spin),
+  html[data-motion="system"] .sec-meter[data-indeterminate] .sec-meter-fill {
+    animation: none;
+  }
+}
+
+html[data-window-hidden="true"] :is(.sec-ring-spin, .sec-meter-fill) {
+  animation-play-state: paused;
+}

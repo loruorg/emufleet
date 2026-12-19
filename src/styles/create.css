@@ -1,0 +1,105 @@
+/* ---------------------------------------------------------------------------
+ * Create: the step-by-step device setup
+ *
+ * Every motion here is a CSS animation whose resting state is the plain
+ * style, so a stalled frame loop still shows the finished screen.
+ * ------------------------------------------------------------------------- */
+
+/* The actions pinned above the tab bar on every step. */
+.create-dock {
+  background: var(--ground);
+}
+
+/* The header meter: the current step's segment grows into place. */
+.create-meter-now {
+  transform-origin: left center;
+  animation: create-meter 420ms var(--ease-out);
+}
+
+@keyframes create-meter {
+  from {
+    transform: scaleX(0.4);
+  }
+}
+
+/* A finished rung of a running create fills from the left. */
+.create-rung-fill {
+  transform-origin: left center;
+  animation: create-rung 320ms var(--ease-out);
+}
+
+@keyframes create-rung {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* The form-factor thumb slides to the choice. */
+.create-thumb {
+  transition: transform 320ms var(--push-ease);
+}
+
+/* Advanced: the chevron turns, the rows settle in. */
+.create-chevron {
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.create-reveal > * {
+  animation: create-reveal 300ms var(--ease-out);
+}
+
+@keyframes create-reveal {
+  from {
+    opacity: 0.4;
+    transform: translate3d(0, -0.375rem, 0);
+  }
+}
+
+/* A failure arrives with a short shift, never a flash. */
+.create-fail {
+  animation: create-reveal 260ms var(--ease-out);
+}
+
+/* A download whose size is not known yet: a dashed arc turns. */
+.create-spin {
+  transform-box: fill-box;
+  animation: create-spin 1.4s linear infinite;
+}
+
+@keyframes create-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+html[data-motion="reduced"]
+  :is(
+    .create-meter-now,
+    .create-rung-fill,
+    .create-reveal > *,
+    .create-fail,
+    .create-spin
+  ) {
+  animation: none;
+}
+
+html[data-motion="reduced"] :is(.create-thumb, .create-chevron) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]
+    :is(
+      .create-meter-now,
+      .create-rung-fill,
+      .create-reveal > *,
+      .create-fail,
+      .create-spin
+    ) {
+    animation: none;
+  }
+
+  html[data-motion="system"] :is(.create-thumb, .create-chevron) {
+    transition: none;
+  }
+}

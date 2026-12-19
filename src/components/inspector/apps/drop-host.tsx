@@ -1,0 +1,433 @@
+"use client";
+
+/**
+ * Drag an APK onto the window.
+ *
+ * A drop does not go to "the device", it goes to THE SELECTION. Drop a build
+ * with twelve devices selected and twelve devices get it, from one gesture,
+ * with one host-side unpack shared between them.
+ *
+ * The target is discoverable without a dashed box sitting in the layout for
+ * ever. Three things make it so, and none of them costs a pixel at rest:
+ *
+ * 1. The overlay exists only while something is actually over the window, and
+ *    it names the exact devices before the pointer is released.
+ * 2. The status bar carries a ring for as long as a run is going.
+ * 3. The Apps section draws the tray and says it in its caption.
+ *
+ * This component is mounted as a status-bar item, which is how it reaches the
+ * shell's selection without any shell file being edited. Its two floating
+ * layers are portalled to `document.body`, so nothing invalid is nested inside
+ * the status bar.
+ */
+
+import { listen, TauriEvent, type UnlistenFn } from "@tauri-apps/api/event";
+import type { TFunction } from "i18next";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+
+import { Close } from "@/components/icons";
+import { InstallMonitor } from "@/components/inspector/apps/install-panel";
+import {
+  baseName,
+  installTargets,
+  looksInstallable,
+  planSources,
+  resetInstall,
+  runInstallSets,
+  useInstall,
+} from "@/components/inspector/apps/install-store";
+import { Announce } from "@/components/inspector/apps/parts";
+import { Ring } from "@/components/inspector/kit";
+import { RoundButton } from "@/components/phone/screen";
+import { useShell } from "@/components/shell/shell-context";
+import { useDevices } from "@/hooks/use-devices";
+import { isFileDropClaimed } from "@/lib/file-drop-claim";
+import type { SourcePlan } from "@/types/apps";
+import type { Device } from "@/types/device";
+
+interface DragPayload {
+  paths?: string[];
+  position?: { x: number; y: number };
+}
+
+export function DropHost() {
+  const { t } = useTranslation();
+  const { selectedIds } = useShell();
+  const devices = useDevices();
+  const install = useInstall();
+  const [paths, setPaths] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
+  const targets = useMemo(
+    () => installTargets(devices, selectedIds),
+    [devices, selectedIds],
+  );
+
+  const drop = useCallback(
+    async (dropped: string[], targetDevices: Device[]) => {
+      if (!dropped.some(looksInstallable) || targetDevices.length === 0) {
+        return;
+      }
+      const ids = targetDevices.map((device) => device.id);
+      let plan: SourcePlan;
+      try {
+        plan = await planSources(dropped);
+      } catch (error) {
+        setNotice(String(error));
+        return;
+      }
+      setNotice(
+        plan.ignored.length > 0
+          ? t("inspectorApps.drop.ignored", {
+              count: plan.ignored.length,
+              names: plan.ignored.map(baseName).join(", "),
+            })
+          : null,
+      );
+      if (plan.sets.length === 0) return;
+      setAnnouncement(
+        t("inspectorApps.announce.installStarted", {
+          file: plan.sets.map((set) => baseName(set.paths[0] ?? "")).join(", "),
+          count: ids.length,
+        }),
+      );
+      const reports = await runInstallSets(ids, plan.sets);
+      const last = reports[reports.length - 1];
+      if (last) {
+        setAnnouncement(
+          t("inspectorApps.announce.installDone", {
+            succeeded: last.succeeded,
+            total: last.total,
+          }),
+        );
+      }
+    },
+    [t],
+  );
+
+  // The listeners are registered once. The drop reads the targets and the
+  // handler from refs, so a status event every few seconds, which makes new
+  // `devices`, does not register them again.
+  const latest = useRef({ drop, targets });
+  latest.current = { drop, targets };
+
+  useEffect(() => {
+    let live = true;
+    const handles: Promise<UnlistenFn>[] = [
+      listen<DragPayload>(TauriEvent.DRAG_ENTER, (event) => {
+        if (!live || isFileDropClaimed()) return;
+        setDragging(true);
+        if (event.payload?.paths?.length) setPaths(event.payload.paths);
+      }),
+      listen<DragPayload>(TauriEvent.DRAG_OVER, (event) => {
+        if (!live || isFileDropClaimed()) return;
+        setDragging(true);
+        if (event.payload?.paths?.length) setPaths(event.payload.paths);
+      }),
+      listen<DragPayload>(TauriEvent.DRAG_LEAVE, () => {
+        if (!live) return;
+        setDragging(false);
+        setPaths([]);
+      }),
+      listen<DragPayload>(TauriEvent.DRAG_DROP, (event) => {
+        if (!live || isFileDropClaimed()) return;
+        setDragging(false);
+        const dropped = event.payload?.paths ?? [];
+        setPaths([]);
+        const { drop: handle, targets: current } = latest.current;
+        void handle(dropped, current);
+      }),
+    ];
+    return () => {
+      live = false;
+      for (const handle of handles) void handle.then((off) => off());
+    };
+  }, []);
+
+  const total = install.report?.total ?? install.targets.length;
+  const finished = install.report
+    ? install.report.total
+    : Object.values(install.progress).filter(
+        (entry) => entry.phase === "done" || entry.phase === "failed",
+      ).length;
+  const label = t("inspectorApps.install.statusLabel", {
+    file: baseName(install.path),
+    done: finished,
+    total,
+  });
+
+  return (
+    <>
+      <Announce message={announcement} />
+
+      {install.running || install.report ? (
+        <span title={label} className="grid size-8 place-items-center">
+          <Ring
+            value={
+              install.running && finished === 0
+                ? null
+                : finished / Math.max(total, 1)
+            }
+            size={26}
+            label={label}
+          >
+            {total > 1 ? finished : null}
+          </Ring>
+        </span>
+      ) : null}
+
+      {mounted
+        ? createPortal(
+            <>
+              {dragging ? (
+                <DragOverlay paths={paths} targets={targets} t={t} />
+              ) : null}
+              <InstallSheet
+                devices={devices}
+                t={t}
+                onClose={() => {
+                  setNotice(null);
+                  resetInstall();
+                }}
+                install={install}
+                notice={notice}
+              />
+            </>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------
+ * The overlay
+ * ---------------------------------------------------------------------- */
+
+function DragOverlay({
+  paths,
+  targets,
+  t,
+}: {
+  paths: string[];
+  targets: Device[];
+  t: TFunction;
+}) {
+  const apk = paths.find(looksInstallable);
+  const installable = paths.filter(looksInstallable).length;
+  const first = paths[0];
+  const wrongFile = first !== undefined && apk === undefined;
+  const noTarget = apk !== undefined && targets.length === 0;
+  const refused = wrongFile || noTarget;
+
+  const names = targets.slice(0, 3).map((device) => device.display_name);
+  const more = targets.length - names.length;
+
+  return (
+    <div className="apps-overlay pointer-events-none fixed inset-0 z-[80] flex items-center justify-center p-6">
+      <div className="apps-drop-card bg-float text-ink relative flex w-full max-w-[22rem] flex-col items-center gap-4 rounded-[var(--radius-card)] px-6 py-7 text-center shadow-[0_24px_48px_-24px_rgba(0,0,0,0.5)]">
+        <DropTarget refused={refused} />
+
+        <div className="flex min-w-0 flex-col items-center gap-1">
+          <p
+            className="font-data text-ink max-w-full truncate text-sm"
+            title={paths.join("\n")}
+          >
+            {installable > 1
+              ? t("inspectorApps.drop.files", { count: installable })
+              : apk
+                ? baseName(apk)
+                : first
+                  ? baseName(first)
+                  : t("inspectorApps.install.title")}
+          </p>
+
+          {wrongFile ? (
+            <Refusal
+              title={t("inspectorApps.drop.wrongFile", {
+                name: baseName(first),
+              })}
+              body={t("inspectorApps.drop.wrongFileHint")}
+            />
+          ) : noTarget ? (
+            <Refusal
+              title={t("inspectorApps.drop.noTarget")}
+              body={t("inspectorApps.drop.noTargetHint")}
+            />
+          ) : (
+            <>
+              <p className="text-ink text-lg font-medium">
+                {targets.length === 1
+                  ? t("inspectorApps.drop.titleOne", {
+                      name: targets[0].display_name,
+                    })
+                  : t("inspectorApps.drop.titleMany", {
+                      count: targets.length,
+                    })}
+              </p>
+              {targets.length > 1 ? (
+                <p
+                  className="text-muted max-w-full truncate text-sm"
+                  title={targets
+                    .map((device) => device.display_name)
+                    .join(", ")}
+                >
+                  {names.join(" · ")}
+                  {more > 0
+                    ? ` · ${t("inspectorApps.drop.andMore", { count: more })}`
+                    : ""}
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The drop target in line art: a tray and the arrow into it, drawn in while a
+ * file is over the window. A refused drop strikes the tray instead.
+ */
+function DropTarget({ refused }: { refused: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 120 88"
+      className="text-ink h-[88px] w-[120px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path
+        d="M8 52v20a8 8 0 0 0 8 8h88a8 8 0 0 0 8-8V52"
+        className="draw-line"
+        style={{ "--len": 150 } as CSSProperties}
+      />
+      <path
+        d="M8 52h26l7 10h38l7-10h26"
+        className="draw-line"
+        style={{ "--len": 130 } as CSSProperties}
+      />
+      {refused ? (
+        <path
+          d="M30 20 90 74"
+          className="draw-line"
+          style={{ "--len": 82 } as CSSProperties}
+        />
+      ) : (
+        <path
+          d="M60 6v40M48 34l12 12 12-12"
+          className="draw-line apps-drop-arrow"
+          style={{ "--len": 76 } as CSSProperties}
+        />
+      )}
+    </svg>
+  );
+}
+
+function Refusal({ title, body }: { title: string; body: string }) {
+  return (
+    <>
+      <p className="text-ink text-lg font-medium">{title}</p>
+      <p className="text-muted text-sm text-pretty">{body}</p>
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------
+ * The run readout
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The one place an install run reports itself.
+ *
+ * It floats above the tab bar rather than living in a section, because a
+ * fleet install is not scoped to one device — it is a fleet event, and the
+ * user goes on working while it runs.
+ */
+function InstallSheet({
+  install,
+  devices,
+  onClose,
+  notice,
+  t,
+}: {
+  install: ReturnType<typeof useInstall>;
+  devices: Device[];
+  onClose: () => void;
+  /** Files of the drop that were not installed, and why. */
+  notice: string | null;
+  t: TFunction;
+}) {
+  const showing =
+    install.running ||
+    install.report !== null ||
+    install.error !== null ||
+    notice !== null;
+  if (!showing) return null;
+  const name =
+    install.parts.length > 0
+      ? t("inspectorApps.install.withParts", {
+          file: baseName(install.path),
+          count: install.parts.length,
+        })
+      : baseName(install.path);
+
+  return (
+    <aside
+      aria-label={t("inspectorApps.install.title")}
+      data-slot="install-sheet"
+      className="apps-sheet bg-float fixed inset-x-3 z-[70] mx-auto flex max-h-[46vh] max-w-[31rem] flex-col rounded-[var(--radius-card)] shadow-[0_18px_40px_-18px_rgba(0,0,0,0.55)]"
+      style={{ bottom: "calc(var(--bar-bottom) + 0.75rem)" }}
+    >
+      <header className="flex items-center gap-2 py-1.5 pr-1.5 pl-5">
+        <span
+          className="font-data text-ink min-w-0 flex-1 truncate text-sm"
+          title={[install.path, ...install.parts].join("\n")}
+        >
+          {name}
+        </span>
+        <RoundButton
+          label={t("inspectorApps.state.close")}
+          onClick={onClose}
+          className="size-11"
+        >
+          <Close className="size-5" />
+        </RoundButton>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+        {notice ? (
+          <p className="text-muted pb-3 text-xs text-pretty">{notice}</p>
+        ) : null}
+        <InstallMonitor
+          devices={devices}
+          targets={install.targets}
+          progress={install.progress}
+          report={install.report}
+          running={install.running}
+          error={install.error}
+          t={t}
+        />
+      </div>
+    </aside>
+  );
+}

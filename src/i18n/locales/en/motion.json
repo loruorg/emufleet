@@ -1,0 +1,8 @@
+{
+  "motion": {
+    "preference": "Motion",
+    "system": "Follow system",
+    "reduced": "Reduced",
+    "description": "Reduced keeps status feedback and makes movement immediate."
+  }
+}
