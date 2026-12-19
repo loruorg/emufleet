@@ -4,7 +4,7 @@
   "description": "Self-contained cross-platform Android emulator manager",
   "author": "Internet Technology Services LLC",
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "next dev --turbopack -p 12342",
