@@ -1,11 +1,12 @@
 <div align="center">
   <img src="public/brand/emufleet-app.svg" width="96" height="96" alt="EmuFleet icon">
   <h1>EmuFleet</h1>
-  <p><strong>Android emulators without Android Studio.</strong><br>
-  Free and open source, for macOS, Windows and Linux.</p>
+  <p><strong>The free, open-source BlueStacks alternative.</strong><br>
+  Android apps and games on macOS, Windows and Linux, in Google's own emulator.</p>
   <p>
     <a href="https://emufleet.com/download"><strong>Download</strong></a>
     &nbsp;·&nbsp; <a href="https://emufleet.com">Website</a>
+    &nbsp;·&nbsp; <a href="docs/game-controls.md">Game controls</a>
     &nbsp;·&nbsp; <a href="docs/api.md">API and MCP</a>
     &nbsp;·&nbsp; <a href="PRIVACY.md">Privacy</a>
   </p>
@@ -17,14 +18,15 @@
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-  <img alt="EmuFleet windows: first-run download, the fleet, a running Android device and the local API" src="docs/assets/hero-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.gif">
+  <img alt="A fleet at work: three synced phones replay a macro, a racing game runs on game controls, a tablet follows a GPS route and an AI client calls the MCP server" src="docs/assets/hero-light.gif">
 </picture>
 
 EmuFleet gets the official Android emulator and system images from Google,
-creates devices, and runs them from one phone-sized window. You do not need
-Android Studio, Java or an SDK setup. Everything stays in EmuFleet's own
-folder.
+creates devices, and runs them from one phone-sized window. Map keys and a
+gamepad to touches, record macros, and run many devices at once. There are no
+ads, no account and no telemetry. You do not need Android Studio, Java or an
+SDK setup.
 
 ## One click to a running device
 
@@ -45,18 +47,39 @@ After that, EmuFleet opens straight to your fleet.
 
 <br clear="right">
 
+## Play, automate, save power
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/features-dark.gif">
+  <img alt="Game controls with WASD hints, one macro on three synced phones, and background devices in eco mode" src="docs/assets/features-light.gif">
+</picture>
+
+- Game controls: keys and the mouse become taps, holds, swipes, a WASD
+  joystick, aim and fire. Each app gets its own profile, which turns on when
+  the app comes to the front. Gamepads work too. Start from the shooter, MOBA
+  or runner template. See [docs/game-controls.md](docs/game-controls.md).
+- Macros: record what you do on a device, edit the steps, and play them back
+  at 0.25x to 4x, a number of times or until you stop them. One macro plays
+  on many devices at once, scaled to each screen.
+- Multi-instance sync: one device leads, the others copy each tap and key.
+- Eco mode: devices that no window shows get a low CPU priority. Pause
+  freezes a device and keeps its state. See
+  [docs/performance.md](docs/performance.md).
+
 ## What you get
 
-- A fleet of phones, tablets and foldables with live screens. You tap and type
-  into them, and you can open each device in its own window or all of them on
-  one wall.
+- A fleet of phones, tablets and foldables with live screens. Tap, type,
+  pinch and rotate with the mouse. Open each device in its own window, pin it
+  on top or make it full screen, or put all of them on one wall.
 - 360 device presets with the screen size, density and memory of the real
   model.
-- Every Android system image that Google publishes: download, update and remove
-  them from the library.
-- Device controls: battery, network, cellular, sensors, rotation, fold
-  posture, GPS position and routes, snapshots, screenshots, screen recording,
-  APK install by drag and drop, files, logcat and a shell.
+- Every Android system image that Google publishes, with Google Play where
+  Google ships it: download, update and remove them from the library.
+- Device controls: battery, network, cellular, calls and SMS, sensors, shake,
+  rotation, fold posture, GPS position and routes, the webcam as a camera,
+  snapshots, screenshots, screen recording, files, logcat and a shell.
+- Drop an APK to install it. Drop photos and videos to put them in the
+  gallery. Open a link or deep link on the device.
 - Per-device routes through HTTP, HTTPS, SOCKS, Shadowsocks, VLESS, VMess,
   Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
 - A local API and MCP server with 60 tools for scripts and AI agents. One tap
@@ -67,6 +90,20 @@ After that, EmuFleet opens straight to your fleet.
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
   <img alt="Library, new device, location and apps screens" src="docs/assets/screens-light.png">
 </picture>
+
+## EmuFleet and BlueStacks
+
+| | EmuFleet | BlueStacks |
+|---|---|---|
+| Price | Free | Free with ads, or USD 7.99 a month without ads |
+| Source code | Open, MIT license | Closed |
+| Systems | macOS (Apple silicon and Intel), Windows, Linux | Windows, and macOS on Apple silicon |
+| Android | Every version Google publishes images for | Android 7.1 to 13 in BlueStacks 5. Android 16 in the BlueStacks 16 beta for Windows |
+| Game controls, macros, multi-instance sync | Yes | Yes |
+| Local API and MCP server | Yes | No |
+
+Checked on 19 December 2026. Sources and more detail:
+[emufleet.com/vs/bluestacks](https://emufleet.com/vs/bluestacks).
 
 ## Install
 
@@ -125,6 +162,24 @@ pnpm tauri build    # installers for this system
 
 `src/` is the Next.js interface and `src-tauri/` is the Rust app. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Star History
+
+<a href="https://gitdebt.com/loruorg/emufleet?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/loruorg/emufleet/chart.svg?theme=dark&animate=1" />
+    <img alt="Cumulative GitHub stars for loruorg/emufleet over time" src="https://api.gitdebt.com/api/repos/loruorg/emufleet/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+
+## Contributors
+
+<a href="https://gitdebt.com/loruorg/emufleet?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/loruorg/emufleet/stats/contributors.svg?theme=dark&animate=1" />
+    <img alt="Everyone who has landed commits in loruorg/emufleet, ranked by commit count" src="https://api.gitdebt.com/api/repos/loruorg/emufleet/stats/contributors.svg?theme=light&animate=1" />
+  </picture>
+</a>
 
 ## License
 

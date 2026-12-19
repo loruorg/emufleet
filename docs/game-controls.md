@@ -4,11 +4,11 @@ Game controls turn keys, the mouse and a gamepad into touches on a device.
 
 ## Use
 
-- Select Controls off under the device screen, or press ⌘G (macOS) or
-  Ctrl+G (Windows, Linux) while the screen has the keyboard. Press it again to
-  turn the controls off.
-- Select Edit controls to open the editor on the screen. Add a control,
-  drag it, and set its key and gamepad button. Select Save.
+- Select Game controls in the device menu to open the editor on the screen.
+  Add a control, drag it, and set its key and gamepad button. Select Save.
+- Press ⌘G (macOS) or Ctrl+G (Windows, Linux) while the screen has the
+  keyboard to turn the controls on. Press it again to turn them off. When a
+  profile exists, Controls on and Edit controls also show under the screen.
 - Ctrl+drag (also ⌘+drag on macOS) pinches with two fingers around the
   screen center. Shift+Ctrl+drag turns with two fingers. Ctrl+wheel and a
   trackpad pinch zoom.
