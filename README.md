@@ -104,8 +104,9 @@ add. [PRIVACY.md](PRIVACY.md) lists each connection.
 
 EmuFleet keeps the SDK, devices and settings in an `emufleet` folder in the
 platform data directory, and its download cache in an `emufleet` folder in the
-platform cache directory. `EMUFLEET_DATA_DIR` and `EMUFLEET_CACHE_DIR` change
-these locations.
+platform cache directory. On Windows both are in
+`%LOCALAPPDATA%\com.emufleet.desktop`. `EMUFLEET_DATA_DIR` and
+`EMUFLEET_CACHE_DIR` change these locations.
 
 ## Build from source
 

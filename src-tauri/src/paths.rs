@@ -18,7 +18,15 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Directory leaf under the platform data/cache directories.
+#[cfg(not(windows))]
 const ROOT_DIR_NAME: &str = "emufleet";
+/// On Windows the per-user installer puts the app itself in
+/// `%LOCALAPPDATA%\EmuFleet`, and the file system ignores case, so the root
+/// takes the bundle identifier instead. That folder already holds the app's
+/// log and WebView data, and the uninstaller's "delete the application data"
+/// box removes it.
+#[cfg(windows)]
+const ROOT_DIR_NAME: &str = "com.emufleet.desktop";
 /// The leaf used before the rename. Adopted once, then never looked at again.
 const LEGACY_ROOT_DIR_NAME: &str = "voidhum";
 /// Dropped into the data root once the migration has run to completion.
@@ -78,9 +86,15 @@ fn platform_data_dir() -> PathBuf {
   test_sandbox().join("data")
 }
 
+/// `None` on Windows: its cache directory is `%LOCALAPPDATA%`, the data
+/// directory itself, so the cache root goes inside the data root there.
 #[cfg(not(test))]
 fn platform_cache_dir() -> Option<PathBuf> {
-  dirs::cache_dir()
+  if cfg!(windows) {
+    None
+  } else {
+    dirs::cache_dir()
+  }
 }
 
 #[cfg(test)]
@@ -95,10 +109,9 @@ fn default_data_root() -> PathBuf {
 /// Cache root for a given data root. Takes the data root as an argument so the
 /// migration can resolve it without touching [`ROOTS`] first.
 fn default_cache_root_under(data_root: &Path) -> PathBuf {
-  env_cache_dir().unwrap_or_else(|| {
-    platform_cache_dir()
-      .unwrap_or_else(|| data_root.join("cache"))
-      .join(ROOT_DIR_NAME)
+  env_cache_dir().unwrap_or_else(|| match platform_cache_dir() {
+    Some(dir) => dir.join(ROOT_DIR_NAME),
+    None => data_root.join("cache"),
   })
 }
 
