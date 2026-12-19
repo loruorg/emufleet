@@ -14,6 +14,7 @@ use super::mcp::{PROTOCOL_HEADER, SESSION_HEADER};
 use super::standby;
 use crate::paths;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -87,12 +88,15 @@ pub struct Session {
   id: Mutex<Option<String>>,
   protocol: Mutex<Option<String>>,
   /// The address and token hash of a server that proved it holds the token.
-  proven: Mutex<Option<(String, String)>>,
+  proven: Mutex<Option<(String, Vec<u8>)>>,
 }
 
 impl Session {
-  fn proven_key(endpoint: &Endpoint, token: &str) -> (String, String) {
-    (endpoint.base.clone(), auth::proof(token, "known"))
+  fn proven_key(endpoint: &Endpoint, token: &str) -> (String, Vec<u8>) {
+    (
+      endpoint.base.clone(),
+      Sha256::digest(token.as_bytes()).to_vec(),
+    )
   }
 
   /// Whether the server at `endpoint` holds `token`. Asked once per address
