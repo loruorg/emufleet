@@ -1,0 +1,6 @@
+# The Apple silicon linker gives every binary an ad-hoc signature; a binary
+# cross-linked for Intel gets none. Code signing then rejects the unsigned
+# emufleet-mcp next to the main executable. This makes the Intel link sign
+# ad hoc too; the bundler replaces it with the Developer ID signature.
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-adhoc_codesign"]
