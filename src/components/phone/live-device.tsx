@@ -104,7 +104,14 @@ export function LiveDevice({
     keymap.package,
     keymap.profile,
   );
-  const { settings: keymapSettings } = useKeymaps();
+  const { settings: keymapSettings, profiles: keymapProfiles } = useKeymaps();
+  // The bar shows once game controls are in use here: on now, or a profile
+  // that can apply to this device.
+  const gameBar =
+    keymap.on ||
+    keymapProfiles.some(
+      (profile) => profile.deviceId === null || profile.deviceId === device.id,
+    );
   const landscape = ratio > 1;
   const frameHeight = settings.deviceFullHeight ? FULL_HEIGHT : FRAME_HEIGHT;
 
@@ -243,9 +250,9 @@ export function LiveDevice({
           onSaved={keymap.refresh}
         />
       </div>
-    ) : (
+    ) : gameBar ? (
       <GameBar deviceId={device.id} keymap={keymap} />
-    )
+    ) : null
   ) : null;
 
   const below = (

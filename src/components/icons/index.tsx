@@ -1,6 +1,6 @@
 import { Clone, Disk, Fleet, Image, Package, Snapshot } from "./devices";
 import { Camera, Logcat, Record, Terminal } from "./diagnostics";
-import { Link, Pause, Shake } from "./extras";
+import { Gamepad, Link, Pause, Shake } from "./extras";
 import {
   Check,
   Chevron,
@@ -118,6 +118,7 @@ export const ICONS = {
   bolt: Bolt,
   pause: Pause,
   shake: Shake,
+  gamepad: Gamepad,
   link: Link,
 } as const;
 

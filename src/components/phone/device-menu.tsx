@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useExtraMenuRows } from "@/components/extras/menu-rows";
 import { Icon, type IconName, type IconProps } from "@/components/icons";
 import { Mark } from "@/components/icons/mark";
+import { openEditor } from "@/components/keymap/store";
 import { Pill, RoundButton, Row, Switch } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import {
@@ -82,6 +83,16 @@ export function DeviceMenu({
             },
           },
           ...extras,
+          {
+            key: "game",
+            icon: "gamepad",
+            label: t("keymap.menu.edit"),
+            reason: running ? null : t("phone.menu.needsRunning"),
+            run: () => {
+              setSheet(null);
+              openEditor(device.id);
+            },
+          },
           {
             key: "restart",
             icon: "restart",

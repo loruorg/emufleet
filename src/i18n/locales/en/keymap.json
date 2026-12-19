@@ -93,6 +93,9 @@
     "commands": {
       "toggle": "Turn game controls on or off",
       "edit": "Edit game controls"
+    },
+    "menu": {
+      "edit": "Game controls"
     }
   }
 }

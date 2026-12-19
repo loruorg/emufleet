@@ -59,3 +59,14 @@ export function ExitFullScreen(props: IconProps) {
     </Mark>
   );
 }
+
+/** A gamepad: game controls. */
+export function Gamepad(props: IconProps) {
+  return (
+    <Mark {...props}>
+      <path d="M6.2 6h7.6a3.6 3.6 0 0 1 3.5 2.8l1 4.6a2.2 2.2 0 0 1-3.8 1.9L12.8 13H7.2l-1.7 2.3a2.2 2.2 0 0 1-3.8-1.9l1-4.6A3.6 3.6 0 0 1 6.2 6Z" />
+      <path d="M6.5 8.4v2.4M5.3 9.6h2.4" />
+      <path d="M13.2 9.1h.01M14.8 10.3h.01" />
+    </Mark>
+  );
+}
