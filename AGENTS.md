@@ -7,14 +7,10 @@ Rust backend in `src-tauri/` and a Next.js static-export frontend in `src/`.
 
 - Preserve unrelated work in the dirty tree. Inspect before editing and keep
   changes scoped to the requested files.
-- Do not commit credentials, device identifiers, package inventories or
-  generated reports.
-- Keep temporary captures in the operating system temporary directory. Do not
-  add them to this repository.
+- Do not commit device identifiers, package inventories or generated reports.
 - Run focused checks for the files changed, then the normal lint/build gates in
   proportion to the change.
-- Every interactive control must work, content must remain visible by default,
-  and no content may be clipped or hidden behind an entrance animation.
+- Every interactive control must work, and no content may be clipped.
 - The app sends no telemetry, analytics or crash reports. Do not add any. A new
   network destination must be listed in `PRIVACY.md`.
 
