@@ -565,9 +565,9 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     Tool {
       name: "start_device",
       title: "Start device",
-      description: "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
       effect: Write,
-      idempotent: false,
+      idempotent: true,
       input_schema: object(
         json!({
           "device_id": device_id(),
@@ -691,7 +691,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
       input_schema: object(
         json!({
           "device_id": device_id(),
-          "path": { "type": "string", "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer." },
+          "path": { "type": "string", "description": "Absolute path of the .apk, .apks, .xapk or .apkm file on this computer." },
           "reinstall": { "type": "boolean", "description": "Replace an installed version." },
           "grant_permissions": { "type": "boolean", "description": "Grant every runtime permission." },
           "allow_test": { "type": "boolean", "description": "Allow a test-only (debug) APK." },

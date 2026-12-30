@@ -32,10 +32,18 @@ scoop bucket add loruorg https://github.com/loruorg/scoop-bucket
 scoop install loruorg/emufleet
 ```
 
-Linux x64, with Nix:
+Linux x64, with Debian or Ubuntu:
+
+```sh
+curl -fL -o emufleet.deb https://emufleet.com/download/linux-x64-deb
+sudo apt install ./emufleet.deb
+```
+
+Linux x64, with Nix. Put a command of this page after `--`:
 
 ```sh
 nix run github:loruorg/emufleet
+nix run github:loruorg/emufleet -- check
 ```
 
 Or download a file. Each address starts the download of the newest release:
@@ -47,12 +55,18 @@ Or download a file. Each address starts the download of the newest release:
 | Windows x64 | `https://emufleet.com/download/windows-x64` (installer) |
 | Linux x64 | `https://emufleet.com/download/linux-x64` (AppImage), `-deb` or `-rpm` at the end for a package |
 
-The computer needs hardware virtualization. Every Apple silicon Mac has it. On
-Windows, turn on Windows Hypervisor Platform. On Linux, your user needs access
-to `/dev/kvm`:
+The computer needs:
+
+| Part | Minimum |
+|---|---|
+| System | macOS 12 or later, Windows x64, or Linux x64 with glibc 2.35 or later (Ubuntu 22.04) |
+| Virtualization | Every Apple silicon Mac has it. On Windows, turn on Windows Hypervisor Platform. On Linux, your user needs access to `/dev/kvm` |
+| Memory | 8 GB. With less, one device runs slowly |
+| Free disk | About 8 GB for the setup |
+| Screen | A desktop session. A machine without a screen needs a [virtual one](agents.md#a-machine-without-a-screen) |
 
 ```sh
-sudo usermod -aG kvm "$USER"   # then sign out and in
+sudo usermod -aG kvm "$USER"   # Linux: access to /dev/kvm. Then sign out and in
 ```
 
 The steps from here work in the app or in a shell. An AI agent can do them all:
@@ -103,7 +117,8 @@ The answer is a list. The fields you need first are `id`, `display_name` and
 [{"id": "3f0c...", "display_name": "Pixel 10", "status": "running", "api_level": 36}]
 ```
 
-A route or a tool takes the `id` or the exact display name.
+A route or a tool takes the `id` or the exact display name. The examples use
+"Pixel 10": put the name of your device there.
 
 ## 5. Connect an AI client
 
@@ -127,6 +142,13 @@ emufleet call launch_app    '{"device_id": "Pixel 10", "package": "com.example.a
 emufleet call tap           '{"device_id": "Pixel 10", "x": 0.5, "y": 0.9}'
 emufleet call screenshot    '{"device_id": "Pixel 10"}'
 emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
+```
+
+`start_device` changes nothing when the device runs already. In PowerShell, send
+the JSON through a pipe:
+
+```powershell
+'{"device_id": "Pixel 10"}' | emufleet call start_device -
 ```
 
 Over HTTP, send the same JSON to `POST /v1/tools/<name>`.

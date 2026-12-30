@@ -1,6 +1,60 @@
 {
   "components": {
     "schemas": {
+      "Device": {
+        "properties": {
+          "abi": {
+            "type": "string"
+          },
+          "api_level": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "error_message": {
+            "description": "Why the status is error or not_responding.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "port": {
+            "description": "Console port, or 0 when the device is not running.",
+            "type": "integer"
+          },
+          "status": {
+            "description": "not_responding: the emulator runs, but the boot takes longer than expected. It becomes running when the boot is complete.",
+            "enum": [
+              "stopped",
+              "booting",
+              "running",
+              "stopping",
+              "not_responding",
+              "error"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "description": "The kind of system image, such as google_apis_playstore.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "status",
+          "api_level",
+          "port"
+        ],
+        "type": "object"
+      },
       "Error": {
         "properties": {
           "error": {
@@ -83,7 +137,14 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Device"
+                  },
+                  "type": "array"
+                }
+              }
             },
             "description": "Success."
           },
@@ -136,7 +197,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -206,7 +271,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -258,7 +327,7 @@
                     "type": "boolean"
                   },
                   "path": {
-                    "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer.",
+                    "description": "Absolute path of the .apk, .apks, .xapk or .apkm file on this computer.",
                     "type": "string"
                   },
                   "reinstall": {
@@ -522,7 +591,40 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "height": {
+                      "description": "Height of the image.",
+                      "type": "integer"
+                    },
+                    "image_base64": {
+                      "type": "string"
+                    },
+                    "mime_type": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "The saved file, with save_to_directory.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "screen_height": {
+                      "type": "integer"
+                    },
+                    "screen_width": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "description": "Width of the image.",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
             },
             "description": "Success."
           },
@@ -584,7 +686,28 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "exit_code": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "stderr": {
+                      "type": "string"
+                    },
+                    "stdout": {
+                      "type": "string"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
             },
             "description": "Success."
           },
@@ -739,7 +862,7 @@
     },
     "/v1/devices/{id}/start": {
       "post": {
-        "description": "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
         "operationId": "start_device",
         "parameters": [
           {
@@ -773,7 +896,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -809,7 +936,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -1553,7 +1684,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -1940,7 +2075,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -2188,7 +2327,7 @@
                     "type": "boolean"
                   },
                   "path": {
-                    "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer.",
+                    "description": "Absolute path of the .apk, .apks, .xapk or .apkm file on this computer.",
                     "type": "string"
                   },
                   "reinstall": {
@@ -2445,7 +2584,14 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Device"
+                  },
+                  "type": "array"
+                }
+              }
             },
             "description": "Success."
           },
@@ -3150,7 +3296,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -3452,7 +3602,40 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "height": {
+                      "description": "Height of the image.",
+                      "type": "integer"
+                    },
+                    "image_base64": {
+                      "type": "string"
+                    },
+                    "mime_type": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "The saved file, with save_to_directory.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "screen_height": {
+                      "type": "integer"
+                    },
+                    "screen_width": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "description": "Width of the image.",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
             },
             "description": "Success."
           },
@@ -3835,7 +4018,28 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "exit_code": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "stderr": {
+                      "type": "string"
+                    },
+                    "stdout": {
+                      "type": "string"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
             },
             "description": "Success."
           },
@@ -3855,7 +4059,7 @@
     },
     "/v1/tools/start_device": {
       "post": {
-        "description": "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
         "operationId": "tool_start_device",
         "requestBody": {
           "content": {
@@ -3884,7 +4088,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -3985,7 +4193,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },
@@ -4374,7 +4586,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
             },
             "description": "Success."
           },

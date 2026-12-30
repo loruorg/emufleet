@@ -15,7 +15,7 @@ use crate::adb::shell::{self, Quoting};
 use crate::adb::{Adb, AdbError, serial};
 use crate::capture::screenshot::ScreenshotOptions;
 use crate::commands;
-use crate::device::{Device, DeviceStore};
+use crate::device::{Device, DeviceStatus, DeviceStore};
 use crate::{catalog, sdk};
 use base64::Engine as _;
 use futures_util::future::BoxFuture;
@@ -138,7 +138,15 @@ async fn run(app: AppHandle, op: Op) -> Result<Outcome, ApiError> {
     Op::ListDevices => to_json(commands::list_devices(app.state())),
     Op::GetDevice(a) => to_json(device(&app, &a.device_id)?),
     Op::StartDevice(a) => {
-      let id = device(&app, &a.device_id)?.id;
+      let current = device(&app, &a.device_id)?;
+      // A script cannot know what a person started, so a second start is no error.
+      if matches!(
+        current.status,
+        DeviceStatus::Booting | DeviceStatus::Running
+      ) {
+        return to_json(current);
+      }
+      let id = current.id;
       commands::start_device(
         app.clone(),
         id.clone(),

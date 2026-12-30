@@ -23,7 +23,9 @@ arguments.
 Homebrew and Scoop put `emufleet-mcp` on the PATH, and the deb and rpm packages
 install it in `/usr/bin`. After a DMG or an installer, use the full path:
 `/Applications/EmuFleet.app/Contents/MacOS/emufleet-mcp` on macOS,
-`%LOCALAPPDATA%\EmuFleet\emufleet-mcp.exe` on Windows. The same entry as JSON:
+`%LOCALAPPDATA%\EmuFleet\emufleet-mcp.exe` on Windows. For the AppImage, the
+command is the path of the file with the argument `--mcp-stdio`, and for Nix
+`nix run github:loruorg/emufleet -- --mcp-stdio`. The same entry as JSON:
 
 ```json
 {
@@ -81,7 +83,9 @@ to Download. `set_eco_mode` returns the devices in the background now.
 destructive. The route tools never return a password, key or share link.
 [Routes](routes.md) says what a route covers.
 
-The app has controls that no tool has yet: hardware and disk editing,
+No tool lists the texts on the screen:
+[read them with `uiautomator`](agents.md#tap-a-button-by-its-text). The app has
+controls that no tool has yet: hardware and disk editing,
 clipboard, locale and properties, GPS route playback, calls and SMS,
 fold and biometrics, live log streams, file browsing, fan-out and batches,
 sync groups, and snapshot export and import.

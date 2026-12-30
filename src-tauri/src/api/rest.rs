@@ -61,8 +61,10 @@ fn respond(result: Result<Outcome, ApiError>, inline_image: bool) -> Response {
   }
 }
 
+/// A saved image is not sent as text too: its path is enough.
 async fn call(ctx: &Ctx, tool: &str, args: Args) -> Response {
-  respond(run(ctx, tool, args).await, true)
+  let saving = args.contains_key("save_to_directory");
+  respond(run(ctx, tool, args).await, !saving)
 }
 
 /// Body arguments plus the device id from the path.
@@ -188,13 +190,7 @@ pub async fn screenshot(
   Path(id): Path<String>,
   body: Bytes,
 ) -> Response {
-  let mut args = match body_args(&body) {
-    Ok(args) => args,
-    Err(error) => return error_response(&error),
-  };
-  let saving = args.contains_key("save_to_directory");
-  args.insert("device_id".into(), Value::String(id));
-  respond(run(&ctx, "screenshot", args).await, !saving)
+  device_call(&ctx, "screenshot", id, &body).await
 }
 
 pub async fn shell(State(ctx): State<Arc<Ctx>>, Path(id): Path<String>, body: Bytes) -> Response {
@@ -484,6 +480,63 @@ fn path_name(arg: &str) -> &str {
   if arg == "device_id" { "id" } else { arg }
 }
 
+/// The fields of a device record that a script needs.
+fn device_schema() -> Value {
+  json!({
+    "type": "object",
+    "properties": {
+      "id": { "type": "string" },
+      "display_name": { "type": "string" },
+      "status": {
+        "type": "string",
+        "enum": ["stopped", "booting", "running", "stopping", "not_responding", "error"],
+        "description": "not_responding: the emulator runs, but the boot takes longer than expected. It becomes running when the boot is complete.",
+      },
+      "error_message": { "type": ["string", "null"], "description": "Why the status is error or not_responding." },
+      "api_level": { "type": "integer" },
+      "abi": { "type": "string" },
+      "tag": { "type": "string", "description": "The kind of system image, such as google_apis_playstore." },
+      "port": { "type": "integer", "description": "Console port, or 0 when the device is not running." },
+      "created_at": { "type": "string" },
+    },
+    "required": ["id", "display_name", "status", "api_level", "port"],
+  })
+}
+
+/// The answer of a tool. The tools that scripts read first have a schema.
+fn success(tool: &str) -> Value {
+  let device = json!({ "$ref": "#/components/schemas/Device" });
+  let schema = match tool {
+    "list_devices" => Some(json!({ "type": "array", "items": device })),
+    "get_device" | "create_device" | "start_device" | "stop_device" | "restart_device"
+    | "wait_for_boot" => Some(device),
+    "screenshot" => Some(json!({
+      "type": "object",
+      "properties": {
+        "width": { "type": "integer", "description": "Width of the image." },
+        "height": { "type": "integer", "description": "Height of the image." },
+        "screen_width": { "type": "integer" },
+        "screen_height": { "type": "integer" },
+        "path": { "type": ["string", "null"], "description": "The saved file, with save_to_directory." },
+        "image_base64": { "type": "string" },
+        "mime_type": { "type": "string" },
+      },
+    })),
+    "shell" => Some(json!({
+      "type": "object",
+      "properties": {
+        "exit_code": { "type": ["integer", "null"] },
+        "stdout": { "type": "string" },
+        "stderr": { "type": "string" },
+        "truncated": { "type": "boolean" },
+      },
+    })),
+    _ => None,
+  };
+  let content = schema.map_or(json!({}), |schema| json!({ "schema": schema }));
+  json!({ "description": "Success.", "content": { "application/json": content } })
+}
+
 fn operation(route: &Route) -> Value {
   let Some(tool) = tools::find(route.tool) else {
     return json!({});
@@ -538,7 +591,7 @@ fn operation(route: &Route) -> Value {
     "description": tool.description,
     "parameters": parameters,
     "responses": {
-      "200": { "description": "Success.", "content": { "application/json": {} } },
+      "200": success(tool.name),
       "default": {
         "description": "Error.",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
@@ -580,7 +633,7 @@ pub fn openapi_document(port: u16) -> Value {
           "content": { "application/json": { "schema": tool.input_schema } },
         },
         "responses": {
-          "200": { "description": "Success.", "content": { "application/json": {} } },
+          "200": success(tool.name),
           "default": {
             "description": "Error.",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
@@ -635,6 +688,7 @@ pub fn openapi_document(port: u16) -> Value {
     "components": {
       "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
       "schemas": {
+        "Device": device_schema(),
         "Error": {
           "type": "object",
           "properties": { "error": {
@@ -654,6 +708,28 @@ pub fn openapi_document(port: u16) -> Value {
 mod tests {
   use super::*;
   use crate::api::server::tests::TestServer;
+
+  #[test]
+  fn the_device_schema_has_the_fields_and_states_of_a_record() {
+    use crate::device::{Device, DeviceStatus};
+    let schema = device_schema();
+    let record = serde_json::to_value(Device::default()).expect("record");
+    for field in schema["properties"].as_object().expect("fields").keys() {
+      assert!(record.get(field).is_some(), "{field}");
+    }
+    let states = [
+      DeviceStatus::Stopped,
+      DeviceStatus::Booting,
+      DeviceStatus::Running,
+      DeviceStatus::Stopping,
+      DeviceStatus::NotResponding,
+      DeviceStatus::Error,
+    ];
+    assert_eq!(
+      schema["properties"]["status"]["enum"],
+      serde_json::to_value(states).expect("states")
+    );
+  }
 
   #[test]
   fn every_route_names_a_real_tool() {
@@ -919,18 +995,31 @@ mod tests {
       .expect("json");
     assert_eq!(inline["image_base64"], "iVBORw0KGgo=");
     assert_eq!(inline["mime_type"], "image/png");
-    let saved: Value = server
-      .post(
+    let folder = if cfg!(windows) {
+      "C:\\shots"
+    } else {
+      "/tmp/shots"
+    };
+    for (path, body) in [
+      (
         "/v1/devices/d1/screenshot",
-        &json!({ "save_to_directory": if cfg!(windows) { "C:\\shots" } else { "/tmp/shots" } }),
-      )
-      .send()
-      .await
-      .expect("send")
-      .json()
-      .await
-      .expect("json");
-    assert!(saved["image_base64"].is_null());
-    assert_eq!(saved["width"], 1);
+        json!({ "save_to_directory": folder }),
+      ),
+      (
+        "/v1/tools/screenshot",
+        json!({ "device_id": "d1", "save_to_directory": folder }),
+      ),
+    ] {
+      let saved: Value = server
+        .post(path, &body)
+        .send()
+        .await
+        .expect("send")
+        .json()
+        .await
+        .expect("json");
+      assert!(saved["image_base64"].is_null(), "{path}");
+      assert_eq!(saved["width"], 1, "{path}");
+    }
   }
 }
