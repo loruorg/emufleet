@@ -111,6 +111,9 @@ Xvfb :99 -screen 0 1280x800x24 &
 export DISPLAY=:99
 ```
 
+In GitHub Actions, the step `uses: loruorg/setup-emufleet@v1` with the input
+`accept-android-licenses: true` installs EmuFleet and starts a device.
+
 ## Use MCP
 
 ```sh
