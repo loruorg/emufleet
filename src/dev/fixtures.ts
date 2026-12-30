@@ -208,25 +208,25 @@ function image(
 export function images(fresh: boolean): SystemImage[] {
   const gb = 1024 ** 3;
   return [
-    image(36, "google_apis", !fresh, 1.62 * gb),
-    image(36, "google_apis_playstore", false, 1.71 * gb),
-    image(35, "google_apis", !fresh, 1.48 * gb),
-    image(35, "google_apis_playstore", false, 1.55 * gb),
-    image(34, "google_apis", false, 1.39 * gb),
-    image(33, "google_apis_playstore", !fresh, 1.31 * gb),
-    image(33, "default", false, 0.98 * gb),
-    image(31, "google_apis", false, 1.12 * gb),
-    image(30, "default", false, 0.84 * gb),
+    image(36, "google_apis", !fresh, 1.74 * gb),
+    image(36, "google_apis_playstore", false, 1.76 * gb),
+    image(35, "google_apis", !fresh, 1.66 * gb),
+    image(35, "google_apis_playstore", false, 1.67 * gb),
+    image(34, "google_apis", false, 1.5 * gb),
+    image(33, "google_apis_playstore", !fresh, 1.6 * gb),
+    image(33, "default", false, 0.63 * gb),
+    image(31, "google_apis", false, 1.32 * gb),
+    image(30, "default", false, 0.51 * gb),
   ];
 }
 
 export const PLANNED = [
-  { path: "platform-tools", role: "platform_tools", size: 7_340_032 },
-  { path: "emulator", role: "emulator", size: 327_155_712 },
+  { path: "platform-tools", role: "platform_tools", size: 16_597_626 },
+  { path: "emulator", role: "emulator", size: 420_629_851 },
   {
     path: "system-images;android-36;google_apis;arm64-v8a",
     role: "system_image",
-    size: 1_739_461_427,
+    size: 1_872_691_175,
   },
 ] as const;
 

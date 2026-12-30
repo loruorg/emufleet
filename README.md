@@ -71,8 +71,8 @@ After that, EmuFleet opens straight to your fleet.
 - A fleet of phones, tablets and foldables with live screens. Tap, type,
   pinch and rotate with the mouse. Open each device in its own window, pin it
   on top or make it full screen, or put all of them on one wall.
-- 360 device presets with the screen size, density and memory of the real
-  model.
+- 360 device presets of phones, tablets and foldables, each with a screen
+  size, a density and memory.
 - Every Android system image that Google publishes, with Google Play where
   Google ships it: download, update and remove them from the library.
 - Device controls: battery, network, cellular, calls and SMS, sensors, shake,
