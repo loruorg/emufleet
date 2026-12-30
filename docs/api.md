@@ -1,14 +1,22 @@
-# Local API and MCP
+# HTTP API
 
-EmuFleet has an HTTP server for scripts and MCP clients. It is off by default.
-Turn it on in the app. It listens on `127.0.0.1` only, port `47321` by default.
+EmuFleet has an HTTP server for scripts and MCP clients. It is off by default:
+turn it on in Connect. It listens on `127.0.0.1` only, port `47321` by default.
+AI agents can use the same tools through [MCP](mcp.md).
 
 ## Authentication
 
 Every request needs `Authorization: Bearer <token>`, except `GET /v1/health`
-and `GET /v1/proof`. The app keeps the token in the file `api-token` in its
-data folder, readable only by your user. Make a new token in the app to cut
-off every client; the app asks first.
+and `GET /v1/proof`. The app keeps the token in the file `api-token`, readable
+only by your user:
+
+| System | Token file |
+|---|---|
+| macOS | `~/Library/Application Support/emufleet/api-token` |
+| Linux | `~/.local/share/emufleet/api-token` |
+| Windows | `%LOCALAPPDATA%\com.emufleet.desktop\api-token` |
+
+"Make a new token" in Connect cuts off every client that holds the old one.
 
 `GET /v1/proof?nonce=<hex>` answers `{proof}`, a hash of the nonce and the
 token. The stdio bridge asks for it before it sends the token, so a program
@@ -67,7 +75,7 @@ name. `GET /v1/openapi.json` describes every route.
 | `POST /v1/routes/{route_id}/check` | | Check the route. Returns the exit address, country, latency and `dnsReachable`. |
 | `DELETE /v1/routes/{route_id}` | | Delete a route. Refused with 409 while a device uses it. |
 | `POST /v1/devices/{id}/route` | `{route_id?}` | Send the device through a route. No `route_id`, or `null`, sends it direct. A running device changes at once. |
-| `POST /v1/tools/{name}` | the tool's arguments | Run any MCP tool below. The same call as MCP `tools/call`. |
+| `POST /v1/tools/{name}` | the tool's arguments | Run any of the [60 tools](tools.md). The same call as MCP `tools/call`. |
 
 ```sh
 TOKEN_FILE="$HOME/Library/Application Support/emufleet/api-token"
@@ -76,34 +84,7 @@ curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" \
   -d '{"device_id":"Pixel 8","x":0.5,"y":0.9}' http://127.0.0.1:47321/v1/tools/tap
 ```
 
-## MCP
-
-`POST /mcp` is a Streamable HTTP MCP endpoint with JSON responses. It supports
-protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
-`GET /mcp` returns 405: the server does not push messages.
-
-| Area | Tools |
-|---|---|
-| Devices | `list_devices`, `get_device`, `create_device`, `delete_device`, `start_device`, `stop_device`, `restart_device`, `open_window`, `wait_for_boot`, `clone_device`, `wipe_device`, `pause_device`, `resume_device` |
-| Images and profiles | `list_images`, `install_image`, `list_device_profiles` |
-| Screen and input | `screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `rotate`, `shake_device`, `open_url`, `start_recording`, `stop_recording` |
-| Gallery and eco | `import_media`, `set_eco_mode` |
-| Apps and files | `install_apk`, `list_apps`, `launch_app`, `uninstall_app`, `push_file`, `pull_file` |
-| Shell and logs | `shell`, `logcat_tail` |
-| Hardware | `battery`, `list_sensors`, `set_sensor`, `set_location`, `set_network` |
-| Snapshots | `list_snapshots`, `save_snapshot`, `load_snapshot`, `delete_snapshot` |
-| Network | `add_port_forward`, `get_device_route`, `list_routes`, `add_proxy`, `import_routes`, `check_route`, `assign_route`, `delete_route` |
-| Macros | `list_macros`, `get_macro`, `create_macro`, `delete_macro`, `run_macro`, `stop_macro`, `macro_status` |
-
-`tap` and `swipe` take points as fractions of the screen, from 0 to 1: `x /
-width` and `y / height` on a screenshot, scaled or not. `install_image` starts
-the download and returns; call `list_images` until the image is there.
-`battery` with only `device_id` reads the battery. `rotate` with no
-orientation turns a quarter turn. `pause_device` freezes the VM; adb commands
-to a paused device fail until `resume_device`. `open_url` sends an
-`android.intent.action.VIEW` intent and fails when no app opens the link.
-`import_media` copies photos and videos to the gallery folders and other files
-to Download. `set_eco_mode` returns the devices in the background now.
+## Macros
 
 A macro step is `{kind, delayMs, ...}`: wait `delayMs`, then do the step.
 `kind` is `tap`, `longPress`, `swipe`, `scroll`, `touch`, `key`, `text`,
@@ -123,116 +104,3 @@ curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" \
   -d '{"macro_id":"Home twice","all_running":true,"repeat":2}' \
   http://127.0.0.1:47321/v1/tools/run_macro
 ```
-
-`delete_device`, `wipe_device`, `uninstall_app`, `delete_snapshot`, `shell`,
-`save_snapshot`, `load_snapshot`, `delete_route` and `delete_macro` are marked
-destructive.
-The route tools never return a password, key or share link. See
-[routes.md](routes.md) for what a route covers.
-
-The app has controls that no tool has yet: hardware and disk editing,
-clipboard, locale and properties, GPS route playback, calls and SMS,
-fold and biometrics, live log streams, file browsing, fan-out and batches,
-sync groups, and snapshot export and import.
-
-### Add to AI clients
-
-Connect > Add to AI clients lists the supported AI clients, grouped as desktop
-apps, editors, editor extensions and command-line tools. Each row shows one
-state: Not installed, Ready to add, Added or Update needed.
-
-- Add writes one entry named `emufleet` into the client's global MCP config
-  file. The entry has the MCP address and the token. Claude Desktop and fx get
-  the stdio bridge instead, because their config cannot send the token.
-- Before each write the app shows the lines that change in each file, with the
-  token as dots, and waits for a yes. The file as it was stays beside it as
-  `<name>.emufleet-backup`.
-- Add to all adds EmuFleet to each installed client that does not have it, and
-  updates old entries. Remove from all removes it from each client.
-- Update changes only the address, the token header and the command of an
-  entry. Other keys and other headers in the entry stay.
-- EmuFleet changes only its own entry. Comments, key order and other servers
-  stay, in Goose's YAML file too. A file that EmuFleet cannot parse stays
-  unchanged, and the row shows why.
-- A file that holds the token is readable only by your user.
-- A new token, a new port, turning the API on, and each app start update every
-  client that has EmuFleet.
-- A client counts as installed when its config folder exists. EmuFleet makes
-  a missing config file only for an installed client. Variables that move a
-  client's folder, such as `CODEX_HOME`, are read from your login shell when
-  the app was opened from the Finder or a launcher.
-- Adding a client while the API is off turns the API on.
-
-"Use the bridge for all clients" in Connect gives every client the stdio
-bridge, so no client config holds the token. Make a new token after you turn it
-on, so old copies stop working.
-
-EmuFleet does not write a bridge path that goes away: a disk image, a download
-that macOS keeps apart (App Translocation), or a temporary folder. Move the app
-to Applications first.
-
-Restart a client after a change so that it loads EmuFleet.
-
-Supported clients: Claude Desktop, LM Studio, Warp, Cursor, VS Code, Windsurf,
-Zed, Antigravity, Cline, Continue, Claude Code, Codex, Gemini CLI, GitHub
-Copilot CLI, Amp, Auggie, Cline CLI, Crush, Factory Droid, fx, Goose, Grok
-Build, Junie, Kilo Code, Kimi Code, Kiro, Mastra Code, MCPorter, OpenCode, Pi
-and Qwen Code.
-
-Connect > API examples has requests for cURL, JavaScript, Python, Go and
-PowerShell with the real address. Each example reads the token from the token
-file when it runs, so neither the screen nor a copy holds the token. Try it
-sends a read request to the running API and shows the status, the time and the
-answer. The OpenAPI row copies the document address or saves the document to
-the Downloads folder.
-
-### Add a client by hand
-
-Claude Code, through the stdio bridge, with no token on the command line:
-
-```sh
-claude mcp add emufleet -- "/Applications/EmuFleet.app/Contents/MacOS/emufleet" --mcp-stdio
-```
-
-Other clients, over HTTP:
-
-```json
-{
-  "mcpServers": {
-    "emufleet": {
-      "type": "http",
-      "url": "http://127.0.0.1:47321/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
-
-### Stdio bridge
-
-For clients that only start stdio servers, run the app executable with
-`--mcp-stdio`, or the `emufleet-mcp` binary when it is beside the app (a
-development build has it). Both forward each message to the running app,
-reading the port and token from the app's data folder, and open no window.
-
-While the app is off, the bridge answers `initialize`, `ping` and `tools/list`
-itself, so the client keeps the server, and answers each tool call with a tool
-error that says to open EmuFleet. With "Start EmuFleet from AI clients" on in
-Connect, a tool call starts the app and waits up to 40 seconds for its API.
-
-```json
-{
-  "mcpServers": {
-    "emufleet": {
-      "command": "/Applications/EmuFleet.app/Contents/MacOS/emufleet",
-      "args": ["--mcp-stdio"]
-    }
-  }
-}
-```
-
-Connect > Add to AI clients > Other client shows this entry with the real path
-for the installed app.
-
-Set `EMUFLEET_DATA_DIR` for the bridge when the app runs with a custom data
-folder.

@@ -33,6 +33,8 @@ mod lifecycle;
 mod macros;
 pub mod mcp;
 mod network;
+#[cfg(test)]
+mod reference;
 pub mod rest;
 pub mod server;
 mod standby;

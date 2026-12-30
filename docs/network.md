@@ -17,8 +17,7 @@ Agents add a forward with the `add_port_forward` tool.
 
 Up to four servers, comma separated, passed as `-dns-server` at the next
 start. Nothing changes the resolvers of a running emulator. A device with a
-route uses encrypted DNS through the route when it can; see
-[routes.md](routes.md).
+route uses encrypted DNS through the [route](routes.md) when it can.
 
 ## Packet capture
 
