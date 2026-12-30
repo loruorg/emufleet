@@ -244,6 +244,10 @@ async fn run(app: AppHandle, op: Op) -> Result<Outcome, ApiError> {
       }
       to_json(commands::setup::setup_state(&app.state()))
     }
+    Op::ApiOff => {
+      super::turn_off(&app);
+      to_json(json!({ "enabled": false }))
+    }
     Op::DeleteRoute(a) => {
       commands::egress_delete(a.route_id.clone(), app.state())
         .await

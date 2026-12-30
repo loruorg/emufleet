@@ -73,6 +73,9 @@ pub enum Op {
   /// there is a device for a tool to work on.
   SetupState,
   StartSetup(SetupArgs),
+  /// `POST /v1/api/off`: works also where a second start of the app cannot
+  /// reach the first, such as a machine without a session bus.
+  ApiOff,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]

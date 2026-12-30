@@ -10,9 +10,17 @@ after you add a server to it. You can do the rest. No command asks a question.
 
 ## Install
 
+macOS:
+
 ```sh
-brew tap loruorg/tap && brew trust loruorg/tap && brew install --cask loruorg/tap/emufleet   # macOS
-scoop bucket add loruorg https://github.com/loruorg/scoop-bucket; scoop install loruorg/emufleet   # Windows x64
+brew tap loruorg/tap && brew trust loruorg/tap && brew install --cask loruorg/tap/emufleet
+```
+
+Windows x64:
+
+```powershell
+scoop bucket add loruorg https://github.com/loruorg/scoop-bucket
+scoop install loruorg/emufleet
 ```
 
 Linux x64, with Debian or Ubuntu:
@@ -40,7 +48,7 @@ On Windows, use `emufleet-mcp` and not `EmuFleet.exe`: the app has no console.
 
 ```sh
 emufleet check                      # what is missing, each part with its command
-emufleet setup --accept-licenses    # 1 to 2 GB: emulator, system image, first device
+emufleet setup --accept-licenses    # about 2.2 GB: emulator, system image, first device
 emufleet api on                     # local HTTP API and MCP server on 127.0.0.1
 ```
 

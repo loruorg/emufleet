@@ -55,10 +55,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 use traffic::{RequestLog, RequestRow};
 
-/// Arguments of the app executable that turn the API on or off, in the
-/// running app too: a second start passes its arguments on and ends.
+/// Arguments of the app executable that turn the API on, in the running app
+/// too: a second start passes its arguments on and ends.
 pub const ARG_ON: &str = "--api-on";
-pub const ARG_OFF: &str = "--api-off";
 pub const ARG_PORT: &str = "--api-port";
 
 pub const EVENT_API_REQUEST: &str = "api-request";
@@ -371,26 +370,23 @@ pub fn rotate_token(app: &AppHandle) -> Result<String, String> {
   Ok(token)
 }
 
-/// What a command line asks of the API: on or off, and a port.
+/// What a command line that turns the API on asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Asked {
-  enabled: bool,
   port: Option<u16>,
 }
 
 /// Pure.
 fn asked(argv: &[String]) -> Option<Asked> {
-  let enabled = argv.iter().skip(1).find_map(|arg| match arg.as_str() {
-    ARG_ON => Some(true),
-    ARG_OFF => Some(false),
-    _ => None,
-  })?;
+  if !argv.iter().skip(1).any(|arg| arg == ARG_ON) {
+    return None;
+  }
   let port = argv
     .iter()
     .find_map(|arg| arg.strip_prefix(ARG_PORT)?.strip_prefix('='))
     .and_then(|port| port.parse().ok())
     .and_then(|port| validate_port(port).ok());
-  Some(Asked { enabled, port })
+  Some(Asked { port })
 }
 
 /// Do what a second start's command line asks of the running app. False when
@@ -406,19 +402,26 @@ pub fn apply_args(app: &AppHandle, argv: &[String]) -> bool {
     {
       ::log::warn!("command line port: {error}");
     }
-    set_enabled(&app, asked.enabled).await;
-    if asked.enabled {
-      crate::integrations::refresh(&app, crate::integrations::Reason::Enabled).await;
-    }
+    set_enabled(&app, true).await;
+    crate::integrations::refresh(&app, crate::integrations::Reason::Enabled).await;
   });
   true
+}
+
+/// Turn the API off for a request that came in through it. The server lets
+/// the answer go out before it stops.
+pub fn turn_off(app: &AppHandle) {
+  let app = app.clone();
+  tauri::async_runtime::spawn(async move {
+    set_enabled(&app, false).await;
+  });
 }
 
 /// The same for the first start, before [`start_if_enabled`].
 pub fn apply_args_at_start(app: &AppHandle, argv: &[String]) {
   if let Some(asked) = asked(argv) {
     app.state::<ConfigStore>().update(|config| {
-      config.api.enabled = asked.enabled;
+      config.api.enabled = true;
       config.api.port = asked.port.unwrap_or(config.api.port);
     });
   }
@@ -486,23 +489,17 @@ mod tests {
   }
 
   #[test]
-  fn the_command_line_turns_the_api_on_and_off() {
+  fn the_command_line_turns_the_api_on() {
     let argv = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
     assert_eq!(asked(&argv(&["emufleet"])), None);
     assert_eq!(asked(&argv(&["emufleet", "--api-port=50000"])), None);
     assert_eq!(
       asked(&argv(&["emufleet", "--api-on", "--api-port=50000"])),
-      Some(Asked {
-        enabled: true,
-        port: Some(50000)
-      })
+      Some(Asked { port: Some(50000) })
     );
     assert_eq!(
-      asked(&argv(&["emufleet", "--api-off", "--api-port=80"])),
-      Some(Asked {
-        enabled: false,
-        port: None
-      }),
+      asked(&argv(&["emufleet", "--api-on", "--api-port=80"])),
+      Some(Asked { port: None }),
       "a reserved port is left out"
     );
   }

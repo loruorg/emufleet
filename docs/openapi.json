@@ -93,6 +93,20 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/api/off": {
+      "post": {
+        "operationId": "api_off",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          }
+        },
+        "summary": "Turn the local API off. The app stays open, and `emufleet api on` turns it on again."
+      }
+    },
     "/v1/catalog": {
       "get": {
         "description": "List the hardware profiles a device can be created from.",

@@ -181,11 +181,12 @@ pub async fn run(mut args: Args) -> Result<(), Failure> {
       show(&status_json(Some(&app)), as_json);
     }
     Some("off") => {
-      if running().await?.is_some() {
-        standby::launch(&[crate::api::ARG_OFF.to_string()])?;
-        wait_until_off().await?;
-      } else {
-        ConfigStore::load().update(|config| config.api.enabled = false);
+      match running().await? {
+        Some(app) => {
+          app.post("/v1/api/off", &json!({})).await?.into_result()?;
+          wait_until_off().await?;
+        }
+        None => ConfigStore::load().update(|config| config.api.enabled = false),
       }
       show(&status_json(None), as_json);
     }

@@ -55,6 +55,7 @@ answers of the device routes, `screenshot` and `shell`.
 | `GET /v1/health` | | `{ok, version}`. No token needed. |
 | `GET /v1/setup` | | What setup still needs (`needs`), and how far a running setup is. |
 | `POST /v1/setup` | `{accept_licenses?, image?}` | Install the emulator and a system image, and make a first device. Returns at once. `accept_licenses` is the user's yes to Google's Android SDK license. |
+| `POST /v1/api/off` | | Turn this API off. The app stays open. `emufleet api on` turns it on again. |
 | `GET /v1/devices` | | List devices. |
 | `POST /v1/devices` | `{profile_id, image, name?}` | Create a device. `image` is a package id from `/v1/images`. |
 | `GET /v1/devices/{id}` | | One device. |

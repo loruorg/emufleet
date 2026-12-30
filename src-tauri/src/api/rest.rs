@@ -120,6 +120,11 @@ pub async fn setup_state(State(ctx): State<Arc<Ctx>>) -> Response {
   respond(ctx.backend.run(Op::SetupState).await, true)
 }
 
+/// Turn this server off. The app stays open.
+pub async fn api_off(State(ctx): State<Arc<Ctx>>) -> Response {
+  respond(ctx.backend.run(Op::ApiOff).await, true)
+}
+
 /// Start setup and answer at once.
 pub async fn start_setup(State(ctx): State<Arc<Ctx>>, body: Bytes) -> Response {
   let op = body_args(&body).and_then(|args| {
@@ -663,9 +668,17 @@ pub fn openapi_document(port: u16) -> Value {
           },
           "additionalProperties": false,
         } } } },
-        "responses": answer,
+        "responses": answer.clone(),
       },
     }),
+  );
+  paths.insert(
+    "/v1/api/off".into(),
+    json!({ "post": {
+      "operationId": "api_off",
+      "summary": "Turn the local API off. The app stays open, and `emufleet api on` turns it on again.",
+      "responses": answer,
+    } }),
   );
   paths.insert(
     "/v1/health".into(),
@@ -789,6 +802,18 @@ mod tests {
         }),
       ]
     );
+  }
+
+  #[tokio::test]
+  async fn the_api_is_turned_off_by_the_backend() {
+    let server = TestServer::start().await;
+    let off = server
+      .post("/v1/api/off", &json!({}))
+      .send()
+      .await
+      .expect("send");
+    assert_eq!(off.status(), 200);
+    assert_eq!(*server.backend.calls.lock().expect("calls"), [Op::ApiOff]);
   }
 
   #[tokio::test]

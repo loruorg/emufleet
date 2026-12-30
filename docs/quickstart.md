@@ -62,7 +62,7 @@ The computer needs:
 | System | macOS 12 or later, Windows x64, or Linux x64 with glibc 2.35 or later (Ubuntu 22.04) |
 | Virtualization | Every Apple silicon Mac has it. On Windows, turn on Windows Hypervisor Platform. On Linux, your user needs access to `/dev/kvm` |
 | Memory | 8 GB. With less, one device runs slowly |
-| Free disk | About 8 GB for the setup |
+| Free disk | 10 GB for the setup |
 | Screen | A desktop session. A machine without a screen needs a [virtual one](agents.md#a-machine-without-a-screen) |
 
 ```sh
@@ -74,8 +74,8 @@ see [For coding agents](agents.md).
 
 ## 2. Set up the first device
 
-Open EmuFleet and select "Download and start". The button shows the size, 1 to
-2 GB, and accepts Google's Android SDK license. EmuFleet downloads the platform
+Open EmuFleet and select "Download and start". The button shows the size, about
+2.2 GB, and accepts Google's Android SDK license. EmuFleet downloads the platform
 tools, the emulator and a system image from Google, creates a Pixel and boots
 it. You need no Android Studio, Java or SDK. The same from a shell, without the
 start of the device:

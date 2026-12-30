@@ -103,7 +103,8 @@ pub async fn call(mut args: Args) -> Result<(), Failure> {
   // The same check as in the app, before anything starts.
   api::parse(tool.name, Value::Object(fields.clone())).map_err(|e| {
     usage(format!(
-      "{e} `emufleet tools {}` shows the arguments.",
+      "{}. `emufleet tools {}` shows the arguments.",
+      e.to_string().trim_end_matches('.'),
       tool.name
     ))
   })?;

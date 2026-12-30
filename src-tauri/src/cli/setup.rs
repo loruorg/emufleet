@@ -4,6 +4,9 @@
 //! process starts it through `POST /v1/setup` and follows `GET /v1/setup`.
 
 use super::{Args, Failure, app, print, print_json};
+use crate::commands::setup::setup_state;
+use crate::device::DeviceStore;
+use crate::paths;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -11,6 +14,11 @@ const POLL: Duration = Duration::from_secs(1);
 
 const NEEDS_CONSENT: &str = "Setup downloads packages under Google's Android SDK license. \
 Ask the user, then run: emufleet setup --accept-licenses";
+
+/// Whether setup has something to download and no yes to the license. Pure.
+fn needs_consent(state: &Value) -> bool {
+  state["ready"] != true && state["licenses_accepted"] != true
+}
 
 fn megabytes(value: &Value) -> u64 {
   value.as_u64().unwrap_or(0) / 1_000_000
@@ -41,11 +49,19 @@ pub async fn run(mut args: Args) -> Result<(), Failure> {
 
   let app = match app::running().await? {
     Some(app) => app,
-    None => app::turn_on(None).await?,
+    None => {
+      // The app must not open only to say that a yes is missing.
+      let state = serde_json::to_value(setup_state(&DeviceStore::new(paths::devices_dir())))
+        .map_err(|e| e.to_string())?;
+      if !accept && needs_consent(&state) {
+        return Err(Failure::Failed(NEEDS_CONSENT.to_string()));
+      }
+      app::turn_on(None).await?
+    }
   };
   let before = app.get("/v1/setup").await?.into_result()?;
   if before["running"] != true {
-    if before["ready"] != true && before["licenses_accepted"] != true && !accept {
+    if !accept && needs_consent(&before) {
       return Err(Failure::Failed(NEEDS_CONSENT.to_string()));
     }
     let request = json!({ "accept_licenses": accept, "image": image });
@@ -83,6 +99,15 @@ pub async fn run(mut args: Args) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn only_a_download_without_a_yes_needs_consent() {
+    let state =
+      |ready: bool, accepted: bool| json!({ "ready": ready, "licenses_accepted": accepted });
+    assert!(needs_consent(&state(false, false)));
+    assert!(!needs_consent(&state(false, true)));
+    assert!(!needs_consent(&state(true, false)));
+  }
 
   #[test]
   fn progress_is_one_line_for_each_step() {
