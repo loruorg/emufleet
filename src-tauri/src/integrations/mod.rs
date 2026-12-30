@@ -30,6 +30,7 @@ mod document;
 mod entry;
 mod env;
 pub mod examples;
+pub mod offline;
 mod preview;
 mod write;
 mod yaml_text;

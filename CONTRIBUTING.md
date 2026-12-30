@@ -41,7 +41,10 @@ CI runs the same checks on Linux, macOS and Windows.
 Keep each one to one change. Say what it changes and how you tested it, and add
 a screenshot for a UI change.
 
-By contributing, you agree that your work is licensed under the MIT License of
-this project.
+EmuFleet is under the [MIT license](LICENSE). Before we can merge your pull
+request, you must agree to the
+[Contributor License Agreement](CONTRIBUTOR_LICENSE_AGREEMENT.md): tick its box
+in the pull request description. The agreement also lets us offer EmuFleet
+under other licenses. You keep all rights to use your work in other places.
 
 Releases: see [docs/releasing.md](docs/releasing.md).

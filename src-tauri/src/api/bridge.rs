@@ -11,7 +11,7 @@
 use super::auth;
 use super::config::DEFAULT_PORT;
 use super::mcp::{PROTOCOL_HEADER, SESSION_HEADER};
-use super::standby;
+use super::{standby, stateless};
 use crate::paths;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -101,7 +101,7 @@ impl Session {
 
   /// Whether the server at `endpoint` holds `token`. Asked once per address
   /// and token; the token is never sent to a server that cannot prove it.
-  async fn trust(&self, client: &reqwest::Client, endpoint: &Endpoint, token: &str) -> Trust {
+  pub async fn trust(&self, client: &reqwest::Client, endpoint: &Endpoint, token: &str) -> Trust {
     let key = Self::proven_key(endpoint, token);
     if self.proven.lock().is_ok_and(|p| p.as_ref() == Some(&key)) {
       return Trust::Proven;
@@ -192,7 +192,7 @@ pub async fn forward(
   reply
 }
 
-enum Trust {
+pub enum Trust {
   Proven,
   /// Nothing listens on the port.
   NoServer,
@@ -232,8 +232,14 @@ async fn post(
   if let Some(id) = session.id.lock().ok().and_then(|s| s.clone()) {
     request = request.header(SESSION_HEADER, id);
   }
-  if let Some(version) = session.protocol.lock().ok().and_then(|p| p.clone()) {
+  let own = stateless::headers_for(message);
+  if own.is_empty()
+    && let Some(version) = session.protocol.lock().ok().and_then(|p| p.clone())
+  {
     request = request.header(PROTOCOL_HEADER, version);
+  }
+  for (name, value) in own {
+    request = request.header(name, value);
   }
   let Ok(response) = request.send().await else {
     return Posted::Off;

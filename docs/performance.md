@@ -34,8 +34,8 @@ it. The Live view section of the device shows its priority now.
 | Linux | `chrt --batch --all-tasks`: every thread in `SCHED_BATCH`. | `chrt --other --all-tasks` |
 | Windows | Priority class `BelowNormal`. | `Normal` |
 
-A user cannot lower the nice value of a process again without root, so eco
-mode does not use `nice`.
+A user without administrator rights cannot lower the nice value of a process
+again, so eco mode does not use `nice`.
 
 The live view of a device that no window shows stops in every mode. With eco
 mode on, a stream in a window that the OS reports as hidden or minimized also

@@ -7,7 +7,9 @@
     <a href="https://emufleet.com/download"><strong>Download</strong></a>
     &nbsp;·&nbsp; <a href="https://emufleet.com">Website</a>
     &nbsp;·&nbsp; <a href="docs/game-controls.md">Game controls</a>
-    &nbsp;·&nbsp; <a href="docs/api.md">API and MCP</a>
+    &nbsp;·&nbsp; <a href="https://emufleet.com/docs">Docs</a>
+    &nbsp;·&nbsp; <a href="docs/mcp.md">MCP server</a>
+    &nbsp;·&nbsp; <a href="docs/api.md">API</a>
     &nbsp;·&nbsp; <a href="PRIVACY.md">Privacy</a>
   </p>
   <p>
@@ -24,9 +26,21 @@
 
 EmuFleet gets the official Android emulator and system images from Google,
 creates devices, and runs them from one phone-sized window. Map keys and a
-gamepad to touches, record macros, and run many devices at once. There are no
-ads, no account and no telemetry. You do not need Android Studio, Java or an
-SDK setup.
+gamepad to touches, record macros, and run many devices at once. It sends no
+telemetry.
+
+## Key facts
+
+- What it is: an open-source desktop app that installs and runs Google's
+  official Android emulator, many devices at once, on macOS, Windows and Linux.
+- Who it is for: people who test Android apps, control Android devices from
+  scripts or AI agents, or play Android games on a computer.
+- Price: free, under the MIT license. There is no paid plan, trial, ad or
+  account.
+- How to start: get it from https://emufleet.com/download or with Homebrew,
+  Scoop or Nix. One button then downloads the emulator and starts a Pixel.
+- Main difference: it needs no Android Studio, Java or SDK setup, and it has a
+  local HTTP API and an MCP server with 60 tools for scripts and AI agents.
 
 ## One click to a running device
 
@@ -71,8 +85,7 @@ After that, EmuFleet opens straight to your fleet.
 - A fleet of phones, tablets and foldables with live screens. Tap, type,
   pinch and rotate with the mouse. Open each device in its own window, pin it
   on top or make it full screen, or put all of them on one wall.
-- 360 device presets with the screen size, density and memory of the real
-  model.
+- 360 device presets: 306 phones, 28 tablets and 26 foldables.
 - Every Android system image that Google publishes, with Google Play where
   Google ships it: download, update and remove them from the library.
 - Device controls: battery, network, cellular, calls and SMS, sensors, shake,
@@ -83,7 +96,8 @@ After that, EmuFleet opens straight to your fleet.
 - Per-device routes through HTTP, HTTPS, SOCKS, Shadowsocks, VLESS, VMess,
   Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
 - A local API and MCP server with 60 tools for scripts and AI agents. One tap
-  adds EmuFleet to 31 AI clients. See [docs/api.md](docs/api.md).
+  adds EmuFleet to 31 AI clients. See [docs/quickstart.md](docs/quickstart.md),
+  [docs/mcp.md](docs/mcp.md) and [docs/api.md](docs/api.md).
 - Light and dark themes, keyboard shortcuts and a command palette.
 
 <picture>
@@ -133,11 +147,28 @@ access to `/dev/kvm`. EmuFleet updates itself.
 Google ships the Android emulator only for these four systems, so there are no
 builds for Linux on ARM or Windows on ARM.
 
+## Command line
+
+Homebrew, Scoop and the Linux packages install the command `emufleet`:
+
+```sh
+emufleet check                      # what setup still needs
+emufleet setup --accept-licenses    # emulator, system image and a first device
+emufleet api on                     # local HTTP API and MCP server
+emufleet connect claude-code        # add the MCP server to an AI client
+emufleet call list_devices          # run one of the 60 tools
+```
+
+A coding agent starts with `emufleet instructions`, which prints
+[docs/agents.md](docs/agents.md). The skill for agents installs with
+`npx skills add loruorg/emufleet`.
+
 ## Privacy
 
-EmuFleet has no telemetry, analytics, crash reports or account. It connects
-only to Google for SDK downloads, to GitHub for updates, and to the proxies you
-add. [PRIVACY.md](PRIVACY.md) lists each connection.
+EmuFleet has no account, no telemetry and no ads. It connects to Google for the
+Android tools, to GitHub for updates, and to the proxies and VPNs that you add.
+See the [privacy policy](https://emufleet.com/privacy) and the
+[terms](https://emufleet.com/terms).
 
 ## Data folders
 

@@ -32,7 +32,7 @@ use crate::sdk::{host_ready, unpack};
 use serde::Serialize;
 use std::path::Path;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every setup step is announced on.
 pub const SETUP_STAGE_EVENT: &str = "setup-stage";
@@ -41,6 +41,9 @@ pub const SETUP_STAGE_EVENT: &str = "setup-stage";
 /// 16 KB page-size images are left out: a phone profile on any of them is not
 /// the device a first-run user expects.
 const PHONE_TAGS: &[&str] = &["google_apis", "google_apis_playstore", "default"];
+
+/// The license of the platform tools, the emulator and the Google images.
+const MAIN_LICENSE_ID: &str = "android-sdk-license";
 
 /// Used when the catalogue has no Google phone at all.
 const FALLBACK_PRESET_ID: &str = "google-pixel-9-2024";
@@ -362,6 +365,79 @@ pub fn setup_status_cmd() -> SetupStatus {
   }
 }
 
+/// What the setup API and `emufleet check` say.
+#[derive(Debug, Clone, Serialize)]
+pub struct SetupState {
+  /// The emulator, adb and an image are installed, and there is a device.
+  pub ready: bool,
+  /// The parts that are missing: `emulator`, `platform_tools`,
+  /// `system_image`, `device`.
+  pub needs: Vec<&'static str>,
+  /// Google's Android SDK license was accepted on this computer before.
+  pub licenses_accepted: bool,
+  pub running: bool,
+  /// The last step of the run, also after it ended.
+  pub last: Option<SetupStageEvent>,
+  /// The size of the running download, and how much of it is there.
+  pub download_bytes: u64,
+  pub downloaded_bytes: u64,
+}
+
+/// The parts a plan still has to add. Pure.
+fn needs(plan: SetupPlan) -> Vec<&'static str> {
+  [
+    (plan.selection.platform_tools, "platform_tools"),
+    (plan.selection.emulator, "emulator"),
+    (plan.selection.system_image, "system_image"),
+    (plan.create_device, "device"),
+  ]
+  .into_iter()
+  .filter_map(|(missing, name)| missing.then_some(name))
+  .collect()
+}
+
+pub fn setup_state(devices: &DeviceStore) -> SetupState {
+  let status = setup_status_cmd();
+  let needs = needs(current_plan(devices).0);
+  let packages = status
+    .last
+    .as_ref()
+    .map(|last| last.packages.clone())
+    .unwrap_or_default();
+  let paths: Vec<String> = packages.iter().map(|p| p.path.clone()).collect();
+  SetupState {
+    ready: needs.is_empty(),
+    needs,
+    licenses_accepted: licenses::accepted_hashes(
+      &detect::managed_sdk_readiness().0,
+      MAIN_LICENSE_ID,
+    )
+    .is_ok_and(|hashes| !hashes.is_empty()),
+    running: status.running,
+    download_bytes: packages.iter().map(|p| p.size).sum(),
+    downloaded_bytes: installer::downloaded_bytes(&paths),
+    last: status.last,
+  }
+}
+
+/// Start a setup run and return at once. False when one runs already. The
+/// lock is taken here, so a state read right after this says `running`.
+pub fn start_setup(app: &AppHandle, accept_licenses: bool, image: Option<String>) -> bool {
+  let Ok(guard) = setup_lock().try_lock() else {
+    return false;
+  };
+  if let Ok(mut last) = last_event().lock() {
+    *last = None;
+  }
+  let app = app.clone();
+  tauri::async_runtime::spawn(async move {
+    let devices = app.state::<DeviceStore>();
+    // The failure is in the last event.
+    let _ = run_locked(&guard, &app, &devices, accept_licenses, image.as_deref()).await;
+  });
+  true
+}
+
 /// What setup would download, before the user agrees to it.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SetupPreview {
@@ -498,20 +574,24 @@ pub async fn auto_setup_cmd(
   accept_licenses: bool,
   image: Option<String>,
 ) -> Result<SetupSummary, String> {
-  let _one_at_a_time = setup_lock().lock().await;
+  let guard = setup_lock().lock().await;
+  run_locked(&guard, &app, &devices, accept_licenses, image.as_deref()).await
+}
+
+/// One run, with the lock held, and its last event.
+async fn run_locked(
+  _one_at_a_time: &tokio::sync::MutexGuard<'_, ()>,
+  app: &AppHandle,
+  devices: &DeviceStore,
+  accept_licenses: bool,
+  image: Option<&str>,
+) -> Result<SetupSummary, String> {
   let session = SessionGuard::begin();
-  let result = run(
-    &app,
-    &devices,
-    accept_licenses,
-    image.as_deref(),
-    &session.token(),
-  )
-  .await;
+  let result = run(app, devices, accept_licenses, image, &session.token()).await;
   match result {
     Ok(summary) => {
       emit(
-        &app,
+        app,
         SetupStage::Ready,
         match &summary.created_device_id {
           Some(_) => "Your first device is ready.".to_string(),
@@ -528,7 +608,7 @@ pub async fn auto_setup_cmd(
         error.clone()
       };
       emit_event(
-        &app,
+        app,
         SetupStageEvent {
           stage: SetupStage::Failed,
           message,
@@ -716,6 +796,16 @@ mod tests {
     let plan = plan(readiness(false, false), false, 0);
     assert_eq!(plan.selection, Selection::ALL);
     assert!(plan.create_device);
+  }
+
+  #[test]
+  fn the_missing_parts_are_named() {
+    assert_eq!(
+      needs(plan(readiness(false, false), false, 0)),
+      ["platform_tools", "emulator", "system_image", "device"]
+    );
+    assert_eq!(needs(plan(readiness(true, true), true, 0)), ["device"]);
+    assert!(needs(plan(readiness(true, true), true, 1)).is_empty());
   }
 
   #[test]

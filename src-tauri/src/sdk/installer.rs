@@ -100,7 +100,31 @@ pub struct InstallProgress {
   pub message: String,
 }
 
+/// Bytes downloaded for each package of this session. The setup API reads it:
+/// an event reaches only the windows.
+fn downloaded() -> &'static Mutex<HashMap<String, u64>> {
+  static DOWNLOADED: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+  DOWNLOADED.get_or_init(Mutex::default)
+}
+
+/// The bytes downloaded so far for `packages`.
+pub fn downloaded_bytes(packages: &[String]) -> u64 {
+  let known = downloaded().lock().unwrap_or_else(|e| e.into_inner());
+  packages
+    .iter()
+    .filter_map(|package| known.get(package))
+    .sum()
+}
+
 pub(crate) fn emit(app: Option<&AppHandle>, payload: InstallProgress) {
+  if payload.phase == InstallPhase::Download
+    && let Some(bytes) = payload.bytes
+  {
+    downloaded()
+      .lock()
+      .unwrap_or_else(|e| e.into_inner())
+      .insert(payload.package.clone(), bytes);
+  }
   if let Some(app) = app {
     let _ = app.emit(PROGRESS_EVENT, payload);
   }

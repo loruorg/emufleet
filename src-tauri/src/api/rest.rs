@@ -3,7 +3,7 @@
 
 use super::backend::{ApiError, Outcome};
 use super::server::{Ctx, error_response, json_response};
-use super::tools;
+use super::tools::{self, Op, SetupArgs};
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{Uri, Version};
@@ -111,6 +111,23 @@ pub async fn proof(State(ctx): State<Arc<Ctx>>, uri: Uri) -> Response {
 /// and the guard asks for the token here as on every route.
 pub async fn teapot(version: Version) -> Response {
   crate::eggs::teapot::response(version >= Version::HTTP_11)
+}
+
+/// What setup still needs, and how far a running setup is.
+pub async fn setup_state(State(ctx): State<Arc<Ctx>>) -> Response {
+  respond(ctx.backend.run(Op::SetupState).await, true)
+}
+
+/// Start setup and answer at once.
+pub async fn start_setup(State(ctx): State<Arc<Ctx>>, body: Bytes) -> Response {
+  let op = body_args(&body).and_then(|args| {
+    tools::args::<SetupArgs>("setup", Value::Object(args))
+      .map_err(|e| ApiError::invalid(e.to_string()))
+  });
+  match op {
+    Ok(args) => respond(ctx.backend.run(Op::StartSetup(args)).await, true),
+    Err(error) => error_response(&error),
+  }
 }
 
 /// Any tool, with the JSON body as its arguments: the same call as MCP
@@ -572,6 +589,31 @@ pub fn openapi_document(port: u16) -> Value {
       } }),
     );
   }
+  let answer =
+    json!({ "200": { "description": "Success.", "content": { "application/json": {} } } });
+  paths.insert(
+    "/v1/setup".into(),
+    json!({
+      "get": {
+        "operationId": "setup_state",
+        "summary": "What setup still needs, and how far a running setup is.",
+        "responses": answer.clone(),
+      },
+      "post": {
+        "operationId": "start_setup",
+        "summary": "Install the emulator and a system image and make a first device. Returns at once.",
+        "requestBody": { "required": false, "content": { "application/json": { "schema": {
+          "type": "object",
+          "properties": {
+            "accept_licenses": { "type": "boolean", "description": "The user accepts Google's Android SDK license." },
+            "image": { "type": "string", "description": "SDK package id of a system image. The newest stable one when there is none." },
+          },
+          "additionalProperties": false,
+        } } } },
+        "responses": answer,
+      },
+    }),
+  );
   paths.insert(
     "/v1/health".into(),
     json!({ "get": {
@@ -612,7 +654,6 @@ pub fn openapi_document(port: u16) -> Value {
 mod tests {
   use super::*;
   use crate::api::server::tests::TestServer;
-  use crate::api::tools::Op;
 
   #[test]
   fn every_route_names_a_real_tool() {
@@ -643,6 +684,35 @@ mod tests {
       "the id is in the path"
     );
     assert_eq!(body["required"], json!(["command"]));
+  }
+
+  #[tokio::test]
+  async fn setup_is_read_and_started_by_the_backend() {
+    let server = TestServer::start().await;
+    let state = server.get("/v1/setup").send().await.expect("send");
+    assert_eq!(state.status(), 200);
+    let started = server
+      .post("/v1/setup", &json!({ "accept_licenses": true }))
+      .send()
+      .await
+      .expect("send");
+    assert_eq!(started.status(), 200);
+    let wrong = server
+      .post("/v1/setup", &json!({ "accept_licences": true }))
+      .send()
+      .await
+      .expect("send");
+    assert_eq!(wrong.status(), 400);
+    assert_eq!(
+      *server.backend.calls.lock().expect("calls"),
+      [
+        Op::SetupState,
+        Op::StartSetup(SetupArgs {
+          accept_licenses: true,
+          image: None,
+        }),
+      ]
+    );
   }
 
   #[tokio::test]
