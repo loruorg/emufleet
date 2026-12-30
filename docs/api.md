@@ -1,8 +1,8 @@
 # HTTP API
 
 EmuFleet has an HTTP server for scripts and MCP clients. It is off by default:
-turn it on in Connect or run `emufleet api on`. It listens on `127.0.0.1` only, port `47321` by default.
-AI agents can use the same tools through [MCP](mcp.md).
+turn it on in Connect or run `emufleet api on`. It listens on `127.0.0.1` only,
+port `47321` by default. AI agents can use the same tools through [MCP](mcp.md).
 
 ## Authentication
 
@@ -46,9 +46,9 @@ headers, so web pages cannot use it.
 
 ## REST
 
-JSON in and out. Errors are `{"error": {"kind": "...", "message": "..."}}` with
-a matching HTTP status. `{id}` is a device id or the device's exact display
-name. `GET /v1/openapi.json` describes every route.
+JSON in and out. `{id}` is a device id or the device's exact display name.
+`GET /v1/openapi.json` describes every route here and every tool, with the
+answers of the device routes, `screenshot` and `shell`.
 
 | Method and path | Body or query | Does |
 |---|---|---|
@@ -63,7 +63,7 @@ name. `GET /v1/openapi.json` describes every route.
 | `POST /v1/devices/{id}/stop` | | Stop. |
 | `POST /v1/devices/{id}/screenshot` | `{save_to_directory?, max_width?, format?, quality?}` | The image as `image_base64` with its `mime_type`, or saved to the folder (full-size PNG) and returned as `path`. `format` is `png` or `jpeg`. |
 | `POST /v1/devices/{id}/shell` | `{command, timeout_seconds?}` | Run with the device's `sh`. |
-| `POST /v1/devices/{id}/install` | `{path, reinstall?, grant_permissions?, allow_test?, allow_downgrade?}` | Install an APK, APKS, XAPK or AAB from an absolute host path. |
+| `POST /v1/devices/{id}/install` | `{path, reinstall?, grant_permissions?, allow_test?, allow_downgrade?}` | Install an APK, APKS, XAPK or APKM from an absolute host path. |
 | `POST /v1/devices/{id}/location` | `{latitude, longitude, altitude?}` | Set the GPS position. |
 | `GET /v1/devices/{id}/snapshots` | | List snapshots. |
 | `POST /v1/devices/{id}/snapshots` | `{name}` | Save a snapshot. |
@@ -83,17 +83,63 @@ name. `GET /v1/openapi.json` describes every route.
 TOKEN_FILE="$HOME/Library/Application Support/emufleet/api-token"
 curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" http://127.0.0.1:47321/v1/devices
 curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" \
-  -d '{"device_id":"Pixel 8","x":0.5,"y":0.9}' http://127.0.0.1:47321/v1/tools/tap
+  -d '{"device_id":"Pixel 10","x":0.5,"y":0.9}' http://127.0.0.1:47321/v1/tools/tap
 ```
+
+## Answers
+
+A device has a `status`:
+
+| Status | Meaning |
+|---|---|
+| `stopped` | It does not run. |
+| `booting` | The emulator runs and Android starts. |
+| `running` | Ready for each tool. |
+| `stopping` | It saves its state and ends. |
+| `not_responding` | The boot takes longer than expected. It becomes `running` when Android is ready. `error_message` says more. |
+| `error` | The start failed. `error_message` says why. |
+
+`shell` answers `{exit_code, stdout, stderr, truncated}`. A command that fails
+on the device is still HTTP 200: read `exit_code`.
+
+An error is `{"error": {"kind": "...", "message": "..."}}`. The message says
+what to do. The HTTP status tells the group:
+
+| HTTP | `kind` | Meaning |
+|---|---|---|
+| 400 | `invalid_argument` and others | An argument is wrong or missing. |
+| 401 | `unauthorized` | No token, or an old one. |
+| 403 | `forbidden` | The `Host` or `Origin` header is not local. |
+| 404 | `not_found` | No device, macro, route or tool has this name. |
+| 409 | `conflict`, `not_running`, `busy` and others | The device is in a state that does not allow this. |
+| 422 | `install_failed` | Android refused the app. |
+| 503 | `unavailable`, `no_sdk` | The emulator is not installed. |
+| 504 | `timeout` | The device did not answer or boot in time. |
+| 500 | `failed` | Something else. |
 
 ## Macros
 
 A macro step is `{kind, delayMs, ...}`: wait `delayMs`, then do the step.
-`kind` is `tap`, `longPress`, `swipe`, `scroll`, `touch`, `key`, `text`,
-`wait`, `launchApp`, `shell` or `screenshot`. Positions are fractions of the
-screen, so one macro plays on every screen size and turn. `run_macro` takes
-one of `device_ids`, `sync_group_id` or `all_running`, and at most one of
-`repeat`, `until_stopped` or `duration_ms`. It returns the run at once.
+Positions are fractions of the screen, so one macro plays on every screen size
+and turn. Times are in milliseconds.
+
+| `kind` | Fields |
+|---|---|
+| `tap` | `x`, `y` |
+| `longPress` | `x`, `y`, `holdMs` |
+| `swipe` | `x`, `y`, `toX`, `toY`, `durationMs` |
+| `scroll` | `x`, `y`, `toX`, `toY` |
+| `touch` | `phase` (`down`, `move` or `up`), `x`, `y`, and `finger` (default 0) |
+| `key` | `key` (`HOME`, `BACK`, `ENTER`, or a `KEYCODE_` name or number), and `longPress` or `times` |
+| `text` | `text` |
+| `wait` | `ms` |
+| `launchApp` | `package` |
+| `shell` | `command` |
+| `screenshot` | |
+
+`run_macro` takes one of `device_ids`, `sync_group_id` or `all_running`, and at
+most one of `repeat`, `until_stopped` or `duration_ms`. No tool lists the sync
+groups, so a script uses `device_ids`. It returns the run at once.
 `macro_status` gives the loop and step of each device. A device that stops
 ends its part of the run with an error.
 

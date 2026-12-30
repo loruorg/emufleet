@@ -1,0 +1,61 @@
+name: Guide
+
+# Does what docs/agents.md says with the Debian package of a release, on a machine with no screen.
+# Run it on the draft of a rehearsal before the real tag (docs/releasing.md).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release or draft to test, for example v0.3.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux without a screen
+    if: github.repository == 'loruorg/emufleet'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write # A draft release shows only with write access.
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install the package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --output "$RUNNER_TEMP/emufleet.deb"
+          sudo apt-get update
+          sudo apt-get install -y "$RUNNER_TEMP/emufleet.deb" xvfb
+
+      - name: Follow the guide
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 &
+          export DISPLAY=:99
+          scripts/run-guide.sh "$RUNNER_TEMP/guide"
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guide
+          path: ${{ runner.temp }}/guide/*.png
+          retention-days: 7

@@ -15,9 +15,16 @@ brew tap loruorg/tap && brew trust loruorg/tap && brew install --cask loruorg/ta
 scoop bucket add loruorg https://github.com/loruorg/scoop-bucket; scoop install loruorg/emufleet   # Windows x64
 ```
 
-Linux x64: install the deb or the rpm from
-`https://emufleet.com/download/linux-x64-deb` or `linux-x64-rpm`. There is no
-build for Linux on ARM or Windows on ARM, and the app needs a desktop session.
+Linux x64, with Debian or Ubuntu:
+
+```sh
+curl -fL -o emufleet.deb https://emufleet.com/download/linux-x64-deb
+sudo apt install ./emufleet.deb
+```
+
+`https://emufleet.com/download/linux-x64-rpm` is the package for Fedora. There
+is no build for Linux on ARM or Windows on ARM. A machine without a screen needs
+a [virtual one](#a-machine-without-a-screen).
 
 When `emufleet` is not on the PATH, use the full path of the console binary:
 
@@ -52,7 +59,7 @@ emufleet call start_device  '{"device_id": "Pixel 10"}'
 emufleet call wait_for_boot '{"device_id": "Pixel 10"}'
 emufleet call install_apk   '{"device_id": "Pixel 10", "path": "/absolute/path/app.apk"}'
 emufleet call launch_app    '{"device_id": "Pixel 10", "package": "com.example.app"}'
-emufleet call screenshot    '{"device_id": "Pixel 10", "max_width": 540}'
+emufleet call screenshot    '{"device_id": "Pixel 10"}'
 emufleet call tap           '{"device_id": "Pixel 10", "x": 0.5, "y": 0.9}'
 emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
 emufleet call stop_device   '{"device_id": "Pixel 10"}'
@@ -65,10 +72,36 @@ emufleet call stop_device   '{"device_id": "Pixel 10"}'
 - After an action, take a screenshot or read `logcat_tail` before the next one.
 - `emufleet tools` lists the 60 tools, and `emufleet tools tap` shows the
   arguments of one.
-- For the arguments from a file, use `-`: `emufleet call create_macro - < macro.json`.
+- `-` reads the arguments from stdin: `emufleet call create_macro - < macro.json`.
+  PowerShell needs this form, because it can drop the quotes of an argument:
+  `'{"device_id": "Pixel 10"}' | emufleet call start_device -`.
 
 Exit code 0 is success, 1 is a failure with the reason on stderr, and 2 is a
 wrong command line.
+
+### Tap a button by its text
+
+`uiautomator` writes the texts on the screen and their places:
+
+```sh
+emufleet call shell '{"device_id": "Pixel 10", "command": "uiautomator dump /sdcard/ui.xml > /dev/null && cat /sdcard/ui.xml"}'
+```
+
+In `stdout`, each element has a `text` and `bounds="[left,top][right,bottom]"`
+in pixels. The first `bounds` is the full screen. Tap the middle of the element
+you want: `x` is `(left + right) / 2 / screen width`, and `y` is
+`(top + bottom) / 2 / screen height`.
+
+## A machine without a screen
+
+The app needs a display. On a Linux server or a CI machine with KVM, start a
+virtual one first, in the shell that runs `emufleet`:
+
+```sh
+sudo apt install xvfb
+Xvfb :99 -screen 0 1280x800x24 &
+export DISPLAY=:99
+```
 
 ## Use MCP
 

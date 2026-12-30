@@ -30,8 +30,12 @@ Actions > Release > Run workflow, with the tag to rehearse (`v0.2.0`), runs
 every step from the chosen commit into a draft release: gates, the four builds
 with signing and notarization, `latest.json`, `downloads.json` and
 `SHA256SUMS.txt`. It does not publish, attest or change `flake.nix`, and it
-needs no tag. Check the files in the draft, then delete the draft before you
-push the real tag.
+needs no tag. Check the files in the draft.
+
+Then run Actions > Guide with the same tag. It installs the Debian package of
+the draft on a machine without a screen and does what `docs/agents.md` says
+(`scripts/run-guide.sh`): setup, a device, a tap, a screenshot, an app, HTTP and
+MCP. Delete the draft before you push the real tag.
 
 ## Files of a release
 

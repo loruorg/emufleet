@@ -111,12 +111,12 @@ After that, EmuFleet opens straight to your fleet.
 |---|---|---|
 | Price | Free | Free with ads, or USD 7.99 a month without ads |
 | Source code | Open, MIT license | Closed |
-| Systems | macOS (Apple silicon and Intel), Windows, Linux | Windows, and macOS on Apple silicon |
-| Android | Every version Google publishes images for | Android 7.1 to 13 in BlueStacks 5. Android 16 in the BlueStacks 16 beta for Windows |
+| Systems | macOS (Apple silicon and Intel), Windows, Linux | Windows and macOS |
+| Android | Every version Google publishes images for | Android 7.1 to 13 in BlueStacks 5. Android 16 in the BlueStacks Desktop beta for Windows and macOS |
 | Game controls, macros, multi-instance sync | Yes | Yes |
-| Local API and MCP server | Yes | No |
+| For scripts and AI agents | Local HTTP API and MCP server with 60 tools | A skill file for Claude and Codex over ADB, in BlueStacks Desktop |
 
-Checked on 19 December 2026. Sources and more detail:
+Checked on 30 December 2026. Sources and more detail:
 [emufleet.com/vs/bluestacks](https://emufleet.com/vs/bluestacks).
 
 ## Install
@@ -131,13 +131,25 @@ Checked on 19 December 2026. Sources and more detail:
 All files, with their SHA-256 sums, are on the
 [releases page](https://github.com/loruorg/emufleet/releases/latest).
 
+macOS, with Homebrew:
+
 ```sh
 brew tap loruorg/tap
 brew trust loruorg/tap
-brew install --cask loruorg/tap/emufleet              # macOS
+brew install --cask loruorg/tap/emufleet
+```
+
+Windows, with Scoop:
+
+```powershell
 scoop bucket add loruorg https://github.com/loruorg/scoop-bucket
-scoop install loruorg/emufleet                        # Windows
-nix run github:loruorg/emufleet                       # Linux
+scoop install loruorg/emufleet
+```
+
+Linux, with Nix:
+
+```sh
+nix run github:loruorg/emufleet
 ```
 
 The macOS builds are signed and notarized. The Windows builds are not signed

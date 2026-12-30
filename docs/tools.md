@@ -41,7 +41,7 @@ Create a device from a hardware profile (list_device_profiles) and an installed 
 
 ### start_device
 
-Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is "running".
+Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is "running".
 
 | Argument | Type and meaning |
 |---|---|
@@ -260,7 +260,7 @@ Install an APK, split APK set or app bundle from a path on this computer.
 | Argument | Type and meaning |
 |---|---|
 | `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
-| `path` | string, required. Absolute path of the .apk, .apks, .xapk or .aab file on this computer. |
+| `path` | string, required. Absolute path of the .apk, .apks, .xapk or .apkm file on this computer. |
 | `allow_downgrade` | boolean. Allow a lower version code. |
 | `allow_test` | boolean. Allow a test-only (debug) APK. |
 | `grant_permissions` | boolean. Grant every runtime permission. |
