@@ -91,7 +91,8 @@ poll the release every 3 hours instead, with their own `GITHUB_TOKEN`:
   `scoop bucket add loruorg https://github.com/loruorg/scoop-bucket`, then
   `scoop install loruorg/emufleet`
 
-Change those files here and copy them to their repositories. Run a workflow
+Change those files here and copy them to their repositories. The README of the
+tap also covers other packages: change only its EmuFleet part. Run a workflow
 there from its Actions tab to update at once.
 
 ## Installer art and icons
