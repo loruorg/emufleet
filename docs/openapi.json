@@ -1,0 +1,4407 @@
+{
+  "components": {
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "message"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Control the Android emulators of the running EmuFleet app. Listens on 127.0.0.1 only. The MCP endpoint is POST /mcp.",
+    "title": "EmuFleet local API",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/catalog": {
+      "get": {
+        "description": "List the hardware profiles a device can be created from.",
+        "operationId": "list_device_profiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "Keep only profiles whose id, brand or name contains this text.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List device profiles"
+      }
+    },
+    "/v1/devices": {
+      "get": {
+        "description": "List every emulator EmuFleet manages, with its id, name, status, API level and console port.",
+        "operationId": "list_devices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List devices"
+      },
+      "post": {
+        "description": "Create a device from a hardware profile (list_device_profiles) and an installed system image (list_images).",
+        "operationId": "create_device",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "image": {
+                    "description": "Installed image package id from list_images, such as system-images;android-35;google_apis;arm64-v8a.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display name. Default: the profile's name.",
+                    "type": "string"
+                  },
+                  "profile_id": {
+                    "description": "Profile id from list_device_profiles.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile_id",
+                  "image"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Create device"
+      }
+    },
+    "/v1/devices/{id}": {
+      "delete": {
+        "description": "Delete a stopped device and all of its data. Cannot be undone.",
+        "operationId": "delete_device",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Delete device"
+      },
+      "get": {
+        "description": "Get one device record.",
+        "operationId": "get_device",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Get device"
+      }
+    },
+    "/v1/devices/{id}/install": {
+      "post": {
+        "description": "Install an APK, split APK set or app bundle from a path on this computer.",
+        "operationId": "install_apk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_downgrade": {
+                    "description": "Allow a lower version code.",
+                    "type": "boolean"
+                  },
+                  "allow_test": {
+                    "description": "Allow a test-only (debug) APK.",
+                    "type": "boolean"
+                  },
+                  "grant_permissions": {
+                    "description": "Grant every runtime permission.",
+                    "type": "boolean"
+                  },
+                  "path": {
+                    "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer.",
+                    "type": "string"
+                  },
+                  "reinstall": {
+                    "description": "Replace an installed version.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Install APK"
+      }
+    },
+    "/v1/devices/{id}/location": {
+      "post": {
+        "description": "Set the device's GPS position.",
+        "operationId": "set_location",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "altitude": {
+                    "description": "Meters.",
+                    "type": "number"
+                  },
+                  "latitude": {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set GPS location"
+      }
+    },
+    "/v1/devices/{id}/logcat": {
+      "get": {
+        "description": "Return the last lines of the device's log.",
+        "operationId": "logcat_tail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lines",
+            "required": false,
+            "schema": {
+              "description": "Default 200.",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Read logcat"
+      }
+    },
+    "/v1/devices/{id}/route": {
+      "post": {
+        "description": "Send a device's traffic through a route. A running device changes at once. Leave out route_id, or pass null, to send the device direct.",
+        "operationId": "assign_route",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "route_id": {
+                    "description": "Route id from list_routes. Null or left out: direct.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Assign route"
+      }
+    },
+    "/v1/devices/{id}/screenshot": {
+      "post": {
+        "description": "Capture the screen of a running device. max_width scales the reply down; format jpeg makes it smaller still.",
+        "operationId": "screenshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "description": "Default png.",
+                    "enum": [
+                      "png",
+                      "jpeg"
+                    ],
+                    "type": "string"
+                  },
+                  "max_width": {
+                    "description": "Scale the image down to this width, in proportion.",
+                    "minimum": 64,
+                    "type": "integer"
+                  },
+                  "quality": {
+                    "description": "JPEG quality. Default 80.",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "save_to_directory": {
+                    "description": "Also save the full-size PNG into this absolute host folder. Never overwrites a file.",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Take screenshot"
+      }
+    },
+    "/v1/devices/{id}/shell": {
+      "post": {
+        "description": "Run a command with the device's sh (adb shell). Output is cut at 64 KiB per stream.",
+        "operationId": "shell",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "command": {
+                    "description": "Command line for the device's sh, such as: getprop ro.build.version.release",
+                    "type": "string"
+                  },
+                  "timeout_seconds": {
+                    "description": "Deadline. Default 30.",
+                    "maximum": 120,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Run shell command"
+      }
+    },
+    "/v1/devices/{id}/snapshots": {
+      "get": {
+        "description": "List the device's saved snapshots.",
+        "operationId": "list_snapshots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List snapshots"
+      },
+      "post": {
+        "description": "Save the running device's state as a named snapshot. Replaces a snapshot with the same name.",
+        "operationId": "save_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Snapshot name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Save snapshot"
+      }
+    },
+    "/v1/devices/{id}/snapshots/{name}/load": {
+      "post": {
+        "description": "Restore the running device to a named snapshot. Its current state is lost.",
+        "operationId": "load_snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Snapshot name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Load snapshot"
+      }
+    },
+    "/v1/devices/{id}/start": {
+      "post": {
+        "description": "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+        "operationId": "start_device",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "headless": {
+                    "description": "Run without an emulator window. Default false.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Start device"
+      }
+    },
+    "/v1/devices/{id}/stop": {
+      "post": {
+        "description": "Stop a running device.",
+        "operationId": "stop_device",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id from list_devices, or the device's exact display name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Stop device"
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Server is up."
+          }
+        },
+        "security": [],
+        "summary": "Health check. Needs no token."
+      }
+    },
+    "/v1/images": {
+      "get": {
+        "description": "List the Android system images installed on this computer.",
+        "operationId": "list_images",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List system images"
+      }
+    },
+    "/v1/routes": {
+      "get": {
+        "description": "List the saved proxies and VPNs, and which device uses which route. Passwords and keys are never returned.",
+        "operationId": "list_routes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List routes"
+      },
+      "post": {
+        "description": "Save a proxy. Give a link (a proxy line or a share link), or protocol, host and port.",
+        "operationId": "add_proxy",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cipher": {
+                    "description": "Shadowsocks cipher, such as chacha20-ietf-poly1305.",
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "description": "A line such as host:port:user:pass, or a link such as socks5://user:pass@host:1080, ss://..., vless://..., vmess://... or trojan://....",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display name. Default: the link name, else host:port.",
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "protocol": {
+                    "enum": [
+                      "http",
+                      "https",
+                      "socks4",
+                      "socks5",
+                      "shadowsocks",
+                      "vless",
+                      "vmess",
+                      "trojan"
+                    ],
+                    "type": "string"
+                  },
+                  "tags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Add proxy"
+      }
+    },
+    "/v1/routes/import": {
+      "post": {
+        "description": "Save every valid route in a text: proxy lines, share links, a JSON export or WireGuard configs. Routes that are already saved are skipped.",
+        "operationId": "import_routes",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_protocol": {
+                    "enum": [
+                      "http",
+                      "https",
+                      "socks4",
+                      "socks5",
+                      "shadowsocks",
+                      "vless",
+                      "vmess",
+                      "trojan"
+                    ],
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "One proxy or link per line, a JSON export, or one or more WireGuard .conf texts.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Import routes"
+      }
+    },
+    "/v1/routes/{route_id}": {
+      "delete": {
+        "description": "Delete a saved route. Refused while a device uses it.",
+        "operationId": "delete_route",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "description": "Route id from list_routes.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Delete route"
+      }
+    },
+    "/v1/routes/{route_id}/check": {
+      "post": {
+        "description": "Send one HTTPS request and one encrypted DNS handshake through a route. Returns the exit address, country, latency and whether encrypted DNS works.",
+        "operationId": "check_route",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "description": "Route id from list_routes.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Check route"
+      }
+    },
+    "/v1/tools/add_port_forward": {
+      "post": {
+        "description": "Forward a TCP port on 127.0.0.1 of this computer to a port on the device. host_port 0 picks a free port; the reply names it.",
+        "operationId": "tool_add_port_forward",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "guest_port": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "host_port": {
+                    "maximum": 65535,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "host_port",
+                  "guest_port"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Add port forward"
+      }
+    },
+    "/v1/tools/add_proxy": {
+      "post": {
+        "description": "Save a proxy. Give a link (a proxy line or a share link), or protocol, host and port.",
+        "operationId": "tool_add_proxy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cipher": {
+                    "description": "Shadowsocks cipher, such as chacha20-ietf-poly1305.",
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "description": "A line such as host:port:user:pass, or a link such as socks5://user:pass@host:1080, ss://..., vless://..., vmess://... or trojan://....",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display name. Default: the link name, else host:port.",
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "protocol": {
+                    "enum": [
+                      "http",
+                      "https",
+                      "socks4",
+                      "socks5",
+                      "shadowsocks",
+                      "vless",
+                      "vmess",
+                      "trojan"
+                    ],
+                    "type": "string"
+                  },
+                  "tags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Add proxy"
+      }
+    },
+    "/v1/tools/assign_route": {
+      "post": {
+        "description": "Send a device's traffic through a route. A running device changes at once. Leave out route_id, or pass null, to send the device direct.",
+        "operationId": "tool_assign_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "route_id": {
+                    "description": "Route id from list_routes. Null or left out: direct.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Assign route"
+      }
+    },
+    "/v1/tools/battery": {
+      "post": {
+        "description": "Read the battery, or change it: level in percent, charger on or off, status and health. With only device_id, nothing changes.",
+        "operationId": "tool_battery",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "charger": {
+                    "description": "True: on the charger.",
+                    "type": "boolean"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "health": {
+                    "enum": [
+                      "unknown",
+                      "good",
+                      "overheat",
+                      "dead",
+                      "overvoltage",
+                      "failure"
+                    ],
+                    "type": "string"
+                  },
+                  "level": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "status": {
+                    "enum": [
+                      "unknown",
+                      "charging",
+                      "discharging",
+                      "not-charging",
+                      "full"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Battery"
+      }
+    },
+    "/v1/tools/check_route": {
+      "post": {
+        "description": "Send one HTTPS request and one encrypted DNS handshake through a route. Returns the exit address, country, latency and whether encrypted DNS works.",
+        "operationId": "tool_check_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "route_id": {
+                    "description": "Route id from list_routes.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "route_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Check route"
+      }
+    },
+    "/v1/tools/clone_device": {
+      "post": {
+        "description": "Make a new device that is a copy of a stopped device, data included.",
+        "operationId": "tool_clone_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Name of the copy. A name is made when empty.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Clone device"
+      }
+    },
+    "/v1/tools/create_device": {
+      "post": {
+        "description": "Create a device from a hardware profile (list_device_profiles) and an installed system image (list_images).",
+        "operationId": "tool_create_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "image": {
+                    "description": "Installed image package id from list_images, such as system-images;android-35;google_apis;arm64-v8a.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display name. Default: the profile's name.",
+                    "type": "string"
+                  },
+                  "profile_id": {
+                    "description": "Profile id from list_device_profiles.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "profile_id",
+                  "image"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Create device"
+      }
+    },
+    "/v1/tools/create_macro": {
+      "post": {
+        "description": "Save a new macro from steps. Each step waits delayMs, then does its action. Example step: {\"kind\": \"tap\", \"x\": 0.5, \"y\": 0.9, \"delayMs\": 500}.",
+        "operationId": "tool_create_macro",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 100,
+                    "type": "string"
+                  },
+                  "shortcut": {
+                    "description": "A key combination such as Ctrl+Shift+1 that plays it on the focused device.",
+                    "type": "string"
+                  },
+                  "steps": {
+                    "items": {
+                      "description": "One step. kind picks the action. delayMs is the wait before it. Positions are fractions of the screen, from 0 to 1.",
+                      "properties": {
+                        "command": {
+                          "description": "shell.",
+                          "type": "string"
+                        },
+                        "delayMs": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "durationMs": {
+                          "description": "swipe.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "finger": {
+                          "description": "touch.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "holdMs": {
+                          "description": "longPress.",
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "key": {
+                          "description": "key: HOME, BACK, ENTER, or a KEYCODE_ name or number.",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "enum": [
+                            "tap",
+                            "longPress",
+                            "swipe",
+                            "scroll",
+                            "touch",
+                            "key",
+                            "text",
+                            "wait",
+                            "launchApp",
+                            "shell",
+                            "screenshot"
+                          ],
+                          "type": "string"
+                        },
+                        "longPress": {
+                          "description": "key.",
+                          "type": "boolean"
+                        },
+                        "ms": {
+                          "description": "wait.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "package": {
+                          "description": "launchApp.",
+                          "type": "string"
+                        },
+                        "phase": {
+                          "description": "touch.",
+                          "enum": [
+                            "down",
+                            "move",
+                            "up"
+                          ],
+                          "type": "string"
+                        },
+                        "text": {
+                          "description": "text.",
+                          "type": "string"
+                        },
+                        "times": {
+                          "description": "key.",
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "toX": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "toY": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 10000,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "steps"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Create macro"
+      }
+    },
+    "/v1/tools/delete_device": {
+      "post": {
+        "description": "Delete a stopped device and all of its data. Cannot be undone.",
+        "operationId": "tool_delete_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Delete device"
+      }
+    },
+    "/v1/tools/delete_macro": {
+      "post": {
+        "description": "Delete a saved macro.",
+        "operationId": "tool_delete_macro",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "macro_id": {
+                    "description": "Macro id from list_macros, or the macro's exact name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "macro_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Delete macro"
+      }
+    },
+    "/v1/tools/delete_route": {
+      "post": {
+        "description": "Delete a saved route. Refused while a device uses it.",
+        "operationId": "tool_delete_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "route_id": {
+                    "description": "Route id from list_routes.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "route_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Delete route"
+      }
+    },
+    "/v1/tools/delete_snapshot": {
+      "post": {
+        "description": "Delete one named snapshot of a device.",
+        "operationId": "tool_delete_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Snapshot name from list_snapshots.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Delete snapshot"
+      }
+    },
+    "/v1/tools/get_device": {
+      "post": {
+        "description": "Get one device record.",
+        "operationId": "tool_get_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Get device"
+      }
+    },
+    "/v1/tools/get_device_route": {
+      "post": {
+        "description": "What a device's route does now: the route id, its state, what goes through it and what goes direct (tcp, dns, udp), the last error, and the bytes carried.",
+        "operationId": "tool_get_device_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Get device route"
+      }
+    },
+    "/v1/tools/get_macro": {
+      "post": {
+        "description": "One macro with all its steps.",
+        "operationId": "tool_get_macro",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "macro_id": {
+                    "description": "Macro id from list_macros, or the macro's exact name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "macro_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Get macro"
+      }
+    },
+    "/v1/tools/import_media": {
+      "post": {
+        "description": "Copy host files to a running device. Photos and videos go to Pictures, Movies or DCIM/Camera and show in the gallery at once; other files go to Download. APKs and folders are skipped. Returns where each file went.",
+        "operationId": "tool_import_media",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "paths": {
+                    "description": "Absolute host paths of files.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "paths"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Import media"
+      }
+    },
+    "/v1/tools/import_routes": {
+      "post": {
+        "description": "Save every valid route in a text: proxy lines, share links, a JSON export or WireGuard configs. Routes that are already saved are skipped.",
+        "operationId": "tool_import_routes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_protocol": {
+                    "enum": [
+                      "http",
+                      "https",
+                      "socks4",
+                      "socks5",
+                      "shadowsocks",
+                      "vless",
+                      "vmess",
+                      "trojan"
+                    ],
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "One proxy or link per line, a JSON export, or one or more WireGuard .conf texts.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Import routes"
+      }
+    },
+    "/v1/tools/install_apk": {
+      "post": {
+        "description": "Install an APK, split APK set or app bundle from a path on this computer.",
+        "operationId": "tool_install_apk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_downgrade": {
+                    "description": "Allow a lower version code.",
+                    "type": "boolean"
+                  },
+                  "allow_test": {
+                    "description": "Allow a test-only (debug) APK.",
+                    "type": "boolean"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "grant_permissions": {
+                    "description": "Grant every runtime permission.",
+                    "type": "boolean"
+                  },
+                  "path": {
+                    "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer.",
+                    "type": "string"
+                  },
+                  "reinstall": {
+                    "description": "Replace an installed version.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "path"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Install APK"
+      }
+    },
+    "/v1/tools/install_image": {
+      "post": {
+        "description": "Download and install an Android system image, so create_device can use it. Returns at once; the download takes minutes. Call list_images until the package is there.",
+        "operationId": "tool_install_image",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "package": {
+                    "description": "SDK package id, such as system-images;android-35;google_apis;arm64-v8a.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "package"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Install system image"
+      }
+    },
+    "/v1/tools/launch_app": {
+      "post": {
+        "description": "Start an app at its launcher activity, or at component when given.",
+        "operationId": "tool_launch_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "component": {
+                    "description": "Activity, such as .MainActivity.",
+                    "type": "string"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "package": {
+                    "description": "Package name, such as com.android.settings.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "package"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Launch app"
+      }
+    },
+    "/v1/tools/list_apps": {
+      "post": {
+        "description": "List the packages installed on a running device.",
+        "operationId": "tool_list_apps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "filter": {
+                    "description": "third_party: installed by a user or adb. Default all.",
+                    "enum": [
+                      "all",
+                      "third_party",
+                      "system",
+                      "disabled",
+                      "enabled"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List apps"
+      }
+    },
+    "/v1/tools/list_device_profiles": {
+      "post": {
+        "description": "List the hardware profiles a device can be created from.",
+        "operationId": "tool_list_device_profiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "query": {
+                    "description": "Keep only profiles whose id, brand or name contains this text.",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List device profiles"
+      }
+    },
+    "/v1/tools/list_devices": {
+      "post": {
+        "description": "List every emulator EmuFleet manages, with its id, name, status, API level and console port.",
+        "operationId": "tool_list_devices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List devices"
+      }
+    },
+    "/v1/tools/list_images": {
+      "post": {
+        "description": "List the Android system images installed on this computer.",
+        "operationId": "tool_list_images",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List system images"
+      }
+    },
+    "/v1/tools/list_macros": {
+      "post": {
+        "description": "List the saved macros: id, name, shortcut and number of steps.",
+        "operationId": "tool_list_macros",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List macros"
+      }
+    },
+    "/v1/tools/list_routes": {
+      "post": {
+        "description": "List the saved proxies and VPNs, and which device uses which route. Passwords and keys are never returned.",
+        "operationId": "tool_list_routes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List routes"
+      }
+    },
+    "/v1/tools/list_sensors": {
+      "post": {
+        "description": "List the device's sensors with their current values.",
+        "operationId": "tool_list_sensors",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List sensors"
+      }
+    },
+    "/v1/tools/list_snapshots": {
+      "post": {
+        "description": "List the device's saved snapshots.",
+        "operationId": "tool_list_snapshots",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List snapshots"
+      }
+    },
+    "/v1/tools/load_snapshot": {
+      "post": {
+        "description": "Restore the running device to a named snapshot. Its current state is lost.",
+        "operationId": "tool_load_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Snapshot name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Load snapshot"
+      }
+    },
+    "/v1/tools/logcat_tail": {
+      "post": {
+        "description": "Return the last lines of the device's log.",
+        "operationId": "tool_logcat_tail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "lines": {
+                    "description": "Default 200.",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Read logcat"
+      }
+    },
+    "/v1/tools/macro_status": {
+      "post": {
+        "description": "The runs, newest first, with the state, loop and step of each device, and the recordings in progress. With run_id, that run only.",
+        "operationId": "tool_macro_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Macro status"
+      }
+    },
+    "/v1/tools/open_url": {
+      "post": {
+        "description": "Open a URL or a deep link in a running device, as a tap on the link would: an android.intent.action.VIEW intent. Fails when no app on the device opens it.",
+        "operationId": "tool_open_url",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "A link with a scheme, such as https://example.com or myapp://product/42.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Open URL"
+      }
+    },
+    "/v1/tools/open_window": {
+      "post": {
+        "description": "Show a device in its own EmuFleet window on this computer, or the fleet wall when device_id is not given. A window that is open comes to the front.",
+        "operationId": "tool_open_window",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "start": {
+                    "description": "Start the device if it is stopped. Default false.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Open window"
+      }
+    },
+    "/v1/tools/pause_device": {
+      "post": {
+        "description": "Freeze a running device: the VM stops and keeps its state, and uses almost no CPU. adb commands to it fail until resume_device.",
+        "operationId": "tool_pause_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Pause device"
+      }
+    },
+    "/v1/tools/press_key": {
+      "post": {
+        "description": "Press one Android key: HOME, BACK, ENTER, APP_SWITCH, VOLUME_UP, POWER, DEL, or any KEYCODE_ name or number.",
+        "operationId": "tool_press_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "Key name such as HOME or KEYCODE_BACK, or a keycode number.",
+                    "type": "string"
+                  },
+                  "long_press": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "key"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Press key"
+      }
+    },
+    "/v1/tools/pull_file": {
+      "post": {
+        "description": "Copy a file or folder from the device to this computer. A local file with the same path is replaced only when overwrite is true; otherwise the reply is {\"status\":\"exists\"} with its path.",
+        "operationId": "tool_pull_file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "local_path": {
+                    "description": "Absolute path on this computer.",
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "description": "Replace a file at the target path. Default false.",
+                    "type": "boolean"
+                  },
+                  "remote_path": {
+                    "description": "Path on the device.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "remote_path",
+                  "local_path"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Pull file"
+      }
+    },
+    "/v1/tools/push_file": {
+      "post": {
+        "description": "Copy a file or folder from this computer to the device. A file on the device with the same path is replaced only when overwrite is true; otherwise the reply is {\"status\":\"exists\"} with its path.",
+        "operationId": "tool_push_file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "local_path": {
+                    "description": "Absolute path on this computer.",
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "description": "Replace a file at the target path. Default false.",
+                    "type": "boolean"
+                  },
+                  "remote_path": {
+                    "description": "Path on the device, such as /sdcard/Download/a.txt.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "local_path",
+                  "remote_path"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Push file"
+      }
+    },
+    "/v1/tools/restart_device": {
+      "post": {
+        "description": "Restart the Android system of a running device. The device keeps its record, its live screen and its route. Its status goes to \"booting\", then \"running\". Poll get_device until status is \"running\".",
+        "operationId": "tool_restart_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Restart device"
+      }
+    },
+    "/v1/tools/resume_device": {
+      "post": {
+        "description": "Continue a paused device where it stopped.",
+        "operationId": "tool_resume_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Resume device"
+      }
+    },
+    "/v1/tools/rotate": {
+      "post": {
+        "description": "Turn the device to an orientation, or a quarter turn when none is given. The reply gives the sensor rotation and, in screen, what Android shows: kind follows, held (with shows and reason autoRotateOff or locked) or unread. Set auto_rotate to turn on auto-rotate in Android first.",
+        "operationId": "tool_rotate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "auto_rotate": {
+                    "description": "True: turn on auto-rotate in Android first, so the screen turns with the device.",
+                    "type": "boolean"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "orientation": {
+                    "enum": [
+                      "portrait",
+                      "landscape",
+                      "reversePortrait",
+                      "reverseLandscape"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Rotate"
+      }
+    },
+    "/v1/tools/run_macro": {
+      "post": {
+        "description": "Play a macro on devices, a sync group, or every running device. Give one of device_ids, sync_group_id or all_running. It plays once unless repeat, until_stopped or duration_ms is given. Returns the run at once; call macro_status for progress.",
+        "operationId": "tool_run_macro",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "all_running": {
+                    "type": "boolean"
+                  },
+                  "device_ids": {
+                    "description": "Device ids or exact display names.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "duration_ms": {
+                    "description": "Start loops until this much time has gone.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "gap_ms": {
+                    "description": "Pause between loops.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "macro_id": {
+                    "description": "Macro id from list_macros, or the macro's exact name.",
+                    "type": "string"
+                  },
+                  "repeat": {
+                    "maximum": 100000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "speed": {
+                    "maximum": 4.0,
+                    "minimum": 0.25,
+                    "type": "number"
+                  },
+                  "sync_group_id": {
+                    "type": "string"
+                  },
+                  "until_stopped": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "macro_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Run macro"
+      }
+    },
+    "/v1/tools/save_snapshot": {
+      "post": {
+        "description": "Save the running device's state as a named snapshot. Replaces a snapshot with the same name.",
+        "operationId": "tool_save_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Snapshot name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Save snapshot"
+      }
+    },
+    "/v1/tools/screenshot": {
+      "post": {
+        "description": "Capture the screen of a running device. max_width scales the reply down; format jpeg makes it smaller still.",
+        "operationId": "tool_screenshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "format": {
+                    "description": "Default png.",
+                    "enum": [
+                      "png",
+                      "jpeg"
+                    ],
+                    "type": "string"
+                  },
+                  "max_width": {
+                    "description": "Scale the image down to this width, in proportion.",
+                    "minimum": 64,
+                    "type": "integer"
+                  },
+                  "quality": {
+                    "description": "JPEG quality. Default 80.",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "save_to_directory": {
+                    "description": "Also save the full-size PNG into this absolute host folder. Never overwrites a file.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Take screenshot"
+      }
+    },
+    "/v1/tools/set_eco_mode": {
+      "post": {
+        "description": "Turn eco mode on or off. With eco mode on, a running device that no EmuFleet window shows gets a low process priority after 5 seconds, and its normal priority back when a window shows it.",
+        "operationId": "tool_set_eco_mode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "on"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set eco mode"
+      }
+    },
+    "/v1/tools/set_location": {
+      "post": {
+        "description": "Set the device's GPS position.",
+        "operationId": "tool_set_location",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "altitude": {
+                    "description": "Meters.",
+                    "type": "number"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "latitude": {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "latitude",
+                  "longitude"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set GPS location"
+      }
+    },
+    "/v1/tools/set_network": {
+      "post": {
+        "description": "Shape the device's cellular link: speed and delay, each a profile name or exact values.",
+        "operationId": "tool_set_network",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delay": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "gsm",
+                          "hscsd",
+                          "gprs",
+                          "edge",
+                          "umts",
+                          "hsdpa",
+                          "lte",
+                          "evdo",
+                          "5g",
+                          "unlimited"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "max_ms": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "min_ms": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "min_ms",
+                          "max_ms"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "speed": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "gsm",
+                          "hscsd",
+                          "gprs",
+                          "edge",
+                          "umts",
+                          "hsdpa",
+                          "lte",
+                          "evdo",
+                          "5g",
+                          "unlimited"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "down_kbits": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "up_kbits": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "up_kbits",
+                          "down_kbits"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set network"
+      }
+    },
+    "/v1/tools/set_sensor": {
+      "post": {
+        "description": "Set one sensor's values, such as acceleration x y z in m/s². Names come from list_sensors.",
+        "operationId": "tool_set_sensor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Sensor name from list_sensors, such as acceleration.",
+                    "type": "string"
+                  },
+                  "values": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "name",
+                  "values"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set sensor"
+      }
+    },
+    "/v1/tools/shake_device": {
+      "post": {
+        "description": "Shake a running device: a short accelerometer burst that apps read as a shake. The accelerometer then goes back to its reading.",
+        "operationId": "tool_shake_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Shake device"
+      }
+    },
+    "/v1/tools/shell": {
+      "post": {
+        "description": "Run a command with the device's sh (adb shell). Output is cut at 64 KiB per stream.",
+        "operationId": "tool_shell",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "command": {
+                    "description": "Command line for the device's sh, such as: getprop ro.build.version.release",
+                    "type": "string"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "timeout_seconds": {
+                    "description": "Deadline. Default 30.",
+                    "maximum": 120,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "command"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Run shell command"
+      }
+    },
+    "/v1/tools/start_device": {
+      "post": {
+        "description": "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+        "operationId": "tool_start_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "headless": {
+                    "description": "Run without an emulator window. Default false.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Start device"
+      }
+    },
+    "/v1/tools/start_recording": {
+      "post": {
+        "description": "Record the screen to a video file on this computer. audio records sound too, through the emulator. Returns the recording with its id; call stop_recording with it.",
+        "operationId": "tool_start_recording",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "audio": {
+                    "type": "boolean"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "directory": {
+                    "description": "Absolute folder for the file. The captures folder when empty.",
+                    "type": "string"
+                  },
+                  "duration_seconds": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Start recording"
+      }
+    },
+    "/v1/tools/stop_device": {
+      "post": {
+        "description": "Stop a running device.",
+        "operationId": "tool_stop_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Stop device"
+      }
+    },
+    "/v1/tools/stop_macro": {
+      "post": {
+        "description": "Stop playback. With run_id, that run. With device_ids, what plays there. With neither, every run.",
+        "operationId": "tool_stop_macro",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_ids": {
+                    "description": "Device ids or exact display names.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Stop macro"
+      }
+    },
+    "/v1/tools/stop_recording": {
+      "post": {
+        "description": "Stop a recording and return it with the paths of its files.",
+        "operationId": "tool_stop_recording",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "recording_id": {
+                    "description": "Id from start_recording.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recording_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Stop recording"
+      }
+    },
+    "/v1/tools/swipe": {
+      "post": {
+        "description": "Drag from one point to another. Points are fractions of the screen, from 0 to 1. A swipe up from y 0.8 to y 0.2 scrolls a list down.",
+        "operationId": "tool_swipe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "duration_ms": {
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "from_x": {
+                    "description": "Start, fraction of the width.",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "from_y": {
+                    "description": "Start, fraction of the height.",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "to_x": {
+                    "description": "End, fraction of the width.",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "to_y": {
+                    "description": "End, fraction of the height.",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "from_x",
+                  "from_y",
+                  "to_x",
+                  "to_y"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Swipe"
+      }
+    },
+    "/v1/tools/tap": {
+      "post": {
+        "description": "Touch the screen at one point. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.",
+        "operationId": "tool_tap",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "hold_ms": {
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "x": {
+                    "description": "Fraction of the screen width, from the left.",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "Fraction of the screen height, from the top.",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Tap"
+      }
+    },
+    "/v1/tools/type_text": {
+      "post": {
+        "description": "Type text into the field that has focus. Tap the field first.",
+        "operationId": "tool_type_text",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "text": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "text"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Type text"
+      }
+    },
+    "/v1/tools/uninstall_app": {
+      "post": {
+        "description": "Remove an app and, unless keep_data is true, its data.",
+        "operationId": "tool_uninstall_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "keep_data": {
+                    "type": "boolean"
+                  },
+                  "package": {
+                    "description": "Package name, such as com.android.settings.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id",
+                  "package"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Uninstall app"
+      }
+    },
+    "/v1/tools/wait_for_boot": {
+      "post": {
+        "description": "Wait until a started device has finished its boot. Returns the device record when its status is \"running\", or fails when it stops, fails or the time runs out.",
+        "operationId": "tool_wait_for_boot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "timeout_seconds": {
+                    "maximum": 600,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Wait for boot"
+      }
+    },
+    "/v1/tools/wipe_device": {
+      "post": {
+        "description": "Erase a stopped device's data at its next start: apps, accounts and files. delete_snapshots also removes its named snapshots.",
+        "operationId": "tool_wipe_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delete_snapshots": {
+                    "type": "boolean"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Wipe device"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://127.0.0.1:47321"
+    }
+  ]
+}
