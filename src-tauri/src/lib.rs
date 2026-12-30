@@ -5,6 +5,7 @@ mod avd;
 mod avd_manager;
 mod capture;
 mod catalog;
+mod cli;
 mod commands;
 mod config;
 mod console;
@@ -48,6 +49,24 @@ pub fn mcp_stdio_bridge() -> std::process::ExitCode {
   api::bridge::run()
 }
 
+/// Entry point of the `emufleet-mcp` binary, which packages also link as
+/// `emufleet`: a command, the bridge for an AI client, or a start of the app.
+pub fn console() -> std::process::ExitCode {
+  let argv: Vec<String> = std::env::args().collect();
+  let terminal = std::io::IsTerminal::is_terminal(&std::io::stdin());
+  match cli::console(&argv, terminal) {
+    cli::Console::Bridge => mcp_stdio_bridge(),
+    cli::Console::Command => cli::run(&argv),
+    cli::Console::App => cli::open_app(&argv),
+  }
+}
+
+/// Run the command that the app's own command line names, if it names one.
+pub fn command() -> Option<std::process::ExitCode> {
+  let argv: Vec<String> = std::env::args().collect();
+  cli::wants(&argv).then(|| cli::run(&argv))
+}
+
 /// The largest app log file, in bytes.
 const LOG_FILE_BYTES: u128 = 5 * 1024 * 1024;
 /// How many full app log files are kept beside the current one.
@@ -77,7 +96,7 @@ pub fn run() {
     // A second launch opens the windows its command line names, or brings
     // the running app's main window to the front.
     .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-      if !windows::open_from_args(app, &argv) {
+      if !api::apply_args(app, &argv) && !windows::open_from_args(app, &argv) {
         lifecycle::quit::show_window(app);
       }
     }))
@@ -133,6 +152,7 @@ pub fn run() {
           .collect();
         egress::migrate_legacy(&known);
       }
+      api::apply_args_at_start(app.handle(), &std::env::args().collect::<Vec<_>>());
       api::start_if_enabled(app.handle());
       integrations::refresh_at_start(app.handle());
       windows::open_from_args(app.handle(), &std::env::args().collect::<Vec<_>>());

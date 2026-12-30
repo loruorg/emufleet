@@ -29,7 +29,7 @@ test("the manifest installs the portable zip", () => {
   });
   assert.equal(manifest.extract_dir, "EmuFleet");
   assert.deepEqual(manifest.shortcuts, [["EmuFleet.exe", "EmuFleet"]]);
-  assert.equal(manifest.bin, "emufleet-mcp.exe");
+  assert.deepEqual(manifest.bin, ["emufleet-mcp.exe", ["emufleet-mcp.exe", "emufleet"]]);
   assert.deepEqual(manifest.checkver, {
     github: "https://github.com/loruorg/emufleet",
   });

@@ -213,7 +213,7 @@ fn describe(tool: &Tool) -> String {
     .flatten()
     .filter_map(Value::as_str)
     .collect();
-  out.push_str("\n| Argument | Required | Type | Meaning |\n|---|---|---|---|\n");
+  out.push_str("\n| Argument | Type and meaning |\n|---|---|\n");
   // The required ones first, in the order the tool names them.
   let optional = arguments
     .keys()
@@ -221,19 +221,19 @@ fn describe(tool: &Tool) -> String {
     .filter(|name| !required.contains(name));
   for name in required.iter().copied().chain(optional) {
     let schema = &arguments[name];
+    let need = if required.contains(&name) {
+      ", required"
+    } else {
+      ""
+    };
+    let meaning = schema["description"]
+      .as_str()
+      .map_or(String::new(), |text| format!(" {text}"));
     let _ = writeln!(
       out,
-      "| `{name}` | {} | {} | {} |",
-      if required.contains(&name) {
-        "yes"
-      } else {
-        "no"
-      },
+      "| `{name}` | {}{need}.{} |",
       type_of(schema).replace('|', "\\|"),
-      schema["description"]
-        .as_str()
-        .unwrap_or_default()
-        .replace('|', "\\|"),
+      meaning.replace('|', "\\|"),
     );
   }
   out

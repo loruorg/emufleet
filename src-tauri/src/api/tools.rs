@@ -69,6 +69,21 @@ pub enum Op {
   Lifecycle(LifecycleOp),
   Macros(MacroOp),
   Extras(ExtrasOp),
+  /// `GET /v1/setup` and `POST /v1/setup`: for the command line, before
+  /// there is a device for a tool to work on.
+  SetupState,
+  StartSetup(SetupArgs),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupArgs {
+  /// The user accepted Google's Android SDK license.
+  #[serde(default)]
+  pub accept_licenses: bool,
+  /// A system image package. The newest stable one when there is none.
+  #[serde(default)]
+  pub image: Option<String>,
 }
 
 /// For tools that take no arguments: anything but `{}` or nothing is refused.

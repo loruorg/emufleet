@@ -88,7 +88,7 @@ fn sdk_path() -> Result<String, ApiError> {
   sdk::detect_sdk()
     .map(|path| path.to_string_lossy().to_string())
     .ok_or_else(|| {
-      ApiError::unavailable("No Android SDK is installed yet. Open EmuFleet to set it up.")
+      ApiError::unavailable("The Android emulator is not installed yet. Run `emufleet setup`, or select Download and start in the EmuFleet window.")
     })
 }
 
@@ -227,6 +227,15 @@ async fn run(app: AppHandle, op: Op) -> Result<Outcome, ApiError> {
     Op::Lifecycle(op) => super::lifecycle::run(&app, op).await,
     Op::Macros(op) => super::macros::run(&app, op).await,
     Op::Extras(op) => super::extras::run(&app, op).await,
+    Op::SetupState => to_json(commands::setup::setup_state(&app.state())),
+    Op::StartSetup(a) => {
+      if !commands::setup::start_setup(&app, a.accept_licenses, a.image) {
+        return Err(ApiError::conflict(
+          "Setup is running already. GET /v1/setup shows how far it is.",
+        ));
+      }
+      to_json(commands::setup::setup_state(&app.state()))
+    }
     Op::DeleteRoute(a) => {
       commands::egress_delete(a.route_id.clone(), app.state())
         .await

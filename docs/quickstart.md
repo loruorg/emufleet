@@ -55,18 +55,26 @@ to `/dev/kvm`:
 sudo usermod -aG kvm "$USER"   # then sign out and in
 ```
 
-## 2. Start the first device
+The steps from here work in the app or in a shell. An AI agent can do them all:
+see [For coding agents](agents.md).
+
+## 2. Set up the first device
 
 Open EmuFleet and select "Download and start". The button shows the size, 1 to
 2 GB, and accepts Google's Android SDK license. EmuFleet downloads the platform
 tools, the emulator and a system image from Google, creates a Pixel and boots
-it. You need no Android Studio, Java or SDK.
+it. You need no Android Studio, Java or SDK. The same from a shell, without the
+start of the device:
+
+```sh
+emufleet setup --accept-licenses
+```
 
 ## 3. Turn on the local API
 
-Open Connect and turn on "Local API and MCP". It listens on
-`http://127.0.0.1:47321` and is off until you turn it on. EmuFleet writes the
-token to a file that only your user can read:
+Open Connect and turn on "Local API and MCP", or run `emufleet api on`. It
+listens on `http://127.0.0.1:47321` and is off until you turn it on. EmuFleet
+writes the token to a file that only your user can read:
 
 | System | Token file |
 |---|---|
@@ -75,6 +83,12 @@ token to a file that only your user can read:
 | Windows | `%LOCALAPPDATA%\com.emufleet.desktop\api-token` |
 
 ## 4. Make the first call
+
+```sh
+emufleet call list_devices
+```
+
+Over HTTP:
 
 ```sh
 TOKEN_FILE="$HOME/Library/Application Support/emufleet/api-token"   # macOS
@@ -93,29 +107,29 @@ A route or a tool takes the `id` or the exact display name.
 
 ## 5. Connect an AI client
 
-In Connect, open "Add to AI clients" and select Add. For Claude Code from a
-shell, with Homebrew or Scoop:
+In Connect, open "Add to AI clients" and select Add. The same from a shell:
 
 ```sh
-claude mcp add emufleet -- emufleet-mcp
+emufleet connect                # the 31 clients, and which have EmuFleet
+emufleet connect claude-code
 ```
 
-The command holds no token: `emufleet-mcp` finds the running app and reads the
-token itself. The [MCP page](mcp.md) has other clients and the HTTP address.
+Restart the client after that. The [MCP page](mcp.md) has the entry for other
+clients.
 
 ## 6. Test an app
 
 ```sh
-call() { curl -s -H "Authorization: Bearer $(cat "$TOKEN_FILE")" -d "$2" "$API/v1/tools/$1"; echo; }
-
-call start_device  '{"device_id": "Pixel 10"}'
-call wait_for_boot '{"device_id": "Pixel 10"}'
-call install_apk   '{"device_id": "Pixel 10", "path": "/absolute/path/app.apk"}'
-call launch_app    '{"device_id": "Pixel 10", "package": "com.example.app"}'
-call tap           '{"device_id": "Pixel 10", "x": 0.5, "y": 0.9}'
-call screenshot    '{"device_id": "Pixel 10", "save_to_directory": "/tmp"}'
-call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
+emufleet call start_device  '{"device_id": "Pixel 10"}'
+emufleet call wait_for_boot '{"device_id": "Pixel 10"}'
+emufleet call install_apk   '{"device_id": "Pixel 10", "path": "/absolute/path/app.apk"}'
+emufleet call launch_app    '{"device_id": "Pixel 10", "package": "com.example.app"}'
+emufleet call tap           '{"device_id": "Pixel 10", "x": 0.5, "y": 0.9}'
+emufleet call screenshot    '{"device_id": "Pixel 10"}'
+emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
 ```
+
+Over HTTP, send the same JSON to `POST /v1/tools/<name>`.
 
 `tap` takes fractions of the screen from 0 to 1, so the same call works on each
 screen size. The [tool reference](tools.md) has every tool with its arguments,

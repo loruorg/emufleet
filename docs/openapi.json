@@ -1108,6 +1108,53 @@
         "summary": "Check route"
       }
     },
+    "/v1/setup": {
+      "get": {
+        "operationId": "setup_state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          }
+        },
+        "summary": "What setup still needs, and how far a running setup is."
+      },
+      "post": {
+        "operationId": "start_setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accept_licenses": {
+                    "description": "The user accepts Google's Android SDK license.",
+                    "type": "boolean"
+                  },
+                  "image": {
+                    "description": "SDK package id of a system image. The newest stable one when there is none.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          }
+        },
+        "summary": "Install the emulator and a system image and make a first device. Returns at once."
+      }
+    },
     "/v1/tools/add_port_forward": {
       "post": {
         "description": "Forward a TCP port on 127.0.0.1 of this computer to a port on the device. host_port 0 picks a free port; the reply names it.",

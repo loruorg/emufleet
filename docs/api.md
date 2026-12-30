@@ -1,7 +1,7 @@
 # HTTP API
 
 EmuFleet has an HTTP server for scripts and MCP clients. It is off by default:
-turn it on in Connect. It listens on `127.0.0.1` only, port `47321` by default.
+turn it on in Connect or run `emufleet api on`. It listens on `127.0.0.1` only, port `47321` by default.
 AI agents can use the same tools through [MCP](mcp.md).
 
 ## Authentication
@@ -53,6 +53,8 @@ name. `GET /v1/openapi.json` describes every route.
 | Method and path | Body or query | Does |
 |---|---|---|
 | `GET /v1/health` | | `{ok, version}`. No token needed. |
+| `GET /v1/setup` | | What setup still needs (`needs`), and how far a running setup is. |
+| `POST /v1/setup` | `{accept_licenses?, image?}` | Install the emulator and a system image, and make a first device. Returns at once. `accept_licenses` is the user's yes to Google's Android SDK license. |
 | `GET /v1/devices` | | List devices. |
 | `POST /v1/devices` | `{profile_id, image, name?}` | Create a device. `image` is a package id from `/v1/images`. |
 | `GET /v1/devices/{id}` | | One device. |

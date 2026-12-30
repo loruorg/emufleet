@@ -39,7 +39,7 @@ export function renderManifest(downloads) {
       },
     },
     extract_dir: "EmuFleet",
-    bin: "emufleet-mcp.exe",
+    bin: ["emufleet-mcp.exe", ["emufleet-mcp.exe", "emufleet"]],
     shortcuts: [["EmuFleet.exe", "EmuFleet"]],
     checkver: {
       github: "https://github.com/loruorg/emufleet",

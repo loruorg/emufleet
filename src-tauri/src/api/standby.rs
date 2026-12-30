@@ -5,15 +5,14 @@
 //! and answers each tool call with a tool error that says what to do. When
 //! the user allows it, a tool call starts the app first.
 
-use super::mcp;
-use super::tools::{self, TOOLS};
+use super::{mcp, stateless};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub const APP_OFF: &str = "EmuFleet is not running, or its local API is off. Open EmuFleet, \
-turn on the local API in Connect, and call the tool again.";
+turn on the local API in Connect (or run `emufleet api on`), and call the tool again.";
 
 /// How long a started app may take to answer on its port.
 const START_WAIT: Duration = Duration::from_secs(40);
@@ -24,10 +23,16 @@ fn answer(message: &Value) -> Option<Value> {
   let id = message.get("id")?.clone();
   let method = message.get("method")?.as_str()?;
   let params = message.get("params").cloned().unwrap_or(Value::Null);
+  let modern = match stateless::check(message, None) {
+    Ok(modern) => modern,
+    Err(refusal) => return Some(refusal.to_json(&id)),
+  };
   let result = match method {
+    "server/discover" => mcp::discovery(),
     "initialize" => mcp::initialize_result(&params),
     "ping" => json!({}),
-    "tools/list" => json!({ "tools": TOOLS.iter().map(tools::Tool::to_json).collect::<Vec<_>>() }),
+    "tools/list" if modern => stateless::cacheable(mcp::tool_list()),
+    "tools/list" => mcp::tool_list(),
     "tools/call" => mcp::tool_error(APP_OFF),
     other => {
       return Some(json!({
@@ -36,6 +41,11 @@ fn answer(message: &Value) -> Option<Value> {
         "error": { "code": -32601, "message": format!("Method not found: {other}") },
       }));
     }
+  };
+  let result = if modern {
+    stateless::complete(result)
+  } else {
+    result
   };
   Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
 }
@@ -91,33 +101,67 @@ fn bundle_of(exe: &Path) -> Option<&Path> {
     .find(|dir| dir.extension().is_some_and(|ext| ext == "app"))
 }
 
-/// Start the app without bringing a window to the front.
-fn launch() -> bool {
-  let Ok(exe) = std::env::current_exe() else {
-    return false;
-  };
+/// This executable, with links resolved: Homebrew links the bridge into its
+/// own `bin` folder, where no app is.
+pub fn own_executable() -> Option<PathBuf> {
+  let exe = std::env::current_exe().ok()?;
+  Some(std::fs::canonicalize(&exe).unwrap_or(exe))
+}
+
+/// Start the app without bringing a window to the front, and pass it
+/// `arguments`. An app that runs already gets the arguments and stays.
+pub fn launch(arguments: &[String]) -> Result<(), String> {
+  let exe = own_executable().ok_or("The path of this program could not be read.")?;
   let mut command = match (cfg!(target_os = "macos"), bundle_of(&exe)) {
     (true, Some(bundle)) => {
       let mut open = Command::new("open");
-      open.arg("-g").arg(bundle);
+      open.arg("-g");
+      if !arguments.is_empty() {
+        // Without `-n`, `open` drops the arguments when the app runs.
+        open.arg("-n");
+      }
+      open.arg(bundle);
+      if !arguments.is_empty() {
+        open.arg("--args").args(arguments);
+      }
       open
     }
-    _ => match app_beside(&exe) {
-      Some(app) => Command::new(app),
-      None => return false,
-    },
+    _ => {
+      let app = app_beside(&exe).ok_or_else(|| {
+        format!(
+          "The EmuFleet app is not beside {}. Install it from https://emufleet.com/download",
+          exe.display()
+        )
+      })?;
+      let mut app = Command::new(app);
+      app.args(arguments);
+      app
+    }
   };
+  // The app outlives the shell or the agent that ran the command.
+  #[cfg(unix)]
+  std::os::unix::process::CommandExt::process_group(&mut command, 0);
   command
     .stdin(Stdio::null())
     .stdout(Stdio::null())
     .stderr(Stdio::null())
     .spawn()
-    .is_ok()
+    .map(|_| ())
+    .map_err(|e| format!("EmuFleet did not start: {e}"))
 }
 
 /// Start the app and wait until its API answers at `health_url`. One start
 /// at a time in this bridge; a second caller waits for the first.
 pub async fn start_app(client: &reqwest::Client, health_url: &str) -> bool {
+  start_app_with(client, health_url, &[]).await
+}
+
+/// [`start_app`], with arguments for the app.
+pub async fn start_app_with(
+  client: &reqwest::Client,
+  health_url: &str,
+  arguments: &[String],
+) -> bool {
   static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
   let _one = STARTING.lock().await;
   let up = || async {
@@ -130,7 +174,8 @@ pub async fn start_app(client: &reqwest::Client, health_url: &str) -> bool {
   if up().await {
     return true;
   }
-  if !launch() {
+  if let Err(error) = launch(arguments) {
+    eprintln!("emufleet: {error}");
     return false;
   }
   let deadline = Instant::now() + START_WAIT;
@@ -146,6 +191,7 @@ pub async fn start_app(client: &reqwest::Client, health_url: &str) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::api::tools::TOOLS;
 
   fn line(reply: Option<String>) -> Value {
     serde_json::from_str(&reply.expect("a reply")).expect("json")
@@ -176,6 +222,28 @@ mod tests {
     let result = line(result);
     assert_eq!(result["result"]["isError"], true);
     assert_eq!(result["result"]["content"][0]["text"], APP_OFF);
+  }
+
+  #[test]
+  fn a_client_without_a_handshake_is_answered_while_the_app_is_off() {
+    let ask = |method: &str| {
+      line(
+        reply(&json!({
+          "jsonrpc": "2.0", "id": 1, "method": method,
+          "params": { "name": "list_devices", "_meta": {
+            "io.modelcontextprotocol/protocolVersion": stateless::VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {},
+          } },
+        }))
+        .0,
+      )
+    };
+    let found = ask("server/discover");
+    assert_eq!(found["result"]["supportedVersions"][0], stateless::VERSION);
+    assert_eq!(ask("tools/list")["result"]["cacheScope"], "public");
+    let call = ask("tools/call");
+    assert_eq!(call["result"]["isError"], true);
+    assert_eq!(call["result"]["resultType"], "complete");
   }
 
   #[test]

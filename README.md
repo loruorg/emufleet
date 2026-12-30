@@ -147,6 +147,22 @@ access to `/dev/kvm`. EmuFleet updates itself.
 Google ships the Android emulator only for these four systems, so there are no
 builds for Linux on ARM or Windows on ARM.
 
+## Command line
+
+Homebrew, Scoop and the Linux packages install the command `emufleet`:
+
+```sh
+emufleet check                      # what setup still needs
+emufleet setup --accept-licenses    # emulator, system image and a first device
+emufleet api on                     # local HTTP API and MCP server
+emufleet connect claude-code        # add the MCP server to an AI client
+emufleet call list_devices          # run one of the 60 tools
+```
+
+A coding agent starts with `emufleet instructions`, which prints
+[docs/agents.md](docs/agents.md). The skill for agents installs with
+`npx skills add loruorg/emufleet`.
+
 ## Privacy
 
 EmuFleet has no telemetry, analytics, crash reports or account. It connects

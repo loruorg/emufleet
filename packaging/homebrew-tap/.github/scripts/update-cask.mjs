@@ -66,6 +66,7 @@ export function renderCask(downloads) {
 
   app "EmuFleet.app"
   binary "#{appdir}/EmuFleet.app/Contents/MacOS/emufleet-mcp"
+  binary "#{appdir}/EmuFleet.app/Contents/MacOS/emufleet-mcp", target: "emufleet"
 
   zap trash: [
 ${ZAP.map((path) => `    "${path}",`).join("\n")}

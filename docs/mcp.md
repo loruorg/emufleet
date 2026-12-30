@@ -3,19 +3,22 @@
 EmuFleet has an MCP server with 60 tools. An AI agent uses them to create,
 start and control Android devices on this computer. The server is part of the
 app, listens on `127.0.0.1` only, and is off until you turn on "Local API and
-MCP" in Connect.
+MCP" in Connect or run `emufleet api on`.
 
 ## Add EmuFleet to an AI client
 
 In Connect, open "Add to AI clients" and select Add. EmuFleet writes the entry
 for 31 clients.
 
-From a shell, for a client that starts a local command:
+The same from a shell:
 
 ```sh
-claude mcp add emufleet -- emufleet-mcp
-codex mcp add emufleet -- emufleet-mcp
+emufleet connect               # the clients, and which have EmuFleet
+emufleet connect claude-code
 ```
+
+Another client that starts a local command takes `emufleet-mcp` with no
+arguments.
 
 Homebrew and Scoop put `emufleet-mcp` on the PATH, and the deb and rpm packages
 install it in `/usr/bin`. After a DMG or an installer, use the full path:
@@ -85,8 +88,9 @@ sync groups, and snapshot export and import.
 
 ## Transports
 
-`POST /mcp` is a Streamable HTTP endpoint with JSON responses. It supports
-protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
+`POST /mcp` is a Streamable HTTP endpoint with JSON responses. It supports the
+stateless protocol `2026-07-28`, and the versions with a handshake:
+`2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
 `GET /mcp` returns 405: the server does not push messages.
 
 `emufleet-mcp` is a stdio bridge for clients that start a local command. The
