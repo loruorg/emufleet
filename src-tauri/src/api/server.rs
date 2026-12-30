@@ -121,6 +121,7 @@ pub fn router(ctx: Arc<Ctx>) -> Router {
     .route("/v1/health", get(rest::health))
     .route("/v1/proof", get(rest::proof))
     .route("/v1/openapi.json", get(rest::openapi))
+    .route("/v1/setup", get(rest::setup_state).post(rest::start_setup))
     .route(
       "/v1/devices",
       get(rest::list_devices).post(rest::create_device),

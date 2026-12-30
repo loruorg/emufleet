@@ -11,6 +11,7 @@
 
 use super::backend::{ApiError, Outcome};
 use super::server::{Ctx, ToolTag, json_response};
+use super::stateless;
 use super::tools::{self, ParseError, TOOLS};
 use axum::body::Bytes;
 use axum::extract::State;
@@ -19,7 +20,8 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// Newest first. The first entry is what an unknown request is answered with.
+/// The revisions that open with `initialize`, newest first. The first entry is
+/// what an unknown request is answered with. [`stateless`] has the newer one.
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
   &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 pub const LATEST_PROTOCOL_VERSION: &str = SUPPORTED_PROTOCOL_VERSIONS[0];
@@ -30,7 +32,7 @@ pub const PROTOCOL_HEADER: &str = "mcp-protocol-version";
 const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
+pub(super) const INVALID_PARAMS: i64 = -32602;
 
 const INSTRUCTIONS: &str = "EmuFleet runs Android emulators on this computer. Call list_devices \
 first. device_id takes a device id or a display name. A started device boots for up to a few \
@@ -58,24 +60,48 @@ fn success(id: Value, result: Value) -> Value {
 }
 
 /// What one message produced.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Handled {
   reply: Option<Value>,
-  /// The message itself was malformed; a lone one is answered with 400.
-  malformed: bool,
+  /// The HTTP status of the answer to a lone message.
+  status: u16,
   tool: Option<String>,
   initialized: bool,
+}
+
+impl Default for Handled {
+  fn default() -> Self {
+    Self {
+      reply: None,
+      status: 200,
+      tool: None,
+      initialized: false,
+    }
+  }
+}
+
+pub(super) fn server_info() -> Value {
+  json!({
+    "name": "emufleet",
+    "title": "EmuFleet",
+    "version": env!("CARGO_PKG_VERSION"),
+    "websiteUrl": "https://emufleet.com",
+  })
+}
+
+pub(super) fn tool_list() -> Value {
+  json!({ "tools": TOOLS.iter().map(tools::Tool::to_json).collect::<Vec<_>>() })
+}
+
+pub(super) fn discovery() -> Value {
+  stateless::discovery(INSTRUCTIONS)
 }
 
 pub(super) fn initialize_result(params: &Value) -> Value {
   json!({
     "protocolVersion": negotiate(params["protocolVersion"].as_str()),
     "capabilities": { "tools": { "listChanged": false } },
-    "serverInfo": {
-      "name": "emufleet",
-      "title": "EmuFleet",
-      "version": env!("CARGO_PKG_VERSION"),
-    },
+    "serverInfo": server_info(),
     "instructions": INSTRUCTIONS,
   })
 }
@@ -123,10 +149,10 @@ async fn call_tool(ctx: &Ctx, id: Value, params: &Value, handled: &mut Handled) 
   }
 }
 
-async fn dispatch(ctx: &Ctx, message: Value) -> Handled {
+async fn dispatch(ctx: &Ctx, message: Value, headers: &HeaderMap) -> Handled {
   let mut handled = Handled::default();
   let Some(fields) = message.as_object() else {
-    handled.malformed = true;
+    handled.status = 400;
     handled.reply = Some(error(
       Value::Null,
       INVALID_REQUEST,
@@ -136,7 +162,7 @@ async fn dispatch(ctx: &Ctx, message: Value) -> Handled {
   };
   let id = fields.get("id").cloned();
   if fields.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
-    handled.malformed = true;
+    handled.status = 400;
     handled.reply = Some(error(
       id.unwrap_or(Value::Null),
       INVALID_REQUEST,
@@ -149,7 +175,7 @@ async fn dispatch(ctx: &Ctx, message: Value) -> Handled {
     if fields.contains_key("result") || fields.contains_key("error") {
       return handled;
     }
-    handled.malformed = true;
+    handled.status = 400;
     handled.reply = Some(error(
       id.unwrap_or(Value::Null),
       INVALID_REQUEST,
@@ -162,20 +188,40 @@ async fn dispatch(ctx: &Ctx, message: Value) -> Handled {
   let Some(id) = id else {
     return handled;
   };
+  let modern = match stateless::check(&message, Some(headers)) {
+    Ok(modern) => modern,
+    Err(refusal) => {
+      handled.status = 400;
+      handled.reply = Some(refusal.to_json(&id));
+      return handled;
+    }
+  };
   let params = fields.get("params").cloned().unwrap_or(Value::Null);
-  let reply = match method {
+  let mut reply = match method {
     "initialize" => {
       handled.initialized = true;
       success(id, initialize_result(&params))
     }
+    "server/discover" => success(id, discovery()),
     "ping" => success(id, json!({})),
-    "tools/list" => success(
-      id,
-      json!({ "tools": TOOLS.iter().map(tools::Tool::to_json).collect::<Vec<_>>() }),
-    ),
+    "tools/list" if modern => success(id, stateless::cacheable(tool_list())),
+    "tools/list" => success(id, tool_list()),
     "tools/call" => call_tool(ctx, id, &params, &mut handled).await,
-    other => error(id, METHOD_NOT_FOUND, format!("Method not found: {other}")),
+    other => {
+      if modern {
+        // An older client takes a 404 for a server that is gone.
+        handled.status = 404;
+      }
+      error(
+        id,
+        METHOD_NOT_FOUND,
+        format!("Method not found: {other}. This server has tools: tools/list and tools/call."),
+      )
+    }
   };
+  if modern && let Some(result) = reply.get_mut("result") {
+    *result = stateless::complete(result.take());
+  }
   handled.reply = Some(reply);
   handled
 }
@@ -195,22 +241,6 @@ fn finish(status: u16, body: Option<&Value>, tool: Option<String>, session: bool
 }
 
 pub async fn handle(State(ctx): State<Arc<Ctx>>, headers: HeaderMap, body: Bytes) -> Response {
-  if let Some(version) = headers.get(PROTOCOL_HEADER) {
-    let known = version
-      .to_str()
-      .is_ok_and(|v| SUPPORTED_PROTOCOL_VERSIONS.contains(&v));
-    if !known {
-      let body = error(
-        Value::Null,
-        INVALID_REQUEST,
-        format!(
-          "Unsupported MCP-Protocol-Version. Supported: {}.",
-          SUPPORTED_PROTOCOL_VERSIONS.join(", ")
-        ),
-      );
-      return finish(400, Some(&body), None, false);
-    }
-  }
   let message: Value = match serde_json::from_slice(&body) {
     Ok(message) => message,
     Err(e) => {
@@ -232,7 +262,7 @@ pub async fn handle(State(ctx): State<Arc<Ctx>>, headers: HeaderMap, body: Bytes
       let mut tool = None;
       let mut session = false;
       for message in batch {
-        let handled = dispatch(&ctx, message).await;
+        let handled = dispatch(&ctx, message, &headers).await;
         tool = tool.or(handled.tool);
         session |= handled.initialized;
         replies.extend(handled.reply);
@@ -243,10 +273,14 @@ pub async fn handle(State(ctx): State<Arc<Ctx>>, headers: HeaderMap, body: Bytes
       finish(200, Some(&Value::Array(replies)), tool, session)
     }
     single => {
-      let handled = dispatch(&ctx, single).await;
-      let status = if handled.malformed { 400 } else { 200 };
+      let handled = dispatch(&ctx, single, &headers).await;
       match handled.reply {
-        Some(reply) => finish(status, Some(&reply), handled.tool, handled.initialized),
+        Some(reply) => finish(
+          handled.status,
+          Some(&reply),
+          handled.tool,
+          handled.initialized,
+        ),
         None => finish(202, None, handled.tool, false),
       }
     }
@@ -376,6 +410,43 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn a_client_without_a_handshake_is_served() {
+    let server = TestServer::start().await;
+    let ask = async |method: &str, params: Value| {
+      let mut message = request(1, method, params);
+      message["params"]["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": stateless::VERSION,
+        "io.modelcontextprotocol/clientCapabilities": {},
+      });
+      let mut post = server.post("/mcp", &message);
+      for (name, value) in stateless::headers_for(&message) {
+        post = post.header(name, value);
+      }
+      let response = post.send().await.expect("send");
+      let status = response.status().as_u16();
+      (status, response.json::<Value>().await.expect("json"))
+    };
+    let (status, found) = ask("server/discover", json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(found["result"]["resultType"], "complete");
+    assert!(found["result"]["instructions"].is_string());
+    let (_, list) = ask("tools/list", json!({})).await;
+    assert_eq!(
+      list["result"]["tools"].as_array().expect("tools").len(),
+      TOOLS.len()
+    );
+    assert_eq!(list["result"]["cacheScope"], "public");
+    let (_, call) = ask("tools/call", json!({ "name": "list_devices" })).await;
+    assert_eq!(
+      call["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+      "emufleet"
+    );
+    let (status, missing) = ask("resources/list", json!({})).await;
+    assert_eq!(status, 404);
+    assert_eq!(missing["error"]["code"], METHOD_NOT_FOUND);
+  }
+
+  #[tokio::test]
   async fn protocol_errors_are_json_rpc_errors() {
     let server = TestServer::start().await;
     let (_, _, missing) = rpc(&server, request(1, "resources/list", json!({}))).await;
@@ -423,6 +494,8 @@ mod tests {
       .await
       .expect("send");
     assert_eq!(bad_header.status(), 400);
+    let bad_header: Value = bad_header.json().await.expect("json");
+    assert_eq!(bad_header["error"]["data"]["requested"], "1999-01-01");
   }
 
   #[tokio::test]
