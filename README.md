@@ -149,9 +149,10 @@ builds for Linux on ARM or Windows on ARM.
 
 ## Privacy
 
-EmuFleet has no telemetry, analytics, crash reports or account. It connects
-only to Google for SDK downloads, to GitHub for updates, and to the proxies you
-add. [PRIVACY.md](PRIVACY.md) lists each connection.
+EmuFleet has no account, no telemetry and no ads. It connects to Google for the
+Android tools, to GitHub for updates, and to the proxies and VPNs that you add.
+See the [privacy policy](https://emufleet.com/privacy) and the
+[terms](https://emufleet.com/terms).
 
 ## Data folders
 
