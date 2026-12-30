@@ -277,9 +277,9 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
     api_status: () => ({
       enabled: true,
       running: true,
-      port: 7316,
-      url: "http://127.0.0.1:7316",
-      mcp_url: "http://127.0.0.1:7316/mcp",
+      port: 47321,
+      url: "http://127.0.0.1:47321",
+      mcp_url: "http://127.0.0.1:47321/mcp",
       token_present: true,
       token_path: "~/Library/Application Support/EmuFleet/api-token",
       error: null,
