@@ -22,8 +22,8 @@ export function DeviceFolderGroup({ deviceId }: { deviceId: string }) {
   const folder = useDeviceFolder(deviceId);
   if (!folder) return null;
 
-  const confirm = () =>
-    void confirmDeviceFolder(deviceId).catch((failure) =>
+  const confirm = (remove = false) =>
+    void confirmDeviceFolder(deviceId, remove).catch((failure) =>
       showErrorToast(t("folder.changeFailed"), messageOf(failure)),
     );
 
@@ -38,11 +38,11 @@ export function DeviceFolderGroup({ deviceId }: { deviceId: string }) {
   );
 }
 
-/** What there is to tell, and the one button that fixes it. */
+/** What there is to tell, and the button that fixes it. */
 function note(
   status: FolderStatus,
   t: TFunction,
-  confirm: () => void,
+  confirm: (remove?: boolean) => void,
   choose: () => void,
 ): ReactNode {
   switch (status.kind) {
@@ -88,7 +88,9 @@ function note(
         <Problem
           text={t("folder.empty")}
           fix={t("folder.copyBack")}
-          on={confirm}
+          on={() => confirm()}
+          other={t("folder.deleteToo")}
+          onOther={() => confirm(true)}
         />
       );
     case "large": {
@@ -100,7 +102,7 @@ function note(
             free: gigabytes(status.free),
           })}
           fix={t(fits ? "folder.copy" : "folder.copyWhatFits")}
-          on={confirm}
+          on={() => confirm()}
         />
       );
     }
@@ -112,7 +114,7 @@ function note(
             files: formatCount(status.count),
           })}
           fix={t("folder.retry")}
-          on={confirm}
+          on={() => confirm()}
         />
       );
     case "names":
@@ -123,7 +125,7 @@ function note(
             names: listOf(status, t),
           })}
           fix={t("folder.ok")}
-          on={confirm}
+          on={() => confirm()}
         />
       );
     case "unread":
@@ -131,7 +133,18 @@ function note(
         <Problem
           text={t("folder.unread", { names: listOf(status, t) })}
           fix={t("folder.ok")}
-          on={confirm}
+          on={() => confirm()}
+        />
+      );
+    case "staying":
+      return (
+        <Problem
+          text={t("folder.staying", {
+            count: status.count,
+            names: listOf(status, t),
+          })}
+          fix={t("folder.ok")}
+          on={() => confirm()}
         />
       );
   }
@@ -141,17 +154,28 @@ function Problem({
   text,
   fix,
   on,
+  other,
+  onOther,
 }: {
   text: string;
   fix: string;
   on: () => void;
+  other?: string;
+  onOther?: () => void;
 }) {
   return (
     <div role="alert" className="flex flex-col items-start gap-2 pb-1">
       <p className="break-words [overflow-wrap:anywhere]">{text}</p>
-      <Pill size="sm" onClick={on}>
-        {fix}
-      </Pill>
+      <div className="flex flex-wrap gap-2">
+        <Pill size="sm" onClick={on}>
+          {fix}
+        </Pill>
+        {other ? (
+          <Pill size="sm" tone="ghost" data-destructive="" onClick={onOther}>
+            {other}
+          </Pill>
+        ) : null}
+      </div>
     </div>
   );
 }

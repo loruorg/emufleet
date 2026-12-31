@@ -176,6 +176,12 @@ impl ConsolePool {
         "the device is not running, so it has no console port".to_string(),
       ));
     }
+    let _still = match verb {
+      Verb::SnapshotSave { .. } | Verb::SnapshotLoad { .. } => {
+        Some(crate::folder::hold_still(target.port).await)
+      }
+      _ => None,
+    };
     let line = verb.render();
     self
       .send_line(target, &line, timeout)

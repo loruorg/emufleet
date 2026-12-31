@@ -3,10 +3,11 @@
 
 use super::guest::{self, Said};
 use super::names;
+use super::state::Answer;
 use super::tree::Tree;
 use super::wire::{GoOn, Running};
 use crate::adb::serial::Serial;
-use notify::event::{AccessKind, AccessMode};
+use notify::event::{AccessKind, AccessMode, ModifyKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -24,8 +25,8 @@ pub enum Signal {
   Ended(bool),
   /// The setting changed.
   Wake,
-  /// The user said yes to what the folder asked.
-  Confirm,
+  /// What the user said to the question of the folder.
+  Answer(Answer),
 }
 
 /// A watch that ends this soon never worked: the image has no `inotifyd`.
@@ -33,38 +34,46 @@ const STILLBORN: Duration = Duration::from_secs(2);
 
 /// Watch the folder on the computer. Dropping the result ends it.
 pub fn computer(root: &Path, signals: Sender<Signal>) -> notify::Result<RecommendedWatcher> {
-  let base = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+  // macOS reports the real path, Windows the one that was asked for.
+  let mut roots = vec![root.to_path_buf()];
+  roots.extend(root.canonicalize());
   let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-    let matters = match event {
-      Ok(event) => is_change(event.kind) && takes_part(&base, &event.paths),
-      // The queue was too long, or a part went away: look at everything.
-      Err(_) => true,
-    };
-    if matters {
-      // The worker is gone when nobody listens.
-      let _ = signals.send(Signal::Changed);
+    // An error is a queue that was too long, or a part that went away.
+    if event.is_ok_and(|event| !matters(&roots, &event)) {
+      return;
     }
+    // The worker is gone when nobody listens.
+    let _ = signals.send(Signal::Changed);
   })?;
   watcher.watch(root, RecursiveMode::Recursive)?;
   Ok(watcher)
 }
 
-fn is_change(kind: EventKind) -> bool {
-  match kind {
-    EventKind::Access(access) => access == AccessKind::Close(AccessMode::Write),
-    _ => true,
+/// Whether an event can be about a file that takes part. In doubt it is.
+fn matters(roots: &[PathBuf], event: &notify::Event) -> bool {
+  if event.need_rescan() || event.paths.is_empty() {
+    return true;
   }
-}
-
-fn takes_part(base: &Path, paths: &[PathBuf]) -> bool {
-  paths.is_empty()
-    || paths.iter().any(|path| {
-      path.strip_prefix(base).map_or(true, |rel| {
-        !rel
-          .components()
-          .any(|part| names::stays_out(&part.as_os_str().to_string_lossy()))
-      })
-    })
+  if matches!(event.kind, EventKind::Access(access) if access != AccessKind::Close(AccessMode::Write))
+  {
+    return false;
+  }
+  event.paths.iter().any(|path| {
+    let Some(rel) = roots.iter().find_map(|root| path.strip_prefix(root).ok()) else {
+      return true;
+    };
+    if rel.as_os_str().is_empty() {
+      // The folder itself. That something in it changed comes with the name of
+      // that file too, so only its own removal or rename counts.
+      return matches!(
+        event.kind,
+        EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_))
+      );
+    }
+    !rel
+      .components()
+      .any(|part| names::stays_out(&part.as_os_str().to_string_lossy()))
+  })
 }
 
 /// The watch in Android, and the folders that it covers.
@@ -141,31 +150,97 @@ mod tests {
   use super::*;
   use std::sync::mpsc;
 
-  #[test]
-  fn a_change_on_the_computer_is_seen_and_a_hidden_one_is_not() {
-    let root = tempfile::tempdir().expect("root");
-    let (signals, seen) = mpsc::channel();
-    let _watch = computer(root.path(), signals).expect("watch");
-    // FSEvents can still report the creation of the folder itself.
+  /// Wait until the system has told all that it has to tell.
+  fn calm(seen: &mpsc::Receiver<Signal>) {
     while seen.recv_timeout(Duration::from_millis(700)).is_ok() {}
-    std::fs::write(root.path().join(".emufleet-1-1.part"), "x").expect("write");
-    let hidden = seen.recv_timeout(Duration::from_millis(500));
-    assert!(hidden.is_err(), "{hidden:?}");
-    std::fs::write(root.path().join("a.txt"), "x").expect("write");
-    assert_eq!(
-      seen.recv_timeout(Duration::from_secs(5)),
-      Ok(Signal::Changed)
-    );
   }
 
   #[test]
-  fn reading_a_file_is_no_change() {
-    assert!(!is_change(EventKind::Access(AccessKind::Read)));
-    assert!(is_change(EventKind::Access(AccessKind::Close(
-      AccessMode::Write
-    ))));
-    assert!(is_change(EventKind::Remove(
-      notify::event::RemoveKind::File
-    )));
+  fn a_change_on_the_computer_is_seen_and_a_hidden_one_is_not() {
+    let root = tempfile::tempdir().expect("root");
+    let sub = root.path().join("My photos");
+    std::fs::create_dir(&sub).expect("mkdir");
+    std::fs::write(sub.join("old.txt"), "x").expect("write");
+    let (signals, seen) = mpsc::channel();
+    let _watch = computer(root.path(), signals).expect("watch");
+    // FSEvents can still report the creation of the folder itself.
+    calm(&seen);
+
+    let part = root.path().join(".emufleet-1-1.part");
+    std::fs::write(&part, "x").expect("write");
+    let hidden = seen.recv_timeout(Duration::from_millis(700));
+    assert!(hidden.is_err(), "a hidden file: {hidden:?}");
+
+    type Change<'a> = (&'a str, Box<dyn Fn() -> io::Result<()> + 'a>);
+    let changes: Vec<Change> = vec![
+      (
+        "a new file",
+        Box::new(|| std::fs::write(root.path().join("a.txt"), "x")),
+      ),
+      (
+        "a changed file",
+        Box::new(|| std::fs::write(root.path().join("a.txt"), "more")),
+      ),
+      (
+        "a part that gets its name",
+        Box::new(|| std::fs::rename(&part, root.path().join("whole.txt"))),
+      ),
+      (
+        "a new file in a folder",
+        Box::new(|| std::fs::write(sub.join("b.txt"), "x")),
+      ),
+      (
+        "a rename in a folder",
+        Box::new(|| std::fs::rename(sub.join("b.txt"), sub.join("c.txt"))),
+      ),
+      (
+        "a removal in a folder",
+        Box::new(|| std::fs::remove_file(sub.join("old.txt"))),
+      ),
+      (
+        "a new folder",
+        Box::new(|| std::fs::create_dir(root.path().join("new"))),
+      ),
+    ];
+    for (what, change) in changes {
+      change().expect(what);
+      let told = seen.recv_timeout(Duration::from_secs(10));
+      assert_eq!(told, Ok(Signal::Changed), "{what}");
+      calm(&seen);
+    }
+  }
+
+  #[test]
+  fn the_folder_itself_counts_only_when_it_goes() {
+    use notify::event::{CreateKind, MetadataKind, RemoveKind, RenameMode};
+    let roots = [
+      PathBuf::from("/var/x/folder"),
+      PathBuf::from("/private/var/x/folder"),
+    ];
+    let event = |kind, path: &str| {
+      let event = notify::Event::new(kind).add_path(PathBuf::from(path));
+      matters(&roots, &event)
+    };
+    let touched = EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any));
+    for root in ["/var/x/folder", "/private/var/x/folder"] {
+      assert!(!event(touched, root));
+      assert!(!event(EventKind::Create(CreateKind::Folder), root));
+      assert!(event(EventKind::Remove(RemoveKind::Folder), root));
+      assert!(event(
+        EventKind::Modify(ModifyKind::Name(RenameMode::From)),
+        root
+      ));
+      let file = format!("{root}/sub/a.txt");
+      assert!(event(touched, &file));
+      assert!(!event(EventKind::Access(AccessKind::Read), &file));
+      assert!(event(
+        EventKind::Access(AccessKind::Close(AccessMode::Write)),
+        &file
+      ));
+      assert!(!event(touched, &format!("{root}/sub/.hidden/a.txt")));
+    }
+    assert!(event(touched, "/somewhere/else"), "in doubt it counts");
+    let rescan = notify::Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan);
+    assert!(matters(&roots, &rescan));
   }
 }

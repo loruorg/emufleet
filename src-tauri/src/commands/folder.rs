@@ -1,7 +1,7 @@
 //! The folder of this computer that an emulator has. The work is in
 //! [`crate::folder`].
 
-use crate::folder::{self, DeviceFolder};
+use crate::folder::{self, Answer, DeviceFolder};
 use std::path::Path;
 use tauri::AppHandle;
 
@@ -32,8 +32,18 @@ pub async fn set_device_folder(
 }
 
 /// Yes to what the folder asked: copy a large folder, copy the files back, or
-/// hide a message that was read.
+/// hide a message that was read. With `delete`, a folder that is empty on
+/// purpose deletes its files in Android too.
 #[tauri::command]
-pub async fn confirm_device_folder(app: AppHandle, id: String) -> Result<DeviceFolder, String> {
-  folder::confirm(&app, &id)
+pub async fn confirm_device_folder(
+  app: AppHandle,
+  id: String,
+  delete: Option<bool>,
+) -> Result<DeviceFolder, String> {
+  let answer = if delete.unwrap_or(false) {
+    Answer::Delete
+  } else {
+    Answer::Yes
+  };
+  folder::confirm(&app, &id, answer)
 }

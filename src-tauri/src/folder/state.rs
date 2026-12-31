@@ -50,6 +50,19 @@ pub enum Status {
     count: usize,
     names: Vec<String>,
   },
+  /// Deleted in Android, but this computer has no trash for them.
+  Staying {
+    count: usize,
+    names: Vec<String>,
+  },
+}
+
+/// What the user says to a question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+  Yes,
+  /// The folder is empty on purpose: delete its files in Android too.
+  Delete,
 }
 
 impl Status {
@@ -67,6 +80,13 @@ impl Status {
     }
   }
 
+  pub fn staying(all: &[String]) -> Self {
+    Self::Staying {
+      count: all.len(),
+      names: all.iter().take(NAMES).cloned().collect(),
+    }
+  }
+
   /// One sentence for a caller that has no interface. `None` when all is well.
   pub fn sentence(&self) -> Option<String> {
     Some(match self {
@@ -75,7 +95,7 @@ impl Status {
       Self::Gone => "The folder is not there. Connect its disk or choose another one.".into(),
       Self::Denied => "This computer does not let EmuFleet read the folder.".into(),
       Self::Empty => {
-        "The folder is empty now. Its files are still in Android. Call with confirm to copy them back."
+        "The folder is empty now. Its files are still in Android. Call with confirm to copy them back, or with delete_in_android to delete them there too."
           .into()
       }
       Self::TooMany { limit } => format!("The folder has more than {limit} files."),
@@ -92,6 +112,10 @@ impl Status {
       Self::Unread { names, .. } => {
         format!("EmuFleet cannot copy these files: {}", names.join(", "))
       }
+      Self::Staying { names, .. } => format!(
+        "Deleted in Android, but this computer has no trash for them, so they stay here: {}",
+        names.join(", ")
+      ),
     })
   }
 }

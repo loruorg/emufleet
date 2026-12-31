@@ -1,6 +1,6 @@
 /**
  * Fixture answers for the folder of an emulator, and the system's folder
- * dialog. `?folder=copying|one|gone|denied|empty|many|large|huge|full|names|unread`
+ * dialog. `?folder=copying|one|gone|denied|empty|many|large|huge|full|names|unread|staying`
  * shows the running device's folder in that state.
  */
 
@@ -50,6 +50,7 @@ const STATES: Record<string, FolderStatus> = {
     ],
   },
   unread: { kind: "unread", count: 1, names: ["Taxes/2024.pdf"] },
+  staying: { kind: "staying", count: 1, names: ["Photo.jpg"] },
 };
 
 const FILES: Record<string, Listing> = {

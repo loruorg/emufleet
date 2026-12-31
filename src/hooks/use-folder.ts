@@ -63,7 +63,15 @@ export async function setDeviceFolder(
   keep(await invoke<DeviceFolder>("set_device_folder", { id, path }));
 }
 
-/** Yes to what the folder asked. */
-export async function confirmDeviceFolder(id: string): Promise<void> {
-  keep(await invoke<DeviceFolder>("confirm_device_folder", { id }));
+/**
+ * Yes to what the folder asked. With `remove`, a folder that is empty on
+ * purpose deletes its files in Android too.
+ */
+export async function confirmDeviceFolder(
+  id: string,
+  remove = false,
+): Promise<void> {
+  keep(
+    await invoke<DeviceFolder>("confirm_device_folder", { id, delete: remove }),
+  );
 }

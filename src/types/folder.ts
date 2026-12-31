@@ -25,7 +25,9 @@ export type FolderStatus =
   | { kind: "full"; count: number }
   /** Names that one side cannot store. */
   | { kind: "names"; count: number; names: string[] }
-  | { kind: "unread"; count: number; names: string[] };
+  | { kind: "unread"; count: number; names: string[] }
+  /** Deleted in Android, but this computer has no trash for them. */
+  | { kind: "staying"; count: number; names: string[] };
 
 export interface DeviceFolder {
   deviceId: string;
