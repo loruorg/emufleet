@@ -7,10 +7,10 @@ use super::names;
 use super::plan::{self, Copy, Plan, Trust, Verdicts};
 use super::record::{self, Common, Record, Stat};
 use super::state::{Answer, Status};
-use super::steps::Progress;
+use super::steps::{Progress, SAME_SECOND};
 use super::tree::{Entry, Tree};
 use super::watch::{self, Signal};
-use super::wire::{self, Fault, Files};
+use super::wire::{Fault, Files};
 use super::{Link, manager};
 use crate::adb::serial::Serial;
 use sha2::{Digest, Sha256};
@@ -57,7 +57,7 @@ pub struct Session {
   pub(super) files: Files,
   pub(super) sdk: u32,
   /// Seconds that Android's clock is ahead.
-  ahead: i64,
+  pub(super) ahead: i64,
   pub(super) watch: Option<watch::Android>,
 }
 
@@ -94,11 +94,12 @@ pub struct Worker {
   /// What the user said to the present question.
   answer: Option<Answer>,
   /// Both sides knew the last common state when this round began.
-  trusted: bool,
-  /// Files that came to the computer and are not on its disk for sure yet.
-  pub(super) received: Vec<(String, PathBuf)>,
-  /// Android has changes that are not on its disk for sure yet.
-  pub(super) sent: bool,
+  pub(super) trusted: bool,
+  /// Files that the record calls known since the last commit. They may not be
+  /// on the disk of the computer yet.
+  pub(super) fresh: Vec<(String, PathBuf)>,
+  /// The same for Android.
+  pub(super) unsettled: bool,
   pub(super) progress: Option<Progress>,
   pub(super) committed: Instant,
   dirty: bool,
@@ -132,8 +133,8 @@ impl Worker {
       due: Instant::now(),
       answer: None,
       trusted: false,
-      received: Vec::new(),
-      sent: false,
+      fresh: Vec::new(),
+      unsettled: false,
       progress: None,
       committed: Instant::now(),
       dirty: false,
@@ -233,7 +234,7 @@ impl Worker {
     }
   }
 
-  fn look_again(&mut self, after: Duration) {
+  pub(super) fn look_again(&mut self, after: Duration) {
     self.due = self.due.min(Instant::now() + after);
   }
 
@@ -557,16 +558,16 @@ impl Worker {
   ///
   /// Without `whole` the mark stays, and with it the doubt.
   pub(super) fn commit(&mut self, record: &mut Record, path: &str, whole: bool) -> Io<()> {
-    let received = std::mem::take(&mut self.received);
-    let paths: Vec<PathBuf> = received.iter().map(|(_, path)| path.clone()).collect();
-    for ((key, _), durable) in received.iter().zip(host::make_durable(&paths)) {
+    let fresh = std::mem::take(&mut self.fresh);
+    let paths: Vec<PathBuf> = fresh.iter().map(|(_, path)| path.clone()).collect();
+    for ((key, _), durable) in fresh.iter().zip(host::make_durable(&paths)) {
       if !durable {
         record.files.remove(key);
       }
     }
-    if self.sent {
+    if self.unsettled {
       guest::settle(&self.serial, &|| self.link.go_on())?;
-      self.sent = false;
+      self.unsettled = false;
     }
     if whole {
       record.mark = self.write_mark(path)?;
@@ -713,6 +714,21 @@ impl Worker {
       &self.seen.android,
       &|common| common.android,
       &|time| clock + ahead - time,
+    );
+    // Copied in the second in which it was written: its next look comes when
+    // that second is over.
+    held.extend(
+      android
+        .files
+        .iter()
+        .filter(|(key, entry)| {
+          clock + ahead - entry.time <= SAME_SECOND
+            && record
+              .files
+              .get(*key)
+              .is_some_and(|common| common.again && common.android == entry.stat())
+        })
+        .map(|(key, _)| key.clone()),
     );
     if self.seen.at.is_none() || calm {
       let stats = |tree: &Tree| {
@@ -982,6 +998,7 @@ mod tests {
       },
       to: rel.to_string(),
       replaces: None,
+      keep_old: false,
     }
   }
 

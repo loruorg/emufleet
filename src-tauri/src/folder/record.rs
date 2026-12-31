@@ -25,6 +25,10 @@ pub struct Stat {
 pub struct Common {
   pub computer: Stat,
   pub android: Stat,
+  /// Android's file was so new that one more write in the same second would
+  /// not show. It is copied again a little later.
+  #[serde(default)]
+  pub again: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +220,7 @@ mod tests {
         Common {
           computer: stat(n, 0),
           android: stat(n, 0),
+          again: false,
         },
       );
     }

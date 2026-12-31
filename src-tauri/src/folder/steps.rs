@@ -5,7 +5,7 @@ use super::guest;
 use super::host::{self, Part};
 use super::manager;
 use super::names;
-use super::plan::{Copy, Plan, Removal};
+use super::plan::{CERTAIN, Copy, Plan, Removal};
 use super::record::{Common, Record, Stat};
 use super::state::Status;
 use super::tree::Entry;
@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 
 /// How often the record is written during a long copy.
 const COMMIT: Duration = Duration::from_secs(10);
+/// A file of Android that is older than this many seconds shows each change.
+pub const SAME_SECOND: i64 = 1;
 /// A shorter copy is not worth a message.
 const SHOW: Duration = Duration::from_millis(700);
 const BATCH_FILES: usize = 200;
@@ -52,13 +54,15 @@ impl Worker {
     let changes_android = !(plan.to_android.is_empty()
       && plan.move_android.is_empty()
       && plan.delete_android.is_empty());
-    self.sent |= changes_android || !plan.aside_android.is_empty();
+    // Also what an app wrote there can still be lost with the emulator.
+    self.unsettled = true;
 
     for key in &plan.forget {
       record.forget(key);
     }
-    for (key, common) in &plan.adopt {
+    for (key, rel, common) in &plan.adopt {
       record.keep(key, *common);
+      self.fresh.push((key.clone(), host::at(root, rel)));
     }
 
     let mut commands: Vec<String> = plan
@@ -133,7 +137,14 @@ impl Worker {
       match (found, step.other) {
         (Some(android), Some(computer)) if android == step.from.stat() => {
           record.forget(&step.was);
-          record.keep(&step.key, Common { computer, android });
+          record.keep(
+            &step.key,
+            Common {
+              computer,
+              android,
+              again: false,
+            },
+          );
         }
         _ => {
           self.changed(&step.key);
@@ -163,9 +174,10 @@ impl Worker {
             Common {
               computer: step.from.stat(),
               android,
+              again: false,
             },
           );
-          self.received.push((step.key.clone(), to));
+          self.fresh.push((step.key.clone(), to));
         }
         _ => {
           self.changed(&step.key);
@@ -221,7 +233,7 @@ impl Worker {
       if !sent[n] || !still {
         commands.push(format!("rm -f {}", crate::adb::shell::quote_arg(&waiting)));
       } else if copy.keep_old {
-        commands.extend(guest::place_empty(&waiting, &copy.to, now()));
+        commands.extend(guest::place_empty(&waiting, &copy.to, self.android_now()));
       } else if let Some(expected) = copy.replaces {
         commands.push(guest::place_over(&waiting, &copy.to, expected));
       } else {
@@ -246,8 +258,12 @@ impl Worker {
             Common {
               computer: copy.from.stat(),
               android,
+              again: false,
             },
           );
+          self
+            .fresh
+            .push((copy.key.clone(), host::at(root, &copy.from.rel)));
           self.later.remove(&copy.key);
           self.unread.remove(&copy.key);
         }
@@ -344,6 +360,7 @@ impl Worker {
 
   fn copy_to_computer(&mut self, root: &Path, copies: Vec<Copy>, record: &mut Record) -> Io<()> {
     for copy in copies {
+      let again = self.needs_another_look(&copy);
       match self.receive(root, &copy)? {
         Some(computer) => {
           record.keep(
@@ -351,10 +368,11 @@ impl Worker {
             Common {
               computer,
               android: copy.from.stat(),
+              again,
             },
           );
           self
-            .received
+            .fresh
             .push((copy.key.clone(), host::at(root, &copy.to)));
           self.later.remove(&copy.key);
           self.unread.remove(&copy.key);
@@ -366,6 +384,13 @@ impl Worker {
       self.commit_now_and_then(record)?;
     }
     Ok(())
+  }
+
+  /// Android tells times in seconds, so an app can write once more in the same
+  /// second and nothing shows it. Such a small file is copied again.
+  fn needs_another_look(&self, copy: &Copy) -> bool {
+    let stat = copy.from.stat();
+    copy.from.size <= CERTAIN && self.android_now() - stat.time <= SAME_SECOND
   }
 
   /// Bring one file to the computer. `None` when it did not work this time.
@@ -427,6 +452,10 @@ impl Worker {
     }
   }
 
+  fn android_now(&self) -> i64 {
+    now() + self.session.as_ref().map_or(0, |session| session.ahead)
+  }
+
   fn commit_now_and_then(&mut self, record: &mut Record) -> Io<()> {
     if self.committed.elapsed() < COMMIT {
       return Ok(());
@@ -457,17 +486,17 @@ impl Worker {
       .iter()
       .map(|removal| removal.entry.rel.clone())
       .collect();
-    let now = self.stat(&rels)?;
+    let there = self.stat(&rels)?;
     let going: Vec<&Removal> = gone
       .into_iter()
-      .zip(now)
+      .zip(there)
       .filter(|(removal, stat)| *stat == Some(removal.entry.stat()))
       .map(|(removal, _)| removal)
       .collect();
     // It can be the last copy, so it is put away and not deleted.
     let going_rels = going.iter().map(|removal| removal.entry.rel.as_str());
     self.command(
-      guest::put_away(going_rels, now())
+      guest::put_away(going_rels, self.android_now())
         .into_iter()
         .chain(dirs.iter().map(|rel| guest::remove_dir(rel))),
     )?;
@@ -692,6 +721,7 @@ mod tests {
       },
       to: rel.to_string(),
       replaces: None,
+      keep_old: false,
     }
   }
 

@@ -85,8 +85,8 @@ pub struct Removal {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
-  /// Same file on both sides, not in the record yet.
-  pub adopt: Vec<(String, Common)>,
+  /// Same file on both sides, not in the record yet: key and path here.
+  pub adopt: Vec<(String, String, Common)>,
   /// In the record, and on no side any more.
   pub forget: Vec<String>,
   /// Same size: only the contents can tell. Plan again with the answers.
@@ -201,7 +201,7 @@ pub fn plan(
     match (c, a, r) {
       (Some(c), Some(a), r) => {
         let c_changed = r.is_none_or(|r| r.computer != c.stat());
-        let a_changed = r.is_none_or(|r| r.android != a.stat());
+        let a_changed = r.is_none_or(|r| r.again || r.android != a.stat());
         // Whether one side made its version from the one that the other has.
         let up_follows =
           trust.computer && (!a_changed || (!trust.android && record.had(key, a.stat())));
@@ -227,6 +227,7 @@ pub fn plan(
         let both = Common {
           computer: c.stat(),
           android: a.stat(),
+          again: false,
         };
         if up_follows {
           plan.to_android.push(up());
@@ -235,7 +236,7 @@ pub fn plan(
         } else if verdicts.same.contains(key)
           || (same_size && (c.size == 0 || (c.size > CERTAIN && same_time(c.stat(), a.stat()))))
         {
-          plan.adopt.push((key.clone(), both));
+          plan.adopt.push((key.clone(), c.rel.clone(), both));
         } else if same_size && !verdicts.different.contains(key) {
           plan.compare.push(key.clone());
         } else if a.size == 0 {
@@ -449,6 +450,7 @@ mod tests {
             size: *size,
             time: *time,
           },
+          again: false,
         },
       );
     }
@@ -480,7 +482,7 @@ mod tests {
   }
 
   fn adopted(plan: &Plan) -> Vec<&str> {
-    plan.adopt.iter().map(|(key, _)| key.as_str()).collect()
+    plan.adopt.iter().map(|(key, _, _)| key.as_str()).collect()
   }
 
   fn gone(removals: &[Removal]) -> Vec<&str> {
@@ -652,6 +654,7 @@ mod tests {
           time: 20 * NANOS,
         },
         android: Stat { size: 2, time: 20 },
+        again: false,
       },
     );
     r.forget("old");
@@ -1035,5 +1038,21 @@ mod tests {
       assert!(plan.trash_computer.is_empty(), "{trust:?}");
       assert_eq!(keys(&plan.to_android), ["a"]);
     }
+  }
+
+  /// Android tells times in seconds: a second write can look like the first.
+  #[test]
+  fn a_file_that_was_copied_too_early_is_copied_again() {
+    let files = [("app.db", 4096, 10)];
+    let mut r = record(&files);
+    if let Some(common) = r.files.get_mut("app.db") {
+      common.again = true;
+    }
+    let plan = run(&computer(&files), &android(&files), &r, BOTH);
+    assert_eq!(keys(&plan.to_computer), ["app.db"]);
+    assert!(plan.aside_computer.is_empty());
+    // A rename or a deletion meanwhile is what it looks like.
+    let gone_there = run(&computer(&files), &Tree::default(), &r, BOTH);
+    assert_eq!(gone(&gone_there.trash_computer), ["app.db"]);
   }
 }
