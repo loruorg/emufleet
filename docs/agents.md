@@ -149,7 +149,7 @@ Do not print the token or put it in a file of the project.
 | Another program answers on the port | `emufleet api on --port 47400` |
 | Setup and the first device need more free disk | Free some space, or set `EMUFLEET_DATA_DIR` to a folder on a larger disk |
 | No device has the id or name | `emufleet call list_devices` |
-| No element shows this text | The error lists the texts. "System UI isn't responding" covers the app on a slow computer after a first boot: tap `Wait`, then your button |
+| No element shows this text | The error lists the texts. "System UI isn't responding" covers the app on a slow computer after a first boot: tap `Wait`, then your button. The `shell` command `settings put global hide_error_dialogs 1` hides such boxes |
 | The device is not ready for adb | `emufleet call wait_for_boot '{"device_id": "..."}'` |
 
 ## More
