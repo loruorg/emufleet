@@ -12,6 +12,9 @@ the rest.
    notes list the `feat`, `fix` and `perf` commit subjects since the last
    tag. Commit on main.
 2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+
+   For a new BareAPK, run `node scripts/pin-bareapk.mjs <version>` before the
+   tag and test it with Actions > Apps.
 3. The workflow stops at once when the tag and a manifest disagree or a
    signing secret is empty. Then it runs the pull request checks, builds the
    four targets into a draft release, writes the index files, attests every
