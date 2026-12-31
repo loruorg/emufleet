@@ -31,7 +31,12 @@
     },
     "first": {
       "size": "The first app also gets the Android files from Google, {{size}}, once.",
-      "noSize": "The first app also gets the Android files from Google, once."
+      "noSize": "The first app also gets the Android files from Google, once.",
+      "browser": "For web pages in apps it also gets Chrome for Testing, {{size}}.",
+      "browserMaybe": "Without Chrome, Chromium, Edge or Brave on this computer, it also gets Chrome for Testing, {{size}}.",
+      "browserLater": "The first app with web pages also gets Chrome for Testing from Google, {{size}}, once.",
+      "terms": "This accepts Google's terms for Chrome.",
+      "readTerms": "Read them"
     },
     "drop": {
       "add_one": "Drop to add",
@@ -95,6 +100,7 @@
     },
     "setup": {
       "running": "Getting Android ready",
+      "needs": "Getting what {{name}} needs",
       "failed": "Android is not ready yet",
       "fix": "Continue",
       "offline": "Waiting for a connection",

@@ -84,15 +84,37 @@ impl Fake {
     };
     let installed = !abis.is_empty() && abi.is_none_or(|abi| abis.iter().any(|a| a == abi));
     let size = (!installed).then_some(1000);
-    json!({ "installed": installed, "api": 34, "abis": abis, "download_size": size })
+    json!({
+      "installed": installed,
+      "api": 34,
+      "abis": abis,
+      "download_size": size,
+      "browser": self.browser(),
+    })
+  }
+
+  /// `no browser` is a computer without one, and `no build` one that Google
+  /// makes none for.
+  fn browser(&self) -> Value {
+    let is_missing = self.plan("no browser") && !self.data.join("browser").exists();
+    let reason = match (is_missing, self.plan("no build")) {
+      (false, _) => Value::Null,
+      (true, true) => json!("unsupported"),
+      (true, false) => json!("missing"),
+    };
+    let size = (reason == "missing").then_some(200);
+    json!({ "installed": !is_missing, "reason": reason, "download_size": size, "terms": "https://terms" })
   }
 
   fn set_up(&self, abi: Option<&str>) -> Value {
+    if !self.plan("browser fails") {
+      std::fs::write(self.data.join("browser"), "").expect("browser");
+    }
     let mut abis = self.got().unwrap_or_else(|| vec!["arm64-v8a".to_string()]);
     let news = abi.filter(|abi| !self.plan("only arm") && !abis.iter().any(|a| a == abi));
     abis.extend(news.map(str::to_string));
     std::fs::write(self.data.join("got"), json!(abis).to_string()).expect("got");
-    json!({ "installed": true, "api": 34, "abis": abis })
+    json!({ "installed": true, "api": 34, "abis": abis, "browser": self.browser() })
   }
 
   /// `hold <method>` keeps an answer back until the word is gone, and `hold
@@ -153,6 +175,11 @@ impl Fake {
           json!({ "event": "unpack", "name": "a", "done": 1, "total": 1 }),
         ] {
           say(&json!({ "request": id, "event": step }));
+        }
+        if self.plan("browser fails") {
+          let words = "cannot download https://storage.googleapis.com/chrome.zip: no route to host";
+          let end = json!({ "event": "finished", "warning": words });
+          say(&json!({ "request": id, "event": end }));
         }
         if self.plan("slow setup") {
           *self.setup.lock().expect("setup") = Some(id.clone());
@@ -2279,4 +2306,136 @@ async fn a_preparation_leaves_nothing_in_the_temp_folder() {
       !left.iter().any(|file| exists(Path::new(file)))
     })
     .await;
+}
+
+// ---------------------------------------------------------------------------
+// Web pages
+// ---------------------------------------------------------------------------
+
+impl Bench {
+  /// The app shows a web page, and BareAPK finds no browser for it.
+  async fn shows_a_page(&self, app: &App) {
+    let event = json!({ "event": "needs", "what": "browser", "message": "It needs a browser." });
+    self.fake(&app.id, "fake", event).await;
+  }
+
+  fn starts(&self) -> usize {
+    self.seen("start").len()
+  }
+}
+
+#[tokio::test]
+async fn an_app_with_a_web_page_gets_a_browser_and_opens_again() {
+  let bench = Bench::new();
+  bench.plan("no browser");
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  assert!(bench.downloads().is_empty(), "no page, no browser");
+
+  bench.shows_a_page(&app).await;
+  bench
+    .wait_for("it does not open again", |b| b.starts() == 2)
+    .await;
+  let open = |app: &App| app.state == AppState::Running && !app.setting_up;
+  bench.until(&app.id, "it is not open", open).await;
+  assert_eq!(bench.downloads(), [None]);
+  assert_eq!(bench.told_setting_up(&app.id), [false, true, false]);
+  assert_eq!(bench.engine.status().await.browser_bytes, None);
+
+  // The browser is here now, so another page changes nothing.
+  bench.shows_a_page(&app).await;
+  bench.wait_a_moment().await;
+  assert_eq!((bench.starts(), bench.downloads().len()), (2, 1));
+}
+
+#[tokio::test]
+async fn a_new_computer_gets_the_browser_with_the_android_files() {
+  let bench = Bench::new();
+  bench.plan("no platform, no browser");
+  let status = bench.engine.status().await;
+  assert_eq!(
+    (status.browser_bytes, status.browser_terms.as_deref()),
+    (Some(200), Some("https://terms"))
+  );
+  let app = bench.dropped(bench.apk()).await;
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert_eq!(bench.downloads(), [None]);
+  bench.engine.open(&app.id).await.expect("open");
+  bench.shows_a_page(&app).await;
+  bench.wait_a_moment().await;
+  assert_eq!((bench.starts(), bench.downloads().len()), (1, 1));
+}
+
+#[tokio::test]
+async fn a_browser_that_did_not_come_holds_back_only_the_app_that_needs_it() {
+  let bench = Bench::new();
+  bench.plan("no browser, browser fails");
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  bench.shows_a_page(&app).await;
+  let is_waiting = |setup: &Setup| matches!(setup, Setup::Running { offline: true, .. });
+  bench
+    .wait_for("no word about the network", |b| {
+      b.setups().last().is_some_and(is_waiting)
+    })
+    .await;
+  assert!(bench.is_setting_up(&app));
+  assert_eq!(bench.starts(), 1);
+  let other = bench
+    .engine
+    .add(vec![bench.native('b', &["arm64-v8a"])], true);
+  let other = other.await.expect("other").app;
+  assert!(!other.setting_up);
+  bench.engine.open(&other.id).await.expect("open other");
+
+  bench.plan("no browser");
+  bench.engine.start_setup(true, None).expect("again");
+  bench
+    .wait_for("it does not open again", |b| b.starts() == 3)
+    .await;
+  bench
+    .until(&app.id, "it is not open", |a| a.state == AppState::Running)
+    .await;
+}
+
+#[tokio::test]
+async fn an_app_stays_closed_when_a_person_stops_the_download_of_its_browser() {
+  let bench = Bench::new();
+  bench.plan("no browser, slow setup");
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  bench.shows_a_page(&app).await;
+  bench.asked("setup").await;
+  bench
+    .until(&app.id, "it is not closed", |a| {
+      a.state == AppState::Stopped
+    })
+    .await;
+  bench.engine.cancel_setup();
+  assert_eq!(bench.setup_ends().await, Setup::Idle);
+  bench.wait_a_moment().await;
+  assert_eq!(bench.starts(), 1);
+  assert!(!bench.is_setting_up(&app));
+}
+
+#[tokio::test]
+async fn a_computer_that_no_browser_is_made_for_is_told() {
+  let bench = Bench::new();
+  bench.plan("no browser, no build");
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  bench.shows_a_page(&app).await;
+  let told = |b: &Bench| {
+    let heard = b.ears.heard.lock().expect("ears");
+    heard.iter().any(|change| {
+      matches!(change, Change::Problem(problem)
+        if problem.app_id.as_deref() == Some(app.id.as_str())
+          && problem.failure.kind == FailureKind::Unsupported
+          && problem.failure.message == "It needs a browser.")
+    })
+  };
+  bench.wait_for("nobody is told", told).await;
+  assert!(bench.downloads().is_empty());
+  let app = bench.engine.app(&app.id).expect("app");
+  assert_eq!(app.state, AppState::Running);
 }

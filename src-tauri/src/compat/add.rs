@@ -78,6 +78,7 @@ impl Engine {
       on_devices: BTreeMap::new(),
       abis: facts.abis,
       waits_for_open: !set_up,
+      needs_browser: false,
       copies: if is_new {
         vec![Entry::new(new_entry_id(), Options::default())]
       } else {

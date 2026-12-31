@@ -152,6 +152,18 @@ const SCENES = [
     wait: 600,
   },
   {
+    name: "apps-browser-note",
+    query: "scene=fleet&compat=no-browser",
+    act: tab("Add"),
+    wait: 1200,
+  },
+  {
+    name: "apps-browser",
+    query: "scene=fleet&compat=no-browser&hold=0.5",
+    act: openApp("Weather"),
+    wait: 4500,
+  },
+  {
     name: "apps-crash",
     query: "scene=fleet&compat=fails",
     act: openApp("Maps"),

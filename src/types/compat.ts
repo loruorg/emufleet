@@ -127,6 +127,10 @@ export interface CompatStatus {
   supported: boolean;
   /** Bytes that setup downloads. Null when it is not known (offline). */
   downloadBytes: number | null;
+  /** Bytes of the browser that comes along for web pages. Null when one is here. */
+  browserBytes: number | null;
+  /** The address of its terms. */
+  browserTerms: string | null;
   /** Bytes on the disk after setup. */
   installedBytes: number | null;
   freeBytes: number | null;

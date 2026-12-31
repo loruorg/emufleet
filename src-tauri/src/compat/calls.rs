@@ -100,6 +100,43 @@ pub struct Platform {
   pub abis: Vec<String>,
   #[serde(default)]
   pub download_size: Option<u64>,
+  /// `None` from a program that does not get one.
+  #[serde(default)]
+  pub browser: Option<Browser>,
+}
+
+impl Platform {
+  /// Apps can show web pages.
+  pub fn has_browser(&self) -> bool {
+    self
+      .browser
+      .as_ref()
+      .is_none_or(|browser| browser.installed)
+  }
+
+  /// The browser that setup gets next to what else is missing.
+  pub fn browser_to_get(&self) -> Option<&Browser> {
+    self
+      .browser
+      .as_ref()
+      .filter(|browser| !browser.installed && browser.reason.as_deref() != Some("unsupported"))
+  }
+}
+
+/// The browser that shows the web pages of apps: one of the computer, or the
+/// one that setup got.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Browser {
+  pub installed: bool,
+  /// `missing`, `outdated`, or `unsupported` when there is none for this
+  /// computer.
+  #[serde(default)]
+  pub reason: Option<String>,
+  #[serde(default)]
+  pub download_size: Option<u64>,
+  /// The address of its terms.
+  #[serde(default)]
+  pub terms: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -154,6 +191,12 @@ pub enum Event {
     number: u32,
     files: Vec<PathBuf>,
   },
+  /// The app needs something that is not here, see [`super::browser`].
+  Needs {
+    what: String,
+    #[serde(default)]
+    message: String,
+  },
   Ended(Ended),
   /// Among them `open_url`: a session with a window opens the address by
   /// itself.
@@ -205,6 +248,20 @@ pub fn setup_needed() -> Failure {
     FailureKind::SetupNeeded,
     "EmuFleet has to download what Android apps need, once.",
   )
+}
+
+/// Setup has ended without the browser that an app needs. `reason` is what
+/// BareAPK said.
+pub fn no_browser(reason: &str) -> Failure {
+  let failure = if is_network(reason) {
+    Failure::new(
+      FailureKind::Network,
+      "The browser for web pages could not be downloaded from Google. Check the internet connection and try again.",
+    )
+  } else {
+    Failure::other("The browser for web pages could not be set up. Try again.")
+  };
+  failure.detail(reason)
 }
 
 /// The program is not there any more.

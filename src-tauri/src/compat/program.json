@@ -4,6 +4,10 @@
     "download": 705115396,
     "installed": 370000000
   },
+  "browser": {
+    "download": 209000000,
+    "terms": "https://www.google.com/chrome/terms/"
+  },
   "files": {
     "aarch64-apple-darwin": {
       "sha256": "e6803cd64b755e77ff570efc4da3b8ce2ae537e8184c83eecc62ac6cf0370cc2",

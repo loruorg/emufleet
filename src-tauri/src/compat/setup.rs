@@ -160,6 +160,17 @@ impl Engine {
     } else {
       platform.download_size.unwrap_or(android.download)
     };
+    // Without the program nobody knows yet if a browser is here.
+    let (browser_bytes, browser_terms) = if has_program {
+      let browser = platform.browser_to_get();
+      (
+        browser.and_then(|browser| browser.download_size),
+        browser.and_then(|browser| browser.terms.clone()),
+      )
+    } else {
+      let browser = &pins().browser;
+      (Some(browser.download), Some(browser.terms.clone()))
+    };
     let root = self.folders.root().to_path_buf();
     Status {
       ready: platform.installed,
@@ -169,6 +180,8 @@ impl Engine {
       } else {
         program_bytes + android_bytes
       }),
+      browser_bytes,
+      browser_terms,
       installed_bytes: Some(android.installed),
       free_bytes: blocking(move || free_space_bytes(&root))
         .await
@@ -257,6 +270,7 @@ impl Engine {
     let mut platform = calls::platform(&driver, None).await?;
     let mut asked: Vec<&'static str> = Vec::new();
     let mut is_first = true;
+    let mut warning: Option<String> = None;
     loop {
       let mut there = platform.abis.clone();
       if platform.installed {
@@ -267,8 +281,12 @@ impl Engine {
       }
       let mut abi = self.next_abi(&there, &asked);
       if platform.installed {
-        if abi.is_none() {
+        if abi.is_none() && !self.lacks_browser(&platform) {
           return Ok(());
+        }
+        // Each download has the browser with it.
+        if abi.is_none() && !is_first {
+          return Err(calls::no_browser(&warning.unwrap_or_default()));
         }
         // The apps that can open now do not wait for the others.
         let engine = self.clone();
@@ -286,7 +304,7 @@ impl Engine {
         return Err(stopped());
       }
       asked.extend(abi);
-      platform = self.download(&driver, abi, cancel, steps).await?;
+      (platform, warning) = self.download(&driver, abi, cancel, steps).await?;
       is_first = false;
     }
   }
@@ -304,19 +322,27 @@ impl Engine {
     }
   }
 
-  /// Get the Android files, or the libraries for one more processor type.
+  /// Get the Android files, or the libraries for one more processor type, and
+  /// the browser when there is none. Answers also why something is not there.
   async fn download(
     &self,
     driver: &Driver,
     abi: Option<&str>,
     cancel: &CancellationToken,
     steps: &Steps,
-  ) -> Result<Platform, Failure> {
+  ) -> Result<(Platform, Option<String>), Failure> {
     let android = pins().android;
-    let size = calls::platform(driver, abi).await?.download_size;
-    self
-      .check_space(size.unwrap_or(android.download) + android.installed)
-      .await?;
+    let before = calls::platform(driver, abi).await?;
+    let files = if before.installed {
+      0
+    } else {
+      before.download_size.unwrap_or(android.download) + android.installed
+    };
+    // The browser is on the disk packed and unpacked for a moment.
+    let browser = before
+      .browser_to_get()
+      .map_or(0, |browser| browser.download_size.unwrap_or_default() * 4);
+    self.check_space(files + browser).await?;
     if cancel.is_cancelled() {
       return Err(Failure::cancelled("The download was stopped."));
     }
@@ -324,11 +350,23 @@ impl Engine {
     let setup = calls::setup(driver, abi, sender);
     tokio::pin!(setup);
     let mut is_stopped = false;
+    let mut warning = None;
     loop {
       tokio::select! {
         // The request goes out before anything can cancel it.
         biased;
-        result = &mut setup => return result,
+        result = &mut setup => {
+          // The last word can come together with the answer.
+          while let Ok(event) = events.try_recv() {
+            if let Ok(SetupEvent::Finished { warning: said }) = serde_json::from_value(event) {
+              warning = said;
+            }
+          }
+          if let Some(warning) = &warning {
+            log::warn!("setup: {warning}");
+          }
+          return result.map(|platform| (platform, warning));
+        }
         Some(event) = events.recv() => match serde_json::from_value(event) {
           Ok(SetupEvent::Download { done, total }) => self.step(steps, Stage::Download, done, total),
           Ok(SetupEvent::Verify { done, total }) => self.step(steps, Stage::Verify, done, total),
@@ -344,11 +382,7 @@ impl Engine {
             offline: false,
           }),
           Ok(SetupEvent::Prepare) => self.step(steps, Stage::Prepare, 0, 0),
-          Ok(SetupEvent::Finished { warning }) => {
-            if let Some(warning) = warning {
-              log::warn!("setup: {warning}");
-            }
-          }
+          Ok(SetupEvent::Finished { warning: said }) => warning = said,
           Ok(SetupEvent::Other) => {}
           Err(error) => log::warn!("a step of setup cannot be read: {error}"),
         },

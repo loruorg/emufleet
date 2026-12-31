@@ -100,6 +100,9 @@ pub struct Package {
   /// An agent added this build, so it runs only when somebody opens it.
   #[serde(default)]
   pub waits_for_open: bool,
+  /// It has shown web pages, so it needs a browser.
+  #[serde(default)]
+  pub needs_browser: bool,
   pub copies: Vec<Entry>,
 }
 
@@ -341,7 +344,11 @@ impl Library {
       {
         Some(known) => {
           let copies = std::mem::take(&mut known.copies);
-          *known = Package { copies, ..package };
+          *known = Package {
+            copies,
+            needs_browser: known.needs_browser,
+            ..package
+          };
         }
         None => contents.packages.push(package),
       }
@@ -525,6 +532,11 @@ impl Library {
     self.note_build(package, build, |known| known.prepared = true);
   }
 
+  /// An app has shown a web page.
+  pub fn needs_browser(self: &Arc<Self>, package: &str, build: Build) {
+    self.note_build(package, build, |known| known.needs_browser = true);
+  }
+
   /// Remember when an emulator got a build.
   pub fn is_on_device(self: &Arc<Self>, package: &str, build: Build, device: &str, at: String) {
     self.note_build(package, build, |known| {
@@ -641,6 +653,7 @@ mod tests {
       on_devices: BTreeMap::new(),
       abis: None,
       waits_for_open: false,
+      needs_browser: false,
       copies: ids
         .iter()
         .enumerate()

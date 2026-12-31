@@ -6,13 +6,20 @@ import { setupFraction } from "@/components/onboarding/apps-progress";
 import { openSetup, useLayerState } from "@/components/onboarding/store";
 import { Pill } from "@/components/phone/screen";
 import { Meter } from "@/components/ui/states";
-import { useCompatApp, useCompatStatus } from "@/hooks/use-compat";
+import {
+  useCompatApp,
+  useCompatApps,
+  useCompatStatus,
+} from "@/hooks/use-compat";
 import { formatPercent } from "@/lib/format";
 
 /** On the Apps tab while the Android files come, or when they did not. */
 export function SetupLine() {
   const { t } = useTranslation();
-  const setup = useCompatStatus()?.setup;
+  const status = useCompatStatus();
+  const setup = status?.setup;
+  // Android is ready, and one app waits for more.
+  const waiting = useCompatApps().find((app) => app.settingUp);
   const layer = useLayerState();
   const next = useCompatApp(layer.appId);
   if (layer.opened) return null;
@@ -23,7 +30,9 @@ export function SetupLine() {
       ? t("compat.setup.offline")
       : next
         ? t("compat.setup.opens", { name: next.name })
-        : t("compat.setup.running");
+        : status?.ready && waiting
+          ? t("compat.setup.needs", { name: waiting.name })
+          : t("compat.setup.running");
     return (
       <div className="px-4 pb-5">
         <button

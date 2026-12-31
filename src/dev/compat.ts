@@ -12,6 +12,7 @@
  * - `long`: names of every length and script, and the longest of the rest
  * - `one`, `many`: a library of 1 app, or of 120
  * - `plain`: no app has an icon yet
+ * - `no-browser`: this computer has no browser, and an app that opens needs one
  * - `setup`: the Android files are missing
  * - `downloading`: setup runs, and `?hold=0.4` freezes it there
  * - `cut-off`: the connection is lost at 30 %, and setup waits for it
@@ -45,6 +46,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const HOUR = 3_600_000;
 const DOWNLOAD_BYTES = 739_000_000;
 const INSTALLED_BYTES = 230_000_000;
+const BROWSER_BYTES = 201_509_367;
 
 const OPTIONS: CompatOptions = {
   target: { kind: "computer" },
@@ -204,6 +206,7 @@ export function compatHandlers(
 
   let setup: CompatSetup = { state: "idle" };
   let ready = !fresh && !missing;
+  let lacksBrowser = has("no-browser") || fresh;
   let abis = ["arm64-v8a", "armeabi-v7a"];
   let run = 0;
 
@@ -223,6 +226,8 @@ export function compatHandlers(
     ready,
     supported: true,
     downloadBytes: offline ? null : ready ? 0 : DOWNLOAD_BYTES,
+    browserBytes: lacksBrowser ? BROWSER_BYTES : null,
+    browserTerms: lacksBrowser ? "https://www.google.com/chrome/terms/" : null,
     installedBytes: INSTALLED_BYTES,
     freeBytes: diskFull ? 310_000_000 : 212_000_000_000,
     abis,
@@ -239,7 +244,8 @@ export function compatHandlers(
     run += 1;
     const mine = run;
     const live = () => run === mine;
-    const total = abi ? 46_000_000 : DOWNLOAD_BYTES;
+    const browser = lacksBrowser ? BROWSER_BYTES : 0;
+    const total = browser + (abi ? 46_000_000 : ready ? 0 : DOWNLOAD_BYTES);
     if (diskFull)
       return fail("disk_space", "Setup needs 2 GB and this disk has 310 MB.");
     await sendSetup({
@@ -288,9 +294,21 @@ export function compatHandlers(
     }
     if (!live()) return;
     ready = true;
+    lacksBrowser = false;
     if (abi) abis = [...abis, abi];
     await sendSetup({ state: "done" });
     await waiting(false);
+  }
+
+  /** The app shows a web page: it closes, gets a browser and opens again. */
+  async function bringBrowser(app: CompatApp) {
+    await sleep(700);
+    app.state = "stopped";
+    app.settingUp = true;
+    await send(app);
+    await runSetup(null);
+    app.state = "running";
+    await send(app);
   }
 
   /** What an app needs is on its way, or here. */
@@ -422,6 +440,7 @@ export function compatHandlers(
       app.needsRestart = false;
       app.lastOpenedAt = Date.now();
       await send(app);
+      if (lacksBrowser) void bringBrowser(app);
       return null;
     },
     compat_close: async (args) => {

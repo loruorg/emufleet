@@ -283,6 +283,10 @@ pub struct Status {
   pub ready: bool,
   pub supported: bool,
   pub download_bytes: Option<u64>,
+  /// Bytes of the browser that comes along, when this computer has none.
+  pub browser_bytes: Option<u64>,
+  /// The address of its terms.
+  pub browser_terms: Option<String>,
   pub installed_bytes: Option<u64>,
   pub free_bytes: Option<u64>,
   pub abis: Vec<String>,

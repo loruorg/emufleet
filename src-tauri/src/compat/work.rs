@@ -11,6 +11,7 @@
 //! stopped it. So it outlives a quit, a crash and a failure.
 
 use super::abi;
+use super::calls::Platform;
 use super::engine::{Engine, lock};
 use super::library::{Found, Package};
 use super::model::{Failure, FailureKind, Setup, Stage, Target};
@@ -194,11 +195,13 @@ impl Engine {
     if is_elsewhere || !matches!(self.setup.state(), Setup::Running { .. }) {
       return false;
     }
-    let there = lock(&self.setup.platform)
-      .as_ref()
-      .map(|platform| platform.abis.clone());
-    let is_first = there.is_none();
-    let there = there.unwrap_or_else(|| vec![abi::FIRST.to_string()]);
+    let platform = lock(&self.setup.platform).clone();
+    let is_first = platform.is_none();
+    let waits_for_browser = |platform: &Platform| platform.browser_to_get().is_some();
+    if found.package.needs_browser && platform.as_ref().is_some_and(waits_for_browser) {
+      return true;
+    }
+    let there = platform.map_or_else(|| vec![abi::FIRST.to_string()], |platform| platform.abis);
     match abi::missing(found.package.machine_code(), &there) {
       None => is_first,
       Some(abi) => self.gets(&found.package, abi),

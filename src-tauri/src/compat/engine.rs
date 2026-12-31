@@ -468,5 +468,6 @@ fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> 
     abis: None,
     // Nobody knows any more who has added it.
     waits_for_open: true,
+    needs_browser: false,
   })
 }

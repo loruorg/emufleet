@@ -41,6 +41,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 pub struct Pins {
   pub version: String,
   pub android: AndroidFiles,
+  pub browser: PinnedBrowser,
   /// The archive for each Rust target. Empty in a build that was made before
   /// the release.
   files: BTreeMap<String, Pin>,
@@ -51,6 +52,14 @@ pub struct Pins {
 pub struct AndroidFiles {
   pub download: u64,
   pub installed: u64,
+}
+
+/// The browser that BareAPK gets for a computer without one, as far as it has
+/// to be known before BareAPK is here.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PinnedBrowser {
+  pub download: u64,
+  pub terms: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

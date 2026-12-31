@@ -1,6 +1,7 @@
 //! Open and close an app, follow it while it runs, and change its options.
 
 use super::apk;
+use super::browser::BROWSER;
 use super::calls::{self, Ended, Event, Start};
 use super::driver::{Driver, Events};
 use super::engine::{Engine, blocking};
@@ -284,6 +285,13 @@ impl Engine {
           tauri::async_runtime::spawn(async move {
             engine.install(&driver, &session, number, files).await;
           });
+        }
+        Event::Needs { what, message } if what == BROWSER => {
+          let (engine, found) = (self.clone(), found.clone());
+          tauri::async_runtime::spawn(engine.bring_browser(found, message));
+        }
+        Event::Needs { what, message } => {
+          log::info!("{} needs {what}: {message}", found.package.package);
         }
         Event::Ended(ended) => return failure_of(ended, log),
         Event::Other => {}

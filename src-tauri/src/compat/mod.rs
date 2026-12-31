@@ -15,6 +15,7 @@
 //!   [`setup`] hold its longer parts.
 //! - [`abi`]: which libraries an app needs that are not there.
 //! - [`adb`]: the address of an app for adb and Appium.
+//! - [`browser`]: an app that shows web pages.
 //! - [`route`]: an app behind a proxy or VPN.
 //! - [`prepare`]: makes the first start of an app fast.
 //! - [`host`]: the windows and the emulators.
@@ -23,6 +24,7 @@ pub mod abi;
 pub mod adb;
 pub mod add;
 pub mod apk;
+pub mod browser;
 pub mod calls;
 pub mod driver;
 pub mod engine;

@@ -278,7 +278,11 @@ export function useOpenAfterSetup() {
   const { t } = useTranslation();
   const { setTab } = useShell();
   const { subject, opened, hidden, appId } = useLayerState();
-  const ready = useCompatStatus()?.ready ?? null;
+  const status = useCompatStatus();
+  const ready = status?.ready ?? null;
+  const isDone = status?.setup.state === "done";
+  const waits = useCompatApp(appId)?.settingUp === true;
+  const waited = useRef<string | null>(null);
   const filled = useCompatApps().length > 0;
   const before = useRef(ready);
 
@@ -303,4 +307,13 @@ export function useOpenAfterSetup() {
       setTab("apps");
     }
   }, [ready, appId, subject, opened, hidden, filled, setTab, t]);
+
+  // Android was ready before, and this app has waited for more.
+  useEffect(() => {
+    const had = waited.current;
+    waited.current = waits ? appId : null;
+    if (!appId || waits || had !== appId || !ready || !isDone) return;
+    closeSetup();
+    void openApp(appId);
+  }, [appId, waits, ready, isDone]);
 }
