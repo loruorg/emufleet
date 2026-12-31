@@ -255,6 +255,13 @@ impl Part {
     if look(target)? != expected {
       return Ok(false);
     }
+    // A script that was changed in Android can still run here.
+    #[cfg(unix)]
+    if expected.is_some() {
+      self
+        .file
+        .set_permissions(fs::metadata(target)?.permissions())?;
+    }
     fs::rename(&self.path, target)?;
     Ok(true)
   }
@@ -425,6 +432,21 @@ mod tests {
       Some((5, 1_700_000_000_000_000_000))
     );
     assert_eq!(fs::read_dir(root.path()).expect("dir").count(), 1);
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn a_replaced_file_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().expect("root");
+    write(root.path(), "run.sh", "old");
+    let target = root.path().join("run.sh");
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o750)).expect("chmod");
+    let expected = look(&target).expect("look");
+    let part = Part::beside(&target).expect("part");
+    assert!(part.finish(&target, 5, expected).expect("finish"));
+    let mode = fs::metadata(&target).expect("meta").permissions().mode();
+    assert_eq!(mode & 0o777, 0o750);
   }
 
   #[test]

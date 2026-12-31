@@ -2,11 +2,12 @@
 //! thread that sleeps until a side changes.
 
 use super::guest::{self, RESERVE};
-use super::host::{self, Part, Unreadable};
+use super::host::{self, Unreadable};
 use super::names;
 use super::plan::{self, Copy, Plan, Removal, Trust, Verdicts};
 use super::record::{self, Common, Record, Stat};
 use super::state::Status;
+use super::steps::Progress;
 use super::tree::{Entry, Tree};
 use super::watch::{self, Signal};
 use super::wire::{self, Fault, Files};
@@ -37,10 +38,6 @@ const LOOK: Duration = Duration::from_secs(2);
 const SAFETY: Duration = Duration::from_secs(60);
 /// The same, when a side has no way to say so.
 const UNWATCHED: Duration = Duration::from_secs(10);
-/// How often the record is written during a long copy.
-const COMMIT: Duration = Duration::from_secs(3);
-/// A shorter copy is not worth a message.
-const SHOW: Duration = Duration::from_millis(700);
 /// After this many watches that ended at once, there is no watch.
 const MAX_STILLBORN: usize = 3;
 const RETRY: Duration = Duration::from_secs(30);
@@ -50,18 +47,16 @@ const LONGEST_RETRY: Duration = Duration::from_secs(600);
 const LARGE: u64 = 5_000_000_000;
 /// Below this the free space is not asked for.
 const SMALL: u64 = 16 * 1024 * 1024;
-const BATCH_FILES: usize = 200;
-const BATCH_BYTES: u64 = 32 * 1024 * 1024;
 
-type Io<T> = io::Result<T>;
+pub type Io<T> = io::Result<T>;
 
 /// The connections to one emulator.
-struct Session {
-  files: Files,
-  sdk: u32,
+pub struct Session {
+  pub(super) files: Files,
+  pub(super) sdk: u32,
   /// Seconds that Android's clock is ahead.
   ahead: i64,
-  watch: Option<watch::Android>,
+  pub(super) watch: Option<watch::Android>,
 }
 
 /// Files seen in the last look, to know which ones are still being written.
@@ -72,24 +67,16 @@ struct Seen {
   android: HashMap<String, Stat>,
 }
 
-/// How far a round of copies is.
-struct Progress {
-  since: Instant,
-  done: usize,
-  total: usize,
-  bytes: u64,
-  total_bytes: u64,
-  told: Option<Instant>,
-}
-
 pub struct Worker {
-  link: Link,
-  serial: Serial,
+  pub(super) link: Link,
+  pub(super) serial: Serial,
   signals: Receiver<Signal>,
   sender: Sender<Signal>,
   record_file: PathBuf,
-  session: Option<Session>,
-  host_watch: Option<notify::RecommendedWatcher>,
+  pub(super) session: Option<Session>,
+  /// The watch on the computer, and the folder that it is for: another one
+  /// at the same path needs a watch of its own.
+  host_watch: Option<(String, notify::RecommendedWatcher)>,
   host_unwatched: bool,
   guest_unwatched: bool,
   /// Watches in Android that ended at once.
@@ -98,13 +85,14 @@ pub struct Worker {
   /// Files that are gone, since when.
   missing: HashMap<String, Instant>,
   /// Files that failed, and when they get their next try.
-  later: HashMap<String, (Instant, Duration)>,
-  unread: BTreeSet<String>,
+  pub(super) later: HashMap<String, (Instant, Duration)>,
+  /// Files that could not be copied, by key.
+  pub(super) unread: BTreeMap<String, String>,
   due: Instant,
   /// The user said yes to the present question.
   confirmed: bool,
-  progress: Option<Progress>,
-  committed: Instant,
+  pub(super) progress: Option<Progress>,
+  pub(super) committed: Instant,
   dirty: bool,
   /// The last trouble in the log, so that it is there once.
   trouble: String,
@@ -132,7 +120,7 @@ impl Worker {
       seen: Seen::default(),
       missing: HashMap::new(),
       later: HashMap::new(),
-      unread: BTreeSet::new(),
+      unread: BTreeMap::new(),
       due: Instant::now(),
       confirmed: false,
       progress: None,
@@ -168,8 +156,10 @@ impl Worker {
             log::info!("the folder of {} waits: {trouble}", self.link.device_id());
             self.trouble = trouble;
           }
+          if self.progress.take().is_some() {
+            self.show(Status::Idle);
+          }
           self.session = None;
-          self.progress = None;
           self.due = Instant::now() + LOOK;
         }
       }
@@ -267,7 +257,7 @@ impl Worker {
         return Ok(());
       }
     };
-    self.watch_computer(&root);
+    self.watch_computer(&root, &identity);
     let confirmed = std::mem::take(&mut self.confirmed);
 
     let mark = self.mark()?;
@@ -355,7 +345,7 @@ impl Worker {
           .chain(&plan.refused)
           .cloned()
           .collect(),
-        Status::Unread { .. } => std::mem::take(&mut self.unread),
+        Status::Unread { .. } => std::mem::take(&mut self.unread).into_values().collect(),
         _ => BTreeSet::new(),
       };
       self.dirty |= !known.is_empty();
@@ -385,8 +375,11 @@ impl Worker {
       }
     }
 
-    self.unread.retain(|name| !record.told.contains(name));
-    let unread: Vec<String> = self.unread.iter().cloned().collect();
+    self.unread.retain(|key, name| {
+      !record.told.contains(name)
+        && (computer.files.contains_key(key) || android.files.contains_key(key))
+    });
+    let unread: Vec<String> = self.unread.values().cloned().collect();
     self.show(if full > 0 {
       Status::Full { count: full }
     } else if !refused.is_empty() {
@@ -423,7 +416,7 @@ impl Worker {
   }
 
   /// A file service that works, after a [`Fault`] ended the last one.
-  fn reopen(&mut self) -> Io<()> {
+  pub(super) fn reopen(&mut self) -> Io<()> {
     let files = Files::open(&self.serial, &|| self.link.go_on())?;
     if let Some(session) = &mut self.session {
       session.files = files;
@@ -431,7 +424,7 @@ impl Worker {
     Ok(())
   }
 
-  fn files(&mut self) -> Io<(&mut Files, Link)> {
+  pub(super) fn files(&mut self) -> Io<(&mut Files, Link)> {
     let link = self.link.clone();
     match &mut self.session {
       Some(session) => Ok((&mut session.files, link)),
@@ -439,11 +432,11 @@ impl Worker {
     }
   }
 
-  fn command(&self, commands: impl IntoIterator<Item = String>) -> Io<()> {
+  pub(super) fn command(&self, commands: impl IntoIterator<Item = String>) -> Io<()> {
     guest::run(&self.serial, commands, &|| self.link.go_on())
   }
 
-  fn stat(&mut self, rels: &[String]) -> Io<Vec<Option<Stat>>> {
+  pub(super) fn stat(&mut self, rels: &[String]) -> Io<Vec<Option<Stat>>> {
     let paths: Vec<String> = rels.iter().map(|rel| guest::at(rel)).collect();
     let (files, link) = self.files()?;
     let nodes = files.stat(&paths, &|| link.go_on())?;
@@ -461,7 +454,7 @@ impl Worker {
   }
 
   /// The mark that Android has, and the folder it is for.
-  fn mark(&mut self) -> Io<Option<(String, String)>> {
+  pub(super) fn mark(&mut self) -> Io<Option<(String, String)>> {
     let path = guest::mark_file();
     let (files, link) = self.files()?;
     let go_on = || link.go_on();
@@ -491,7 +484,7 @@ impl Worker {
 
   /// Write the common state down, first in Android. When EmuFleet is killed
   /// in between, the marks differ and nothing is deleted at the next start.
-  fn commit(&mut self, record: &mut Record, path: &str) -> Io<()> {
+  pub(super) fn commit(&mut self, record: &mut Record, path: &str) -> Io<()> {
     let mark = uuid::Uuid::new_v4().simple().to_string();
     let text = format!("{mark} {}\n", owner_of(path));
     let (files, link) = self.files()?;
@@ -516,13 +509,19 @@ impl Worker {
     record.save(&self.record_file).map_err(io::Error::other)
   }
 
-  fn watch_computer(&mut self, root: &Path) {
-    if self.host_watch.is_some() || self.host_unwatched {
+  fn watch_computer(&mut self, root: &Path, identity: &str) {
+    if self.host_unwatched
+      || self
+        .host_watch
+        .as_ref()
+        .is_some_and(|(watched, _)| watched == identity)
+    {
       return;
     }
+    self.host_watch = None;
     match watch::computer(root, self.sender.clone()) {
       Ok(watcher) => {
-        self.host_watch = Some(watcher);
+        self.host_watch = Some((identity.to_string(), watcher));
         // What changed before the watch began is seen in one more round.
         self.look_again(DEBOUNCE);
       }
@@ -555,12 +554,10 @@ impl Worker {
     }
     session.watch = None;
     session.watch = watch::Android::start(&self.serial, tree, sender, &|| link.go_on())?;
-    let wait = if session.watch.is_some() {
-      SETTLE
-    } else {
-      UNWATCHED
-    };
-    self.look_again(wait);
+    // The watch says when it works, and a round follows then.
+    if session.watch.is_none() {
+      self.look_again(UNWATCHED);
+    }
     Ok(())
   }
 
@@ -683,7 +680,7 @@ impl Worker {
     }
   }
 
-  fn failed(&mut self, key: &str) {
+  pub(super) fn failed(&mut self, key: &str) {
     let wait = self
       .later
       .get(key)
@@ -750,535 +747,6 @@ impl Worker {
         .collect(),
     )
   }
-
-  // -- steps ---------------------------------------------------------------
-
-  fn carry_out(&mut self, root: &Path, plan: Plan, record: &mut Record) -> Io<()> {
-    self.progress = Some(Progress {
-      since: Instant::now(),
-      done: 0,
-      total: plan.to_android.len() + plan.to_computer.len(),
-      bytes: 0,
-      total_bytes: plan
-        .to_android
-        .iter()
-        .chain(&plan.to_computer)
-        .map(|copy| copy.from.size)
-        .sum(),
-      told: None,
-    });
-    let changes_android = !(plan.to_android.is_empty()
-      && plan.move_android.is_empty()
-      && plan.delete_android.is_empty());
-
-    for key in &plan.forget {
-      record.forget(key);
-    }
-    for (key, common) in &plan.adopt {
-      record.keep(key, *common);
-    }
-
-    let mut commands = Vec::new();
-    for (entry, to) in &plan.aside_android {
-      commands.push(guest::rename(&entry.rel, to));
-    }
-    for rel in &plan.dirs_android {
-      commands.push(guest::make_dir(rel));
-    }
-    for step in &plan.move_android {
-      commands.push(guest::rename(&step.from.rel, &step.to));
-    }
-    self.command(commands)?;
-    for (entry, to) in &plan.aside_computer {
-      let (from, to) = (host::at(root, &entry.rel), host::at(root, to));
-      if host::look(&from)? == Some((entry.size, entry.time)) && host::look(&to)?.is_none() {
-        std::fs::rename(from, to)?;
-      }
-    }
-    for rel in &plan.dirs_computer {
-      if let Err(e) = host::make_dirs(root, rel) {
-        log::info!("a folder could not be made on the computer: {e}");
-      }
-    }
-    self.note_moves(root, &plan, record)?;
-
-    self.copy_to_android(root, plan.to_android, record)?;
-    self.copy_to_computer(root, plan.to_computer, record)?;
-
-    self.delete_in_android(root, &plan.delete_android, &plan.rmdir_android, record)?;
-    self.trash_on_computer(root, plan.trash_computer, &plan.rmdir_computer, record)?;
-    if changes_android && let Some(session) = &self.session {
-      guest::index(&self.serial, session.sdk, &|| self.link.go_on())?;
-    }
-    self.progress = None;
-    Ok(())
-  }
-
-  /// Write down the renames that worked. The others are planned again.
-  fn note_moves(&mut self, root: &Path, plan: &Plan, record: &mut Record) -> Io<()> {
-    let targets: Vec<String> = plan
-      .move_android
-      .iter()
-      .map(|step| step.to.clone())
-      .collect();
-    let found = self.stat(&targets)?;
-    for (step, found) in plan.move_android.iter().zip(found) {
-      match (found, step.other) {
-        (Some(android), Some(computer)) if android == step.from.stat() => {
-          record.forget(&step.was);
-          record.keep(&step.key, Common { computer, android });
-        }
-        _ => {
-          self.failed(&step.key);
-          self.failed(&step.was);
-        }
-      }
-    }
-    for step in &plan.move_computer {
-      let (from, to) = (host::at(root, &step.from.rel), host::at(root, &step.to));
-      let dir = step.to.rsplit_once('/').map_or("", |(dir, _)| dir);
-      let moved = host::make_dirs(root, dir).and_then(|()| {
-        if host::look(&from)? != Some((step.from.size, step.from.time))
-          || host::look(&to)?.is_some()
-        {
-          return Ok(false);
-        }
-        std::fs::rename(&from, &to).map(|()| true)
-      });
-      match (moved, step.other) {
-        (Ok(true), Some(android)) => {
-          record.forget(&step.was);
-          record.keep(
-            &step.key,
-            Common {
-              computer: step.from.stat(),
-              android,
-            },
-          );
-        }
-        _ => {
-          self.failed(&step.key);
-          self.failed(&step.was);
-        }
-      }
-    }
-    Ok(())
-  }
-
-  fn copy_to_android(&mut self, root: &Path, copies: Vec<Copy>, record: &mut Record) -> Io<()> {
-    let mut batch: Vec<Copy> = Vec::new();
-    let mut bytes = 0;
-    for copy in copies {
-      if !batch.is_empty() && (batch.len() >= BATCH_FILES || bytes + copy.from.size > BATCH_BYTES) {
-        self.send_batch(root, std::mem::take(&mut batch), record)?;
-        bytes = 0;
-      }
-      bytes += copy.from.size;
-      batch.push(copy);
-    }
-    if !batch.is_empty() {
-      self.send_batch(root, batch, record)?;
-    }
-    Ok(())
-  }
-
-  /// Send some files, give them their names, and write down what arrived.
-  fn send_batch(&mut self, root: &Path, batch: Vec<Copy>, record: &mut Record) -> Io<()> {
-    let before = self.progress.as_ref().map(|p| (p.done, p.bytes));
-    // One file that is refused is not sent twice.
-    let sent = match self.send_files(root, &batch, batch.len() == 1)? {
-      Some(sent) => sent,
-      None => {
-        // One of them was refused, and the answers do not say which one.
-        if let (Some(progress), Some((done, bytes))) = (&mut self.progress, before) {
-          progress.done = done;
-          progress.bytes = bytes;
-        }
-        self.command([format!("rm -rf {0} && mkdir {0}", guest::part_dir())])?;
-        self
-          .send_files(root, &batch, true)?
-          .unwrap_or_else(|| vec![false; batch.len()])
-      }
-    };
-
-    let mut commands = Vec::new();
-    let mut groups: BTreeSet<&str> = BTreeSet::new();
-    for (n, copy) in batch.iter().enumerate() {
-      let still = host::look(&host::at(root, &copy.from.rel)).ok().flatten()
-        == Some((copy.from.size, copy.from.time));
-      let waiting = waiting(n, copy);
-      if !sent[n] || !still {
-        commands.push(format!("rm -f {}", crate::adb::shell::quote_arg(&waiting)));
-      } else if let Some(expected) = copy.replaces {
-        commands.push(guest::place_over(&waiting, &copy.to, expected));
-      } else {
-        groups.insert(parent(&copy.to));
-      }
-    }
-    for dir in groups {
-      commands.push(guest::place_new(&group_dir(dir), dir));
-    }
-    self.command(commands)?;
-
-    let targets: Vec<String> = batch.iter().map(|copy| copy.to.clone()).collect();
-    let found = self.stat(&targets)?;
-    for ((copy, found), sent) in batch.iter().zip(found).zip(sent) {
-      let wanted = copy.from.time.div_euclid(1_000_000_000);
-      match found {
-        Some(android)
-          if sent && android.size == copy.from.size && (android.time - wanted).abs() <= 2 =>
-        {
-          record.keep(
-            &copy.key,
-            Common {
-              computer: copy.from.stat(),
-              android,
-            },
-          );
-          self.later.remove(&copy.key);
-        }
-        _ => self.failed(&copy.key),
-      }
-    }
-    self.commit_now_and_then(record)
-  }
-
-  /// Send files to the waiting folder. `None` when one was refused and
-  /// `one_by_one` is off. A file that this computer cannot read is false.
-  fn send_files(&mut self, root: &Path, batch: &[Copy], one_by_one: bool) -> Io<Option<Vec<bool>>> {
-    let mut sent = vec![false; batch.len()];
-    let mut open: Vec<usize> = Vec::new();
-    for (n, copy) in batch.iter().enumerate() {
-      let mut file = match File::open(host::at(root, &copy.from.rel)) {
-        Ok(file) => file,
-        Err(e) => {
-          if e.kind() != io::ErrorKind::NotFound {
-            self.unread.insert(copy.from.rel.clone());
-          }
-          self.step(1);
-          continue;
-        }
-      };
-      let time = copy.from.time.div_euclid(1_000_000_000);
-      let to = waiting(n, copy);
-      let mut answer = self.with_files(|files, moved, go_on| {
-        files.send(&to, time, &mut file, moved, go_on).map(|_| ())
-      });
-      if one_by_one && answer.is_ok() {
-        answer = self.with_files(|files, _, go_on| files.sent(go_on));
-      }
-      match answer {
-        Ok(()) if one_by_one => sent[n] = true,
-        Ok(()) => open.push(n),
-        Err(Fault::Lost(e)) => return Err(e),
-        Err(Fault::Refused(why)) if one_by_one => {
-          log::info!("Android refused a file: {why}");
-          self.reopen()?;
-        }
-        Err(Fault::Computer(_)) if one_by_one => {
-          self.unread.insert(copy.from.rel.clone());
-          self.reopen()?;
-        }
-        Err(_) => {
-          self.reopen()?;
-          return Ok(None);
-        }
-      }
-      self.step(1);
-    }
-    for n in open {
-      match self.with_files(|files, _, go_on| files.sent(go_on)) {
-        Ok(()) => sent[n] = true,
-        Err(Fault::Lost(e)) => return Err(e),
-        Err(_) => {
-          self.reopen()?;
-          return Ok(None);
-        }
-      }
-    }
-    Ok(Some(sent))
-  }
-
-  /// Use the file service and show how far it is.
-  fn with_files<T>(
-    &mut self,
-    work: impl FnOnce(&mut Files, &mut dyn FnMut(u64), wire::GoOn) -> Result<T, Fault>,
-  ) -> Result<T, Fault> {
-    let link = self.link.clone();
-    let id = self.link.device_id().to_string();
-    let Some(session) = &mut self.session else {
-      return Err(Fault::Lost(io::Error::other("no connection")));
-    };
-    let progress = &mut self.progress;
-    let mut moved = |bytes: u64| {
-      if let Some(progress) = progress {
-        progress.bytes += bytes;
-        progress.tell(&id);
-      }
-    };
-    work(&mut session.files, &mut moved, &|| link.go_on())
-  }
-
-  fn step(&mut self, files: usize) {
-    if let Some(progress) = &mut self.progress {
-      progress.done += files;
-      progress.tell(self.link.device_id());
-    }
-  }
-
-  fn copy_to_computer(&mut self, root: &Path, copies: Vec<Copy>, record: &mut Record) -> Io<()> {
-    for copy in copies {
-      match self.receive(root, &copy)? {
-        Some(computer) => {
-          record.keep(
-            &copy.key,
-            Common {
-              computer,
-              android: copy.from.stat(),
-            },
-          );
-          self.later.remove(&copy.key);
-        }
-        None => self.failed(&copy.key),
-      }
-      self.step(1);
-      self.commit_now_and_then(record)?;
-    }
-    Ok(())
-  }
-
-  /// Bring one file to the computer. `None` when it did not work this time.
-  fn receive(&mut self, root: &Path, copy: &Copy) -> Io<Option<Stat>> {
-    let target = host::at(root, &copy.to);
-    let part = host::make_dirs(root, parent(&copy.to)).and_then(|()| Part::beside(&target));
-    let mut part = match part {
-      Ok(part) => part,
-      Err(e) => {
-        log::info!("a file could not be made on the computer: {e}");
-        self.unread.insert(copy.to.clone());
-        return Ok(None);
-      }
-    };
-    let from = guest::at(&copy.from.rel);
-    let came =
-      self.with_files(|files, moved, go_on| files.receive(&from, &mut part.file, moved, go_on));
-    match came {
-      Ok(size) if size == copy.from.size => {}
-      // It grew or shrank during the copy.
-      Ok(_) => return Ok(None),
-      Err(Fault::Lost(e)) => return Err(e),
-      Err(Fault::Refused(_)) => {
-        self.reopen()?;
-        return Ok(None);
-      }
-      Err(Fault::Computer(e)) => {
-        log::warn!("a file could not be written on the computer: {e}");
-        self.unread.insert(copy.to.clone());
-        self.reopen()?;
-        return Ok(None);
-      }
-    }
-    if self.stat(std::slice::from_ref(&copy.from.rel))? != [Some(copy.from.stat())] {
-      return Ok(None);
-    }
-    let expected = copy.replaces.map(|stat| (stat.size, stat.time));
-    match part.finish(&target, copy.from.time, expected) {
-      Ok(true) => Ok(
-        host::look(&target)
-          .ok()
-          .flatten()
-          .map(|(size, time)| Stat { size, time }),
-      ),
-      Ok(false) => Ok(None),
-      Err(e) => {
-        log::info!("a file did not get its name on the computer: {e}");
-        self.unread.insert(copy.to.clone());
-        Ok(None)
-      }
-    }
-  }
-
-  fn commit_now_and_then(&mut self, record: &mut Record) -> Io<()> {
-    if self.committed.elapsed() < COMMIT {
-      return Ok(());
-    }
-    let path = record.path.clone();
-    self.commit(record, &path)
-  }
-
-  fn delete_in_android(
-    &mut self,
-    root: &Path,
-    files: &[Removal],
-    dirs: &[String],
-    record: &mut Record,
-  ) -> Io<()> {
-    if files.is_empty() && dirs.is_empty() {
-      return Ok(());
-    }
-    // Once more: really gone, and the folder still there.
-    let gone: Vec<&Removal> = files
-      .iter()
-      .filter(|removal| matches!(host::look(&host::at(root, &removal.entry.rel)), Ok(None)))
-      .collect();
-    if host::identity(root).ok().as_deref() != Some(record.identity.as_str()) {
-      return Ok(());
-    }
-    let rels: Vec<String> = gone
-      .iter()
-      .map(|removal| removal.entry.rel.clone())
-      .collect();
-    let now = self.stat(&rels)?;
-    let going: Vec<&Removal> = gone
-      .into_iter()
-      .zip(now)
-      .filter(|(removal, stat)| *stat == Some(removal.entry.stat()))
-      .map(|(removal, _)| removal)
-      .collect();
-    self.command(
-      going
-        .iter()
-        .map(|removal| guest::remove(&removal.entry.rel))
-        .chain(dirs.iter().map(|rel| guest::remove_dir(rel))),
-    )?;
-    for removal in going {
-      record.forget(&removal.key);
-    }
-    Ok(())
-  }
-
-  fn trash_on_computer(
-    &mut self,
-    root: &Path,
-    files: Vec<Removal>,
-    dirs: &[String],
-    record: &mut Record,
-  ) -> Io<()> {
-    if files.is_empty() && dirs.is_empty() {
-      return Ok(());
-    }
-    // Once more: really gone in Android, and the same file here as before.
-    let rels: Vec<String> = files
-      .iter()
-      .map(|removal| removal.entry.rel.clone())
-      .collect();
-    let there = self.stat(&rels)?;
-    if self.mark()?.is_none_or(|(mark, _)| mark != record.mark) {
-      return Err(io::Error::other("Android changed during the copy"));
-    }
-    let mut going: BTreeMap<String, Entry> = files
-      .into_iter()
-      .zip(there)
-      .filter(|(removal, there)| {
-        let entry = &removal.entry;
-        there.is_none()
-          && matches!(
-            host::look(&host::at(root, &entry.rel)),
-            Ok(Some(now)) if now == (entry.size, entry.time)
-          )
-      })
-      .map(|(removal, _)| (removal.key, removal.entry))
-      .collect();
-
-    // A folder that goes with all it has is one piece in the trash. The
-    // outer folders come first here.
-    for dir in dirs.iter().rev() {
-      let path = host::at(root, dir);
-      let inside = format!("{}/", names::key(dir));
-      if !going.keys().any(|key| key.starts_with(&inside))
-        || !host::goes_whole(root, dir, &|rel| going.contains_key(&names::key(rel)))
-      {
-        continue;
-      }
-      self.link.go_on()?;
-      if let Err(e) = host::to_trash(&path) {
-        log::warn!("a folder did not go to the trash: {e}");
-        continue;
-      }
-      going.retain(|key, _| {
-        let went = key.starts_with(&inside);
-        if went {
-          record.forget(key);
-        }
-        !went
-      });
-    }
-    for (key, entry) in going {
-      self.link.go_on()?;
-      match host::to_trash(&host::at(root, &entry.rel)) {
-        Ok(()) => record.forget(&key),
-        Err(e) => {
-          // It is never deleted for good. Android gets it back.
-          log::warn!("a file did not go to the trash and stays: {e}");
-          record.files.remove(&key);
-        }
-      }
-    }
-    for dir in dirs {
-      let path = host::at(root, dir);
-      if path.is_dir() {
-        host::remove_empty_dir(&path);
-      }
-    }
-    Ok(())
-  }
-
-  /// Another folder comes. The copies of the old one go away in Android when
-  /// their originals are still on the computer. All else moves to `Download`.
-  fn clear_out(&mut self, old: &Record) -> Io<()> {
-    let root = PathBuf::from(&old.path);
-    let link = self.link.clone();
-    let go_on = || link.go_on();
-    let Some(session) = &mut self.session else {
-      return Err(io::Error::other("no connection"));
-    };
-    session.watch = None;
-    let tree = guest::walk(&mut session.files, &go_on)?;
-    let mut commands = Vec::new();
-    for (key, entry) in &tree.files {
-      let copy = old.files.get(key).is_some_and(|common| {
-        common.android == entry.stat()
-          && host::look(&host::at(&root, &entry.rel)).ok().flatten()
-            == Some((common.computer.size, common.computer.time))
-      });
-      if copy {
-        commands.push(guest::remove(&entry.rel));
-      }
-    }
-    for rel in tree.dirs.values().rev() {
-      commands.push(guest::remove_dir(rel));
-    }
-    self.command(commands)?;
-    let name = root
-      .file_name()
-      .map(|name| name.to_string_lossy().into_owned())
-      .filter(|name| names::android_stores(name))
-      .unwrap_or_else(|| "Computer".to_string());
-    self.command([guest::set_apart(&name)])
-  }
-}
-
-impl Progress {
-  fn tell(&mut self, device_id: &str) {
-    let now = Instant::now();
-    if now.duration_since(self.since) < SHOW
-      || self
-        .told
-        .is_some_and(|told| now.duration_since(told) < Duration::from_millis(250))
-    {
-      return;
-    }
-    self.told = Some(now);
-    manager::show(
-      device_id,
-      Status::Copying {
-        done: self.done.min(self.total),
-        total: self.total,
-        bytes: self.bytes.min(self.total_bytes),
-        total_bytes: self.total_bytes,
-      },
-    );
-  }
 }
 
 fn now() -> i64 {
@@ -1287,34 +755,13 @@ fn now() -> i64 {
     .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0))
 }
 
-fn parent(rel: &str) -> &str {
-  rel.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
-
-/// The folder where the new files of one folder wait. A digest, because the
-/// path itself can be too long for one name.
-fn group_dir(dir: &str) -> String {
-  format!("{}/{}", guest::part_dir(), short_digest(dir))
-}
-
-/// Where a file waits: under its own name when many go to their folder in one
-/// step, else under its number.
-fn waiting(n: usize, copy: &Copy) -> String {
-  if copy.replaces.is_some() {
-    format!("{}/{n}", guest::part_dir())
-  } else {
-    let name = copy.to.rsplit('/').next().unwrap_or(&copy.to);
-    format!("{}/{name}", group_dir(parent(&copy.to)))
-  }
-}
-
 /// Which folder a mark in Android is for. The path itself could name the
 /// user, and each app can read the mark.
 fn owner_of(path: &str) -> String {
   short_digest(path)
 }
 
-fn short_digest(text: &str) -> String {
+pub fn short_digest(text: &str) -> String {
   Sha256::digest(text.as_bytes())
     .iter()
     .take(8)
@@ -1358,17 +805,6 @@ mod tests {
     assert_eq!(leave_out(&mut copies, 25), 1);
     let left: Vec<_> = copies.iter().map(|copy| copy.key.as_str()).collect();
     assert_eq!(left, ["a", "c"]);
-  }
-
-  #[test]
-  fn files_of_one_folder_wait_together_and_replacements_alone() {
-    let new = copy("My photos/ü 1.png", 1);
-    let other = copy("My photos/2.png", 1);
-    assert_eq!(parent(&waiting(0, &new)), parent(&waiting(7, &other)));
-    assert!(waiting(0, &new).ends_with("/ü 1.png"));
-    let mut over = copy("a", 1);
-    over.replaces = Some(Stat { size: 1, time: 1 });
-    assert_eq!(waiting(3, &over), format!("{}/3", guest::part_dir()));
   }
 
   #[test]

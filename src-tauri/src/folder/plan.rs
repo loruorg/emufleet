@@ -86,6 +86,9 @@ pub struct Plan {
   pub aside_computer: Vec<(Entry, String)>,
   pub move_android: Vec<Rename>,
   pub move_computer: Vec<Rename>,
+  /// Whole folders, from and to, that the moves above are a part of.
+  pub folders_android: Vec<(String, String)>,
+  pub folders_computer: Vec<(String, String)>,
   pub dirs_android: Vec<String>,
   pub dirs_computer: Vec<String>,
   pub to_android: Vec<Copy>,
@@ -125,9 +128,14 @@ impl Plan {
 }
 
 /// The folder on the computer has nothing, and it had something before. That
-/// is a disk that is not there more often than a wish to delete all.
+/// is a disk that is not there more often than a wish to delete all. A folder
+/// that the user has chosen just now has no identity in the record yet, and
+/// may be empty.
 pub fn is_suddenly_empty(computer: &Tree, record: &Record) -> bool {
-  computer.files.is_empty() && computer.closed.is_empty() && !record.files.is_empty()
+  computer.files.is_empty()
+    && computer.closed.is_empty()
+    && !record.files.is_empty()
+    && !record.identity.is_empty()
 }
 
 fn same_time(computer: Stat, android: Stat) -> bool {
@@ -270,6 +278,8 @@ pub fn plan(
   }
 
   find_renames(&mut plan, record);
+  plan.folders_android = whole_folders(&plan.move_android, android);
+  plan.folders_computer = whole_folders(&plan.move_computer, computer);
   plan_dirs(
     &mut plan, computer, android, record, trust, &closed, &storable,
   );
@@ -359,6 +369,54 @@ fn pair(
     copies.into_values().collect(),
     gone.into_values().collect(),
   )
+}
+
+/// Folders that move with all they have, to a place that is free. One rename
+/// does the work of thousands.
+fn whole_folders(moves: &[Rename], side: &Tree) -> Vec<(String, String)> {
+  let targets: HashMap<&str, &str> = moves
+    .iter()
+    .map(|step| (step.from.rel.as_str(), step.to.as_str()))
+    .collect();
+  let mut found: Vec<(String, String)> = Vec::new();
+  for (key, from) in &side.dirs {
+    let inside = |outer: &str, rel: &str| {
+      rel
+        .strip_prefix(outer)
+        .is_some_and(|rest| rest.starts_with('/'))
+    };
+    if found.iter().any(|(done, _)| inside(done, from)) || side.is_closed(key) {
+      continue;
+    }
+    // The first file says where the folder goes, and all others must agree.
+    let mut files = side
+      .files
+      .values()
+      .filter(|entry| inside(from, &entry.rel))
+      .peekable();
+    let Some(to) = files.peek().and_then(|first| {
+      targets
+        .get(first.rel.as_str())?
+        .strip_suffix(first.rel.get(from.len()..)?)
+    }) else {
+      continue;
+    };
+    let agree = files.all(|entry| {
+      targets
+        .get(entry.rel.as_str())
+        .is_some_and(|target| target.strip_prefix(to) == entry.rel.get(from.len()..))
+    });
+    let to_key = names::key(to);
+    let free = !to.is_empty()
+      && !side.dirs.contains_key(&to_key)
+      && !side.files.contains_key(&to_key)
+      && !side.closed.iter().any(|closed| inside(key, closed))
+      && !inside(from, to);
+    if agree && free {
+      found.push((from.clone(), to.to_string()));
+    }
+  }
+  found
 }
 
 fn plan_dirs(
@@ -703,7 +761,9 @@ mod tests {
 
   #[test]
   fn an_empty_folder_that_had_files_is_not_a_deletion() {
-    let r = record(&[("a", 1, 10)]);
+    let mut r = record(&[("a", 1, 10)]);
+    assert!(!is_suddenly_empty(&Tree::default(), &r), "chosen just now");
+    r.identity = "42".into();
     assert!(is_suddenly_empty(&Tree::default(), &r));
     assert!(!is_suddenly_empty(&computer(&[("b", 1, 1)]), &r));
     assert!(!is_suddenly_empty(&Tree::default(), &Record::default()));
@@ -769,6 +829,45 @@ mod tests {
     assert!(unclear.move_android.is_empty());
     assert_eq!(unclear.to_android.len(), 2);
     assert_eq!(unclear.delete_android.len(), 2);
+  }
+
+  #[test]
+  fn a_renamed_folder_moves_in_one_piece() {
+    let r = record(&[("old/a", 5, 10), ("old/sub/b", 6, 10), ("c", 7, 10)]);
+    let c = computer(&[("new/a", 5, 10), ("new/sub/b", 6, 10), ("c", 7, 10)]);
+    let a = android(&[("old/a", 5, 10), ("old/sub/b", 6, 10), ("c", 7, 10)]);
+    let whole = run(&c, &a, &r, BOTH);
+    assert_eq!(
+      whole.folders_android,
+      [("old".to_string(), "new".to_string())]
+    );
+    assert_eq!(whole.move_android.len(), 2);
+
+    // One file stays behind, so each file moves alone.
+    let mut a = a;
+    a.add_file(Entry {
+      rel: "old/mine".into(),
+      size: 1,
+      time: 20,
+    });
+    let split = run(&c, &a, &r, BOTH);
+    assert_eq!(
+      split.folders_android,
+      [("old/sub".to_string(), "new/sub".to_string())]
+    );
+  }
+
+  #[test]
+  fn a_folder_does_not_move_onto_another_one() {
+    let r = record(&[("old/a", 5, 10), ("new/b", 6, 10)]);
+    let plan = run(
+      &computer(&[("new/a", 5, 10), ("new/b", 6, 10)]),
+      &android(&[("old/a", 5, 10), ("new/b", 6, 10)]),
+      &r,
+      BOTH,
+    );
+    assert!(plan.folders_android.is_empty());
+    assert_eq!(plan.move_android.len(), 1);
   }
 
   #[test]

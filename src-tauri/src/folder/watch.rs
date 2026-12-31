@@ -1,14 +1,14 @@
 //! Says that something changed, on either side. Both watchers wait and cost
 //! nothing while nothing happens.
 
-use super::guest;
+use super::guest::{self, Said};
 use super::names;
 use super::tree::Tree;
 use super::wire::{GoOn, Running};
 use crate::adb::serial::Serial;
 use notify::event::{AccessKind, AccessMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -87,6 +87,7 @@ impl Android {
     };
     let running = Running::start(serial, &command, go_on)?;
     let output = running.output()?;
+    let mut input = running.output()?;
     let since = Instant::now();
     let stopped = Arc::new(AtomicBool::new(false));
     let stop = Arc::clone(&stopped);
@@ -94,10 +95,20 @@ impl Android {
       .name("folder-watch".into())
       .spawn(move || {
         let mut lines = BufReader::new(output).split(b'\n');
+        let mut ready = false;
         while let Some(Ok(line)) = lines.next() {
-          if guest::is_change(&String::from_utf8_lossy(&line))
-            && signals.send(Signal::Changed).is_err()
-          {
+          let matters = match guest::read_watch(&String::from_utf8_lossy(&line)) {
+            Said::Change => true,
+            // What changed before this moment needs one more look.
+            Said::Ready if !ready => {
+              ready = true;
+              // A lost connection ends the loop, too.
+              let _ = input.write_all(b"\n");
+              true
+            }
+            Said::Ready | Said::Nothing => false,
+          };
+          if matters && signals.send(Signal::Changed).is_err() {
             return;
           }
         }

@@ -99,10 +99,19 @@ impl Record {
     record
   }
 
+  /// Write the record. It does not wait for the disk: after a power cut an
+  /// old or a lost record only means that nothing is deleted, and a wait can
+  /// take as long as all other data on its way to the disk.
   pub fn save(&self, file: &Path) -> Result<(), String> {
-    let json = serde_json::to_vec(self).map_err(|e| e.to_string())?;
-    atomic_json::write_bytes(file, &json)
-      .map_err(|e| format!("The record of the folder could not be written: {e}"))
+    let write = || -> std::io::Result<()> {
+      if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+      }
+      let new = file.with_extension("new");
+      std::fs::write(&new, serde_json::to_vec(self)?)?;
+      std::fs::rename(&new, file)
+    };
+    write().map_err(|e| format!("The record of the folder could not be written: {e}"))
   }
 }
 
@@ -115,12 +124,10 @@ pub fn file_of(device_id: &str) -> PathBuf {
 
 /// Remove a record, for an emulator that is deleted.
 pub fn remove(file: &Path) {
-  for path in [file.to_path_buf(), atomic_json::backup_path(file)] {
-    if let Err(e) = std::fs::remove_file(&path)
-      && e.kind() != std::io::ErrorKind::NotFound
-    {
-      log::warn!("a folder record could not be removed: {e}");
-    }
+  if let Err(e) = std::fs::remove_file(file)
+    && e.kind() != std::io::ErrorKind::NotFound
+  {
+    log::warn!("a folder record could not be removed: {e}");
   }
 }
 

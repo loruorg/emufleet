@@ -896,7 +896,7 @@ mod tests {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), TOOLS.len());
-    assert_eq!(names.len(), 60);
+    assert_eq!(names.len(), 61);
   }
 
   #[test]

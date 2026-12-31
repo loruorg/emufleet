@@ -3,7 +3,7 @@
 //! A file goes to [`names::OWN_DIR`] first and gets its name when it is
 //! whole, so an app never sees half a file, also when EmuFleet is killed.
 
-use super::names::{self, OWN_DIR};
+use super::names::{self, OWN_DIR, WATCH_PROOF};
 use super::record::Stat;
 use super::tree::{Entry, Tree};
 use super::wire::{self, Files, GoOn};
@@ -177,23 +177,46 @@ pub fn place_over(waiting: &str, rel: &str, expected: Stat) -> String {
   )
 }
 
-/// Give a file another name, when no file has it.
+/// Give a file or folder another name, when nothing has it.
 pub fn rename(from: &str, to: &str) -> String {
-  let dir = to.rsplit_once('/').map_or("", |(dir, _)| dir);
-  format!(
-    "mkdir -p {}; mv -n {} {}",
-    quote_arg(&at(dir)),
-    quote_arg(&at(from)),
-    quote_arg(&at(to))
-  )
+  let to = quote_arg(&at(to));
+  // `mv` would put a folder into another one of that name.
+  format!("[ -e {to} ] || mv {} {to}", quote_arg(&at(from)))
 }
 
-pub fn remove(rel: &str) -> String {
-  format!("rm -f {}", quote_arg(&at(rel)))
+pub fn remove<'a>(rels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+  one_call("rm -f", rels, "")
 }
 
-pub fn make_dir(rel: &str) -> String {
-  format!("mkdir -p {}", quote_arg(&at(rel)))
+pub fn make_dirs<'a>(rels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+  one_call("mkdir -p", rels, "")
+}
+
+/// Move files into a folder under the names that they have.
+pub fn move_into<'a>(rels: impl IntoIterator<Item = &'a str>, dir: &str) -> Vec<String> {
+  one_call("mv -n", rels, &format!(" {}/", quote_arg(&at(dir))))
+}
+
+/// One start of a program for many paths, as far as a command can be long.
+fn one_call<'a>(program: &str, rels: impl IntoIterator<Item = &'a str>, end: &str) -> Vec<String> {
+  let mut commands: Vec<String> = Vec::new();
+  let mut line = String::new();
+  for rel in rels {
+    let path = quote_arg(&at(rel));
+    if !line.is_empty() && line.len() + path.len() + end.len() + 2 > wire::MAX_COMMAND / 2 {
+      commands.push(format!("{line}{end}"));
+      line.clear();
+    }
+    if line.is_empty() {
+      line.push_str(program);
+    }
+    line.push(' ');
+    line.push_str(&path);
+  }
+  if !line.is_empty() {
+    commands.push(format!("{line}{end}"));
+  }
+  commands
 }
 
 pub fn remove_dir(rel: &str) -> String {
@@ -215,30 +238,54 @@ pub fn set_apart(name: &str) -> String {
   )
 }
 
-/// The command that prints a line for each change in these folders. It ends
-/// when its input does, which is when EmuFleet or the connection is gone.
-/// `None` when there are too many folders.
+/// The command that prints a line for each change in these folders. It makes
+/// [`WATCH_PROOF`] until it gets a line of input, so that the caller knows when
+/// the watch works: the folder itself is watched last. It ends when its input
+/// does, which is when EmuFleet or the connection is gone. `None` when there
+/// are too many folders.
 pub fn watch_command(tree: &Tree) -> Option<String> {
   if tree.dirs.len() > MAX_WATCHED {
     return None;
   }
   let mut command = "inotifyd -".to_string();
-  for rel in std::iter::once("").chain(tree.dirs.values().map(String::as_str)) {
+  for rel in tree
+    .dirs
+    .values()
+    .map(String::as_str)
+    .chain(std::iter::once(""))
+  {
     // Changed, closed after writing, moved in and out, new, deleted.
     command.push(' ');
     command.push_str(&quote_arg(&format!("{}:cwmynd", at(rel))));
   }
-  command.push_str(" & p=$!; cat >/dev/null; kill $p");
+  command.push_str(&format!(
+    " & p=$!; n=0; while [ $n -lt 100 ] && ! read -t 0.1 x; do \
+     : > {ROOT}/{WATCH_PROOF}; n=$((n+1)); done; rm -f {ROOT}/{WATCH_PROOF}; \
+     cat >/dev/null; kill $p"
+  ));
   (command.len() < 4 * wire::MAX_COMMAND - 1024).then_some(command)
 }
 
-/// Whether a line of [`watch_command`] is about a file that takes part.
-pub fn is_change(line: &str) -> bool {
+/// What a line of [`watch_command`] says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+  /// A file that takes part changed.
+  Change,
+  /// All folders are watched now.
+  Ready,
+  Nothing,
+}
+
+pub fn read_watch(line: &str) -> Said {
   let mut parts = line.trim_end_matches(['\r', '\n']).split('\t');
   let (Some(_), Some(_)) = (parts.next(), parts.next()) else {
-    return false;
+    return Said::Nothing;
   };
-  parts.next().is_none_or(|name| !names::stays_out(name))
+  match parts.next() {
+    Some(WATCH_PROOF) => Said::Ready,
+    Some(name) if names::stays_out(name) => Said::Nothing,
+    _ => Said::Change,
+  }
 }
 
 #[cfg(test)]
@@ -248,8 +295,8 @@ mod tests {
   #[test]
   fn every_name_is_quoted() {
     assert_eq!(
-      remove("it's $HOME `x`.png"),
-      r"rm -f '/sdcard/Computer/it'\''s $HOME `x`.png'"
+      remove(["it's $HOME `x`.png", "b"]),
+      [r"rm -f '/sdcard/Computer/it'\''s $HOME `x`.png' /sdcard/Computer/b"]
     );
     assert_eq!(
       place_over(
@@ -267,12 +314,26 @@ mod tests {
 
   #[test]
   fn commands_are_joined_up_to_the_limit() {
-    let commands: Vec<_> = (0..2000).map(|n| remove(&format!("file {n}"))).collect();
+    let commands: Vec<_> = (0..2000).map(|n| rename(&format!("a {n}"), "b")).collect();
     let calls = batches(commands.clone());
     assert!(calls.len() > 1 && calls.len() < 20, "{}", calls.len());
     assert!(calls.iter().all(|call| call.len() <= wire::MAX_COMMAND));
     let joined: usize = calls.iter().map(|call| call.split(';').count()).sum();
     assert_eq!(joined, commands.len());
+
+    let names: Vec<String> = (0..2000).map(|n| format!("file {n}")).collect();
+    let moves = move_into(names.iter().map(String::as_str), "to here");
+    assert!(moves.len() > 1 && moves.len() < 20, "{}", moves.len());
+    assert!(moves.iter().all(|call| {
+      call.starts_with("mv -n '/sdcard/Computer/file ")
+        && call.ends_with(" '/sdcard/Computer/to here'/")
+        && call.len() <= wire::MAX_COMMAND
+    }));
+    let moved: usize = moves
+      .iter()
+      .map(|call| call.matches("/file ").count())
+      .sum();
+    assert_eq!(moved, names.len());
   }
 
   #[test]
@@ -288,10 +349,15 @@ mod tests {
 
   #[test]
   fn events_of_hidden_files_do_not_count() {
-    assert!(is_change("n\t/sdcard/Computer\ta.txt\n"));
-    assert!(is_change("y\t/sdcard/Computer/sub\tü 1.png\r\n"));
-    assert!(!is_change("n\t/sdcard/Computer\t.pending-1-a.jpg\n"));
-    assert!(!is_change("inotifyd: not found"));
+    let said = |line| read_watch(line);
+    assert_eq!(said("n\t/sdcard/Computer\ta.txt\n"), Said::Change);
+    assert_eq!(said("y\t/sdcard/Computer/sub\tü 1.png\r\n"), Said::Change);
+    assert_eq!(
+      said("n\t/sdcard/Computer\t.pending-1-a.jpg\n"),
+      Said::Nothing
+    );
+    assert_eq!(said("n\t/sdcard/Computer\t.emufleet-watch\n"), Said::Ready);
+    assert_eq!(said("inotifyd: not found"), Said::Nothing);
   }
 
   #[test]
@@ -300,7 +366,7 @@ mod tests {
     tree.add_dir("My photos".into());
     let command = watch_command(&tree).expect("command");
     assert!(command.starts_with(
-      "inotifyd - /sdcard/Computer:cwmynd '/sdcard/Computer/My photos:cwmynd' & p=$!"
+      "inotifyd - '/sdcard/Computer/My photos:cwmynd' /sdcard/Computer:cwmynd & p=$!"
     ));
     for n in 0..500 {
       tree.add_dir(format!("d{n}"));

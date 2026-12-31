@@ -5,6 +5,8 @@ use unicode_normalization::UnicodeNormalization;
 /// EmuFleet's own folder inside the shared one, in Android. It holds the mark
 /// of the last common state and the files that are on their way.
 pub const OWN_DIR: &str = ".emufleet";
+/// Made in Android again and again until the watch there reports it.
+pub const WATCH_PROOF: &str = ".emufleet-watch";
 /// Start of the name of a file that is on its way to the computer.
 pub const PART_PREFIX: &str = ".emufleet-";
 

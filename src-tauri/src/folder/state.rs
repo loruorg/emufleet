@@ -45,7 +45,7 @@ pub enum Status {
     count: usize,
     names: Vec<String>,
   },
-  /// Files that this computer does not let EmuFleet read or write.
+  /// Files that could not be copied.
   Unread {
     count: usize,
     names: Vec<String>,
@@ -90,7 +90,7 @@ impl Status {
         names.join(", ")
       ),
       Self::Unread { names, .. } => {
-        format!("EmuFleet cannot read these files: {}", names.join(", "))
+        format!("EmuFleet cannot copy these files: {}", names.join(", "))
       }
     })
   }

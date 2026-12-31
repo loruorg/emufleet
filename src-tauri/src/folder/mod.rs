@@ -4,7 +4,7 @@
 //! app, and the gallery and the players find what is in it. While the emulator
 //! runs, a [`worker`] sleeps until one side changes ([`watch`]), reads both
 //! sides, asks [`plan`] what to do with the help of the last common state
-//! ([`record`]), and does it.
+//! ([`record`]), and does it ([`steps`]).
 //!
 //! # What must never happen
 //!
@@ -27,6 +27,7 @@ mod names;
 mod plan;
 mod record;
 mod state;
+mod steps;
 mod tree;
 mod watch;
 mod wire;
