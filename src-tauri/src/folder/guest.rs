@@ -22,6 +22,8 @@ pub const RESERVE: u64 = 300 * 1024 * 1024;
 const INDEXES_BY_ITSELF: u32 = 30;
 /// How long the disk of a busy computer may take for all that Android has.
 const SETTLE: Duration = Duration::from_secs(300);
+/// The same for the mark alone.
+const MARK: Duration = Duration::from_secs(10);
 /// Beyond this many folders the command that watches them is too long.
 const MAX_WATCHED: usize = 400;
 /// The slowest rate that a file is read with, in bytes a second.
@@ -159,7 +161,8 @@ pub fn replace_mark(
   owner: &str,
   go_on: GoOn,
 ) -> io::Result<bool> {
-  let said = wire::shell(serial, &replace_mark_command(from, to, owner), go_on)?;
+  let command = replace_mark_command(from, to, owner);
+  let said = wire::shell_within(serial, &command, MARK, go_on)?;
   Ok(said.trim() == "marked")
 }
 

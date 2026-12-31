@@ -16,13 +16,18 @@ use super::link::Link;
 use super::record::Record;
 use super::watch::Signal;
 use crate::adb::serial::Serial;
+use std::cell::Cell;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long the mark may still take when the folder is asked to rest. A loaded
+/// snapshot does not know the command any more, so its answer never comes.
+const LAST_WORD: Duration = Duration::from_secs(2);
 
 /// Keys and paths on the computer of files that are known since the last flush.
 pub type Fresh = Vec<(String, PathBuf)>;
@@ -168,7 +173,19 @@ fn write_down(
     if stage.ended {
       return Err(io::Error::other("ended"));
     }
-    if !guest::replace_mark(&job.serial, &job.from, mark, &job.owner, &|| Ok(()))? {
+    let asked = Cell::new(None);
+    let finish = || {
+      job.link.go_on().or_else(|why| {
+        let since = asked.get().unwrap_or_else(Instant::now);
+        asked.set(Some(since));
+        if since.elapsed() < LAST_WORD {
+          Ok(())
+        } else {
+          Err(why)
+        }
+      })
+    };
+    if !guest::replace_mark(&job.serial, &job.from, mark, &job.owner, &finish)? {
       return Err(io::Error::other("Android did not take the mark"));
     }
     stage.marked = true;
