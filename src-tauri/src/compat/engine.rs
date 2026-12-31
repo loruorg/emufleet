@@ -19,6 +19,7 @@ use std::time::Duration;
 
 /// Apps get 3 seconds to save, all at once, and then the driver has to go.
 const QUIT_LIMIT: Duration = Duration::from_secs(6);
+const WRITE_LIMIT: Duration = Duration::from_secs(2);
 
 pub struct Engine {
   pub(super) folders: Folders,
@@ -351,7 +352,7 @@ impl Engine {
     self.quitting.store(true, Ordering::SeqCst);
     self.preparer.stop();
     let Some(driver) = lock(&self.driver).take() else {
-      self.library.flush();
+      self.write_last();
       return;
     };
     let open = self.open_count();
@@ -360,7 +361,22 @@ impl Engine {
     } else {
       log::warn!("the program of {open} Android app(s) did not end in time and was stopped");
     }
-    self.library.flush();
+    self.write_last();
+  }
+
+  /// Write the last changes. A stalled disk can take minutes, and the quit
+  /// does not wait for that: a write that is cut off leaves the list of
+  /// before.
+  fn write_last(&self) {
+    let library = self.library.clone();
+    let (done, is_done) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+      library.flush();
+      let _ = done.send(());
+    });
+    if is_done.recv_timeout(WRITE_LIMIT).is_err() {
+      log::warn!("the disk is too slow for the last changes of the list of apps");
+    }
   }
 
   /// The quit did not happen: apps can open again.

@@ -9,7 +9,7 @@
 use super::engine::{Engine, blocking, lock};
 use super::model::AppState;
 use super::program::Program;
-use crate::runtime::proc::{kill_and_reap, user_command};
+use crate::runtime::proc::{kill_and_reap, user_command, wait_until};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 /// BareAPK needs a minute for each of three runs at most.
 const LIMIT: Duration = Duration::from_secs(200);
+const STOP_LIMIT: Duration = Duration::from_millis(500);
 const LOOK_EVERY: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Default)]
@@ -30,7 +31,8 @@ impl Preparer {
   /// End the run that is under way, for the quit.
   pub fn stop(&self) {
     if let Some(mut child) = lock(&self.running).take() {
-      kill_and_reap(&mut child);
+      let _ = child.kill();
+      let _ = wait_until(&mut child, STOP_LIMIT);
     }
   }
 }

@@ -323,7 +323,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "update_computer_app",
       title: "Change app on this computer",
-      description: "Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once, and so does another route in place of its route. Other changes wait for its next start, and needsRestart is true until then.",
+      description: "Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(

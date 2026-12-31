@@ -516,7 +516,7 @@ async fn the_options_reach_the_start_and_the_running_app() {
   );
   assert_eq!(start["host_notifications"], false);
 
-  // The theme changes at once.
+  // Theme and network change at once.
   options.theme = Theme::Light;
   let live = bench.engine.set_options(&app.id, options.clone()).await;
   assert!(!live.expect("live").needs_restart);
@@ -528,15 +528,10 @@ async fn the_options_reach_the_start_and_the_running_app() {
   };
   assert!(has_sent("set_theme", "dark", false));
 
-  // The network reaches the app at once, but not the pages that it shows.
   options.network = Network::Computer;
-  let half = bench.engine.set_options(&app.id, options.clone()).await;
-  assert!(half.expect("half").needs_restart);
+  let live = bench.engine.set_options(&app.id, options.clone()).await;
+  assert!(!live.expect("live").needs_restart);
   assert!(has_sent("set_network", "online", true));
-  options.network = Network::Off;
-  let back = bench.engine.set_options(&app.id, options.clone()).await;
-  assert!(!back.expect("back").needs_restart);
-  assert!(has_sent("set_network", "online", false));
 
   // Sound waits for the next start.
   options.sound = true;
@@ -1387,7 +1382,7 @@ async fn a_removal_that_was_cut_off_is_finished_at_the_next_start() {
 }
 
 #[tokio::test]
-async fn only_a_change_from_route_to_route_is_done_at_once() {
+async fn an_open_app_changes_its_network_at_once_and_leaves_no_way_open() {
   use crate::egress::{model::ProxyInput, service, testing};
   let save = async |name: &str| {
     let input = ProxyInput {
@@ -1406,30 +1401,29 @@ async fn only_a_change_from_route_to_route_is_done_at_once() {
       ..Options::default()
     };
     let app = bench.engine.set_options(&app.id, options).await;
-    app.expect("options").needs_restart
+    assert!(!app.expect("options").needs_restart);
+    let sent = bench.seen("act").pop().expect("act")["arguments"].clone();
+    let proxy = sent["proxy"].as_str().map(str::to_string);
+    (sent["online"] == true, proxy)
   };
   let route = |id: &str| Network::Route {
     route_id: id.to_string(),
   };
-  // An app that was started direct keeps showing its pages directly.
+  let answers = |proxy: &str| {
+    let address = proxy.rsplit_once('@').expect("a login").1;
+    std::net::TcpStream::connect(address).is_ok()
+  };
   bench.engine.open(&app.id).await.expect("open");
-  assert!(set(route(&first)).await);
+  let (online, one) = set(route(&first)).await;
+  let one = one.expect("a gateway");
+  assert!(online && answers(&one));
+  // From route to route the gateway stays.
+  assert_eq!(set(route(&second)).await, (true, Some(one.clone())));
+  assert_eq!(set(Network::Off).await, (false, None));
+  assert!(!answers(&one), "the gateway is still there");
+  let (_, again) = set(route(&first)).await;
+  let again = again.expect("a gateway");
+  assert!(answers(&again));
   bench.engine.close(&app.id).await.expect("close");
-
-  bench.engine.open(&app.id).await.expect("open");
-  assert!(!set(route(&second)).await);
-  assert!(set(Network::Off).await);
-  assert!(!set(route(&first)).await);
-  assert!(set(Network::Computer).await);
-  // One gateway for the whole run: a page that has it keeps its way.
-  let start = bench.seen("start").pop().expect("start");
-  let proxies: Vec<_> = bench
-    .seen("act")
-    .into_iter()
-    .rev()
-    .take(4)
-    .filter_map(|act| act["arguments"]["proxy"].as_str().map(str::to_string))
-    .collect();
-  assert_eq!(proxies.len(), 2);
-  assert!(proxies.iter().all(|proxy| start["proxy"] == proxy.as_str()));
+  assert!(!answers(&again), "the gateway outlives the app");
 }

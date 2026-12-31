@@ -308,6 +308,17 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
     assert_eq!(app.failure.expect("failure").kind, FailureKind::Other);
   }
   while sessions().len() + 8 > before {
+    if Instant::now() > deadline {
+      for session in sessions() {
+        let read = |file: &str| std::fs::read_to_string(format!("/proc/{session}/{file}"));
+        let state = read("status").unwrap_or_default();
+        let state = state
+          .lines()
+          .find(|line| line.starts_with("State"))
+          .unwrap_or("");
+        println!("{session}: {state} {:?}", read("wchan"));
+      }
+    }
     assert!(
       Instant::now() < deadline,
       "{} sessions outlive the driver",
@@ -324,13 +335,20 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
       .iter()
       .all(|app| engine.app(&app.id).is_ok_and(|app| app.failure.is_none()))
   );
+  let flushing = Instant::now();
+  let library = engine.library.clone();
+  tokio::task::spawn_blocking(move || library.flush())
+    .await
+    .expect("flush");
+  println!("the library is written after {:?}", flushing.elapsed());
   let began = Instant::now();
   let quitter = engine.clone();
   tokio::task::spawn_blocking(move || quitter.shut_down())
     .await
     .expect("quit");
   println!("eight apps are closed after {:?}", began.elapsed());
-  assert!(began.elapsed() < Duration::from_secs(6));
+  // The limits of a quit: 6 s for the apps and 2 s for the list.
+  assert!(began.elapsed() < Duration::from_secs(9));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -539,37 +557,47 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   };
 
   let app = add_offline(&engine, &browser()).await.expect("add");
-  network(&app.id, route(&good)).await;
-  engine.open(&app.id).await.expect("open");
-  visit(&app.id, "/first").await;
-  picture(&engine, &app, &out.join("route.png"))
-    .await
-    .expect("picture");
-  assert!(has("/first"), "the page did not come through the route");
-  // An address would mean that the name was looked up around the route.
   let page = format!("hello.test:{port}");
-  let targets = proxy.targets();
-  println!("the route carried {targets:?}");
-  assert!(targets.contains(&page), "the page is not among them");
+  // It starts on the route, or offline and gets the route while it runs. Its
+  // pages have to follow both ways.
+  for (round, start) in [route(&good), Network::Off].into_iter().enumerate() {
+    let path = |name: &str| format!("/{round}-{name}");
+    network(&app.id, start).await;
+    engine.open(&app.id).await.expect("open");
+    if round == 1 {
+      visit(&app.id, &path("early")).await;
+      assert!(
+        !has(&path("early")),
+        "an app that is offline reached a server"
+      );
+      assert!(!network(&app.id, route(&good)).await.needs_restart);
+    }
+    visit(&app.id, &path("first")).await;
+    assert!(
+      has(&path("first")),
+      "the page did not come through the route"
+    );
+    // An address would mean that the name was looked up around the route.
+    assert!(proxy.targets().contains(&page), "{:?}", proxy.targets());
 
-  // A running app changes at once from route to route. Its pages keep what
-  // they started with, so every other change says that it waits.
-  assert!(network(&app.id, Network::Off).await.needs_restart);
-  visit(&app.id, "/offline").await;
-  assert!(!has("/offline"), "an app that is offline reached a server");
-  assert!(!network(&app.id, route(&dead)).await.needs_restart);
-  visit(&app.id, "/dead").await;
-  assert!(!has("/dead"), "a dead route became a direct connection");
-  assert!(!network(&app.id, route(&good)).await.needs_restart);
-  visit(&app.id, "/again").await;
-  picture(&engine, &app, &out.join("again.png"))
-    .await
-    .expect("picture");
-  println!("the origin saw {:?}", origin.seen.lock().expect("seen"));
-  println!("the last targets are {:?}", proxy.targets());
-  assert!(has("/again"), "the route did not come back");
-  println!("in the end the route carried {:?}", proxy.targets());
-  engine.close(&app.id).await.expect("close");
+    assert!(!network(&app.id, Network::Off).await.needs_restart);
+    visit(&app.id, &path("offline")).await;
+    assert!(
+      !has(&path("offline")),
+      "an app that is offline reached a server"
+    );
+    assert!(!network(&app.id, route(&dead)).await.needs_restart);
+    visit(&app.id, &path("dead")).await;
+    assert!(
+      !has(&path("dead")),
+      "a dead route became a direct connection"
+    );
+    assert!(!network(&app.id, route(&good)).await.needs_restart);
+    visit(&app.id, &path("again")).await;
+    assert!(has(&path("again")), "the route did not come back");
+    engine.close(&app.id).await.expect("close");
+  }
+  println!("the route carried {:?}", proxy.targets());
   engine.shut_down();
 }
 

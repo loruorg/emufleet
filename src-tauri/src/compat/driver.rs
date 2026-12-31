@@ -225,7 +225,9 @@ impl Driver {
     let gone = state.gone;
     drop(state);
     if !gone {
-      kill_and_reap(&mut lock(&self.shared.child));
+      // The thread that reads takes its exit code. A process that waits for a
+      // stalled disk takes long to go, and a quit does not wait for that.
+      let _ = lock(&self.shared.child).kill();
     }
     gone
   }

@@ -436,24 +436,16 @@ impl Engine {
         .change_network(id, attempt, &driver, &session, &options.network)
         .await
       {
-        Ok(true) => self
+        Ok(()) => self
           .live
           .applied(id, |now| now.network = options.network.clone()),
-        Ok(false) => {}
         Err(failure) => log::warn!("the network waits for the next start: {failure}"),
       }
     }
   }
 
-  /// Give a running app another network. True when all of it uses the new one
-  /// now.
-  ///
-  /// The browser that shows the web pages of an app keeps the proxy that it
-  /// was started with. So from one route to another only the gateway changes
-  /// what is behind it, and every page goes with it. All other changes reach
-  /// the rest of the app at once and the pages at the next start, and nobody
-  /// may read that they are done. The gateway stays until the app ends: a page
-  /// that has it must not find another way.
+  /// Give a running app another network. When BareAPK has answered, nothing of
+  /// the app goes the old way any more, its web pages included.
   async fn change_network(
     &self,
     id: &str,
@@ -461,15 +453,15 @@ impl Engine {
     driver: &Driver,
     session: &str,
     network: &Network,
-  ) -> Result<bool, Failure> {
-    let started_on_route = self
-      .live
-      .runs_with(id)
-      .is_some_and(|with| matches!(with.options.network, Network::Route { .. }));
-    let proxy = route::connect(&route::gateway(id, attempt), network).await?;
+  ) -> Result<(), Failure> {
+    let gateway = route::gateway(id, attempt);
+    let proxy = route::connect(&gateway, network).await?;
     let is_online = *network != Network::Off;
     calls::set_network(driver, session, is_online, proxy.as_deref()).await?;
-    Ok(started_on_route && proxy.is_some())
+    if proxy.is_none() {
+      route::disconnect(&gateway);
+    }
+    Ok(())
   }
 
   /// Do an action of BareAPK on a running app. A picture comes as Base64.
