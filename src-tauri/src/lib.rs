@@ -616,7 +616,9 @@ pub fn run() {
       commands::compat_set_options,
       commands::compat_screenshot,
     ])
-    .build(windows::main_window::starts_dark(tauri::generate_context!()))
+    .build(windows::main_window::starts_dark(
+      tauri::generate_context!(),
+    ))
     .expect("error while building tauri application");
 
   app.run(|handle, event| match event {
