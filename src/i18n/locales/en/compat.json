@@ -4,6 +4,7 @@
     "unread": "Your apps could not be read",
     "tile": "{{name}}, {{state}}",
     "state": {
+      "settingUp": "Getting ready",
       "opening": "Opening",
       "running": "Open",
       "closing": "Closing",
@@ -15,7 +16,7 @@
       "tile": "Add",
       "action": "Add an app",
       "title": "Android app",
-      "body": "Drop an APK file here or choose one.",
+      "body": "Drop an APK file here or choose one. It is set up at once.",
       "choose": "Choose an Android app",
       "noFile": "No APK file? There are free apps on",
       "emulator": "New emulator",
@@ -27,6 +28,10 @@
       "unread": "The files could not be read",
       "noDialog": "The file dialog did not open",
       "linkFailed": "The browser did not open"
+    },
+    "first": {
+      "size": "The first app also gets the Android files from Google, {{size}}, once.",
+      "noSize": "The first app also gets the Android files from Google, once."
     },
     "drop": {
       "add_one": "Drop to add",
@@ -90,7 +95,8 @@
       "running": "Getting Android ready",
       "failed": "Android is not ready yet",
       "fix": "Continue",
-      "offline": "Waiting for a connection"
+      "offline": "Waiting for a connection",
+      "opens": "{{name}} opens when it is ready"
     },
     "problem": {
       "setup_needed": "{{name}} needs the Android files first",

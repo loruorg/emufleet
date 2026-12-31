@@ -3,14 +3,21 @@
 import { memo, type PointerEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AppIcon, BusyRing, EmptyIcon } from "@/components/compat/app-icon";
+import {
+  AppIcon,
+  BusyRing,
+  EmptyIcon,
+  ProgressRing,
+} from "@/components/compat/app-icon";
 import { useFolderTarget } from "@/components/compat/drop-store";
 import { Plus } from "@/components/icons";
+import { setupFraction } from "@/components/onboarding/apps-progress";
 import { StatusDot } from "@/components/phone/status-dot";
 import {
   clearLanded,
   useCompatIntent,
   useCompatLanded,
+  useCompatStatus,
 } from "@/hooks/use-compat";
 import type { CompatApp } from "@/types/compat";
 
@@ -21,7 +28,8 @@ const HOLD_SLOP_PX = 8;
 /** The time of the landing in `compat.css`, with a little room. */
 const LAND_MS = 700;
 
-type AppPhase = "stopped" | "opening" | "running" | "closing" | "failed";
+type AppPhase =
+  "stopped" | "settingUp" | "opening" | "running" | "closing" | "failed";
 
 /** What an app does now, with a tap that the backend has not answered yet. */
 export function useAppPhase(app: CompatApp): AppPhase {
@@ -30,6 +38,7 @@ export function useAppPhase(app: CompatApp): AppPhase {
   if (intent === "open" && app.state !== "running") return "opening";
   if (app.state === "starting") return "opening";
   if (app.state === "running" || app.state === "closing") return app.state;
+  if (app.settingUp) return "settingUp";
   return app.failure && app.failure.kind !== "cancelled" ? "failed" : "stopped";
 }
 
@@ -71,6 +80,16 @@ function useHold(onHold: () => void) {
   };
 }
 
+/** How far the Android files are, around the icon of an app that waits. */
+function SetupRing() {
+  const setup = useCompatStatus()?.setup;
+  return setup?.state === "running" ? (
+    <ProgressRing value={setupFraction(setup)} />
+  ) : (
+    <BusyRing />
+  );
+}
+
 /**
  * One app of the grid: its icon, the mark of its state and its name. The mark
  * has a line of its own, so a start never moves the name.
@@ -109,7 +128,7 @@ export const AppTile = memo(function AppTile({
       type="button"
       data-grid-item={app.id}
       data-app-id={app.id}
-      data-busy={busy || undefined}
+      data-busy={busy || phase === "settingUp" || undefined}
       data-folder-over={folderOver || undefined}
       tabIndex={focusable ? 0 : -1}
       aria-label={
@@ -136,6 +155,7 @@ export const AppTile = memo(function AppTile({
         className="app-slot relative grid size-15 shrink-0 place-items-center"
       >
         {busy ? <BusyRing /> : null}
+        {phase === "settingUp" ? <SetupRing /> : null}
         <AppIcon name={app.name} icon={app.icon} className="size-15" />
       </span>
       <span className="grid h-3 place-items-center" aria-hidden="true">

@@ -147,6 +147,7 @@ export function compatHandlers(
       addedAt: Date.now() - age,
       lastOpenedAt: age > HOUR ? Date.now() - age / 2 : null,
       state: "stopped",
+      settingUp: false,
       options: { ...OPTIONS },
       needsRestart: false,
       failure: null,
@@ -227,8 +228,10 @@ export function compatHandlers(
     setup,
   });
 
-  const fail = (kind: CompatFailureKind, message: string) =>
-    sendSetup({ state: "failed", failure: failure(kind, message) });
+  const fail = async (kind: CompatFailureKind, message: string) => {
+    await sendSetup({ state: "failed", failure: failure(kind, message) });
+    await waiting(false);
+  };
 
   async function runSetup(abi: string | null) {
     run += 1;
@@ -285,6 +288,16 @@ export function compatHandlers(
     ready = true;
     if (abi) abis = [...abis, abi];
     await sendSetup({ state: "done" });
+    await waiting(false);
+  }
+
+  /** What an app needs is on its way, or here. */
+  async function waiting(settingUp: boolean) {
+    for (const app of apps.values()) {
+      if (app.settingUp === settingUp) continue;
+      app.settingUp = settingUp;
+      await send(app);
+    }
   }
 
   if (has("downloading")) void filled.then(() => runSetup(null));
@@ -314,12 +327,14 @@ export function compatHandlers(
     compat_setup: (args) => {
       if (args?.acceptLicence !== true)
         throw failure("other", "The licence is not accepted.");
+      void waiting(true);
       void runSetup((args?.abi as string | null) ?? null);
       return null;
     },
     compat_cancel_setup: async () => {
       run += 1;
       await sendSetup({ state: "idle" });
+      await waiting(false);
       return null;
     },
     compat_apps: async () => {
@@ -360,8 +375,10 @@ export function compatHandlers(
         await drawIcon(art),
         0,
       );
+      app.settingUp = args?.setUp === true && !ready;
       apps.set(app.id, app);
       await send(app);
+      if (app.settingUp && setup.state !== "running") void runSetup(null);
       return { app: structuredClone(app), outcome: "added" };
     },
     compat_open: async (args) => {

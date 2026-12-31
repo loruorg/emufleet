@@ -248,66 +248,66 @@ const SCENES = [
     wait: 1600,
   },
   {
-    name: "setup-apps-chosen",
-    query: "scene=fresh",
-    act: drop("/Users/dev/Downloads/Notes.apk"),
-    wait: 1600,
-  },
-  {
+    // One drop, no press: the files download and the app waits for them.
     name: "setup-apps-downloading",
     query: "scene=fresh&hold=0.46",
-    act: async (page) => {
-      await drop("/Users/dev/Downloads/Notes.apk")(page);
-      await page.waitForTimeout(500);
-      await press("^Set up")(page);
-    },
+    act: drop("/Users/dev/Downloads/Notes.apk"),
     wait: 6000,
   },
   {
     name: "setup-apps-offline",
     query: "scene=fresh&compat=offline",
-    act: press("^Set up"),
-    wait: 2400,
+    act: drop("/Users/dev/Downloads/Notes.apk"),
+    wait: 3400,
   },
   {
     name: "setup-apps-cut-off",
     query: "scene=fresh&compat=cut-off&hold=0.4",
-    act: press("^Set up"),
-    wait: 5000,
+    act: drop("/Users/dev/Downloads/Notes.apk"),
+    wait: 6000,
   },
   {
     name: "setup-apps-disk",
     query: "scene=fresh&compat=disk-full",
-    act: press("^Set up"),
-    wait: 2400,
+    act: drop("/Users/dev/Downloads/Notes.apk"),
+    wait: 3400,
   },
   {
+    // The same drop ends in the open app.
     name: "setup-apps-done",
-    query: "scene=fresh&speed=20",
-    act: press("^Set up"),
-    wait: 9000,
-  },
-  {
-    // Two apps, the first one picked again: it opens at the end.
-    name: "setup-apps-pick",
     query: "scene=fresh&speed=20",
     act: async (page) => {
       await drop("/Users/dev/Downloads/Notes.apk")(page);
-      await page.waitForTimeout(1500);
-      await drop("/Users/dev/Downloads/Chess.apk")(page);
-      await page.waitForTimeout(1500);
-      // The library behind the layer has the same names.
-      await page
-        .locator(".first-run")
-        .getByRole("button", { name: /^Notes/ })
-        .click();
-      await press("^Set up and open Notes")(page);
       await page.waitForSelector(".first-run", {
         state: "detached",
         timeout: 20_000,
       });
+      await page.getByRole("button", { name: "Notes, Open" }).waitFor();
     },
-    wait: 2600,
+    wait: 1200,
+  },
+  {
+    // With emulators here there is no first run: the grid shows the setup.
+    name: "apps-drop-first",
+    query: "scene=fleet&compat=empty,setup&hold=0.46",
+    act: drop("/Users/dev/Downloads/Notes.apk"),
+    wait: 6000,
+  },
+  {
+    name: "apps-drop-opens",
+    query: "scene=fleet&compat=empty,setup&speed=20",
+    act: async (page) => {
+      await drop("/Users/dev/Downloads/Notes.apk")(page);
+      await page
+        .getByRole("button", { name: "Notes, Open" })
+        .waitFor({ timeout: 20_000 });
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-empty-first",
+    query: "scene=fleet&compat=empty,setup",
+    wait: 1600,
   },
   {
     name: "setup-emulator",

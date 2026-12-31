@@ -1,7 +1,7 @@
 "use client";
 
 import { chooseApks } from "@/components/inspector/apps/dialogs";
-import { openSetup } from "@/components/onboarding/store";
+import { readSetupApp, setSetupApp } from "@/components/onboarding/store";
 import { askConfirm } from "@/components/shell/confirm";
 import { isFailure, nameOfFile } from "@/hooks/compat-model";
 import {
@@ -14,6 +14,7 @@ import {
   renameApp,
   reportProblem,
   setAppOptions,
+  startCompatSetup,
 } from "@/hooks/use-compat";
 import i18n from "@/i18n";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
@@ -32,8 +33,9 @@ function messageOf(cause: unknown): string {
 }
 
 /**
- * Open an app where its options say. Without the Android files, setup comes
- * first and opens the app at its end.
+ * Open an app where its options say. While the Android files come, the app
+ * opens by itself at the end, and a tap says which one. Without a download
+ * under way (it was stopped, or failed) the tap starts it again.
  */
 export function launchApp(
   app: CompatApp,
@@ -45,8 +47,10 @@ export function launchApp(
     void openApp(app.id);
     return;
   }
-  if (app.state === "stopped" && readCompatStatus()?.ready === false) {
-    openSetup({ appId: app.id, start: true });
+  const status = readCompatStatus();
+  if (app.state === "stopped" && (app.settingUp || status?.ready === false)) {
+    setSetupApp(app.id);
+    if (status?.setup.state !== "running") void startCompatSetup();
     return;
   }
   void openApp(app.id);
@@ -100,7 +104,11 @@ export async function chooseApps(): Promise<string[]> {
   }
 }
 
-/** Add the files of one drop or one file dialog: each app gets a place. */
+/**
+ * Add the files of one drop or one file dialog. Each app gets a place and is
+ * set up at once, with no other press. The first app that waits for the
+ * Android files opens when they are here; of several, none does.
+ */
 export async function addFiles(paths: string[]): Promise<void> {
   if (paths.length === 0) return;
   const plan = await planApps(paths).catch((cause) => {
@@ -113,6 +121,9 @@ export async function addFiles(paths: string[]): Promise<void> {
     plan.apps.map(async (files) => {
       const answer = await addApps(files);
       if (!isFailure(answer)) {
+        if (plan.apps.length === 1 && answer.app.settingUp && !readSetupApp()) {
+          setSetupApp(answer.app.id);
+        }
         if (answer.outcome !== "added") {
           showSuccessToast(
             i18n.t(`compat.add.${answer.outcome}`, { name: answer.app.name }),

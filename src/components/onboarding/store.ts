@@ -73,6 +73,10 @@ export function openSetup(request: SetupRequest = {}): void {
   });
 }
 
+export function readSetupApp(): string | null {
+  return state.appId;
+}
+
 /** The app that opens when setup is done. */
 export function setSetupApp(appId: string | null): void {
   if (state.appId !== appId) set({ ...state, appId });

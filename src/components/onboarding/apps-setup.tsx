@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
+import { addFiles, chooseApps } from "@/components/compat/actions";
+import { FirstAppNote } from "@/components/compat/first-app-note";
 import { Plus } from "@/components/icons";
-import { chooseApks } from "@/components/inspector/apps/dialogs";
 import {
   setupFraction,
   setupTimeLeft,
@@ -15,9 +16,7 @@ import {
   type GlassState,
 } from "@/components/onboarding/device-glass";
 import { FixCopy } from "@/components/onboarding/failure-copy";
-import { LicenceSheet } from "@/components/onboarding/licence-sheet";
 import {
-  clearAutostart,
   closeSetup,
   hideSetup,
   openSetup,
@@ -27,13 +26,9 @@ import {
 import { Pill, Row } from "@/components/phone/screen";
 import { StatusDot } from "@/components/phone/status-dot";
 import { useShell } from "@/components/shell/shell-context";
-import { isFailure, nameOfFile } from "@/hooks/compat-model";
 import {
-  addApps,
   cancelCompatSetup,
   openApp,
-  planApps,
-  reportProblem,
   startCompatSetup,
   useCompatApp,
   useCompatApps,
@@ -54,33 +49,9 @@ function fixOf(failure: CompatFailure): string {
   return FIXES.includes(failure.kind) ? failure.kind : "other";
 }
 
-/** Add the chosen files. The last app that lands is the one that opens. */
-async function addFirstApps(paths: string[]) {
-  if (paths.length === 0) return;
-  const groups = await planApps(paths).then(
-    (plan) => (plan.apps.length > 0 ? plan.apps : [paths]),
-    // `addApps` says what is wrong with them.
-    () => [paths],
-  );
-  for (const files of groups) {
-    const added = await addApps(files);
-    if (isFailure(added)) {
-      reportProblem({
-        appId: null,
-        name: nameOfFile(files[0]),
-        failure: added,
-        paths: files,
-      });
-    } else {
-      setSetupApp(added.app.id);
-    }
-  }
-}
-
 /**
- * Setup of the apps: one button, and an app to open at the end. The app can be
- * chosen before or while the Android files download, so the wait ends in the
- * app and not in an empty screen.
+ * Setup of the apps. A dropped or chosen app is all it takes: the Android
+ * files download at once, and the app opens at the end.
  */
 export function AppsSetup() {
   const { t } = useTranslation();
@@ -88,31 +59,21 @@ export function AppsSetup() {
   const status = useCompatStatus();
   const apps = useCompatApps();
   const chosen = useCompatApp(layer.appId ?? "");
-  const [licenceOpen, setLicenceOpen] = useState(false);
   const [over, setOver] = useState(false);
 
   const setup = status?.setup ?? { state: "idle" as const };
   const running = setup.state === "running" ? setup : null;
   const failure = setup.state === "failed" ? setup.failure : null;
   const ready = status?.ready === true && !running;
-  const size = status?.downloadBytes ?? null;
 
   const start = useCallback(() => void startCompatSetup(), []);
 
-  // A tap on an app that needs no download starts by itself: there is no size
-  // or licence to read first.
-  useEffect(() => {
-    if (!layer.autostart || !status || running) return;
-    clearAutostart();
-    if (!status.ready && size === 0) start();
-  }, [layer.autostart, status, running, size, start]);
-
   const choose = useCallback(async () => {
-    await addFirstApps(await chooseApks(t("onboarding.apps.choose")));
-  }, [t]);
+    await addFiles(await chooseApps());
+  }, []);
   useFileDropClaim(layer.opened, {
     onOver: setOver,
-    onDrop: (paths) => void addFirstApps(paths),
+    onDrop: (paths) => void addFiles(paths),
   });
 
   const fraction = running ? setupFraction(running) : 0;
@@ -143,17 +104,6 @@ export function AppsSetup() {
             .join(" · ")
         : t(`onboarding.apps.stage.${running.stage}`)
     : null;
-
-  const startLabel = chosen
-    ? size
-      ? t("onboarding.apps.startApp", {
-          name: chosen.name,
-          size: formatBytes(size),
-        })
-      : t("onboarding.apps.startAppNoSize", { name: chosen.name })
-    : size
-      ? t("onboarding.apps.start", { size: formatBytes(size) })
-      : t("onboarding.apps.startNoSize");
 
   // The app that opens comes first; a few more show that they are here.
   const listed = [
@@ -203,58 +153,55 @@ export function AppsSetup() {
                   <p className="text-muted text-sm text-pretty">
                     {ready
                       ? t("onboarding.apps.readyBody")
-                      : t("onboarding.apps.body")}
+                      : listed.length > 0
+                        ? t("onboarding.apps.stopped")
+                        : t("onboarding.apps.body")}
                   </p>
                 )}
               </div>
             )}
           </div>
 
-          <section aria-label={t("onboarding.apps.firstApp")}>
-            <div
-              className="inset-group transition-colors duration-200"
-              data-over={over}
-            >
-              {listed.map((app) => (
+          {listed.length > 0 ? (
+            <section aria-label={t("onboarding.apps.firstApp")}>
+              <div
+                className="inset-group transition-colors duration-200"
+                data-over={over}
+              >
+                {listed.map((app) => (
+                  <Row
+                    key={app.id}
+                    icon={
+                      app.icon ? (
+                        <img src={app.icon} alt="" className="size-7" />
+                      ) : (
+                        <StatusDot status="stopped" />
+                      )
+                    }
+                    label={app.name}
+                    description={
+                      app.id === chosen?.id
+                        ? t("onboarding.apps.opensWhenReady")
+                        : t("onboarding.apps.waits")
+                    }
+                    onPress={
+                      app.id === chosen?.id
+                        ? undefined
+                        : () => setSetupApp(app.id)
+                    }
+                    chevron={false}
+                  />
+                ))}
                 <Row
-                  key={app.id}
-                  icon={
-                    app.icon ? (
-                      <img src={app.icon} alt="" className="size-7" />
-                    ) : (
-                      <StatusDot status="stopped" />
-                    )
-                  }
-                  label={app.name}
-                  description={
-                    app.id === chosen?.id
-                      ? t("onboarding.apps.opensWhenReady")
-                      : t("onboarding.apps.waits")
-                  }
-                  onPress={
-                    app.id === chosen?.id
-                      ? undefined
-                      : () => setSetupApp(app.id)
-                  }
+                  icon={<Plus className="size-5" />}
+                  label={t("onboarding.apps.chooseAnother")}
+                  className={over ? "bg-raised" : undefined}
+                  onPress={() => void choose()}
                   chevron={false}
                 />
-              ))}
-              <Row
-                icon={<Plus className="size-5" />}
-                label={
-                  listed.length > 0
-                    ? t("onboarding.apps.chooseAnother")
-                    : t("onboarding.apps.choose")
-                }
-                description={
-                  listed.length > 0 ? null : t("onboarding.apps.chooseBody")
-                }
-                className={over ? "bg-raised" : undefined}
-                onPress={() => void choose()}
-                chevron={false}
-              />
-            </div>
-          </section>
+              </div>
+            </section>
+          ) : null}
         </div>
       </div>
 
@@ -292,15 +239,21 @@ export function AppsSetup() {
           </>
         ) : (
           <>
-            <Pill
-              tone="solid"
-              size="lg"
-              onClick={start}
-              disabled={status === null}
-              className="min-w-0"
-            >
-              <span className="truncate">{startLabel}</span>
-            </Pill>
+            {listed.length > 0 ? (
+              <Pill tone="solid" size="lg" onClick={start}>
+                {t("onboarding.apps.goOn")}
+              </Pill>
+            ) : (
+              <Pill
+                tone="solid"
+                size="lg"
+                onClick={() => void choose()}
+                disabled={status === null}
+                className={over ? "bg-signal" : undefined}
+              >
+                {t("onboarding.apps.choose")}
+              </Pill>
+            )}
             <Pill
               tone="ghost"
               size="lg"
@@ -308,24 +261,10 @@ export function AppsSetup() {
             >
               {t("onboarding.apps.emulatorInstead")}
             </Pill>
-            <p className="text-muted text-center text-xs text-pretty">
-              {t("onboarding.licence")}{" "}
-              <button
-                type="button"
-                onClick={() => setLicenceOpen(true)}
-                className="text-ink underline underline-offset-2"
-              >
-                {t("onboarding.readLicence")}
-              </button>
-            </p>
+            <FirstAppNote />
           </>
         )}
       </div>
-      <LicenceSheet
-        subject="apps"
-        open={licenceOpen}
-        onOpenChange={setLicenceOpen}
-      />
     </>
   );
 }
@@ -349,8 +288,8 @@ export function useOpenAfterSetup() {
     if (ready !== true) return;
     // The app was chosen on the finished screen, or setup ended just now.
     if (appId && subject === "apps" && (opened || was === false)) {
+      if (opened) setTab("apps");
       closeSetup();
-      setTab("apps");
       void openApp(appId);
       return;
     }
