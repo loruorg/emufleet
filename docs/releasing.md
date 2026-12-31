@@ -38,6 +38,10 @@ the draft on a machine without a screen and does what `docs/agents.md` says
 (`scripts/run-guide.sh`): setup, a device, a tap, a screenshot, an app, HTTP and
 MCP. Delete the draft before you push the real tag.
 
+Actions > Apps builds the chosen branch on Linux, macOS and Windows and runs a
+real Android app there without an emulator (`scripts/run-apps.sh`). Look at the
+pictures that it keeps. A step that fails on one system stops the release.
+
 ## Files of a release
 
 | Target | Files |
