@@ -16,6 +16,7 @@ import {
 } from "@/hooks/compat-model";
 import {
   COMPAT_APP_EVENT,
+  COMPAT_PROBLEM_EVENT,
   COMPAT_REMOVED_EVENT,
   COMPAT_SETUP_EVENT,
   type CompatAdded,
@@ -24,6 +25,7 @@ import {
   type CompatFailure,
   type CompatOptions,
   type CompatPlan,
+  type CompatReport,
   type CompatSetup,
   type CompatStatus,
 } from "@/types/compat";
@@ -126,6 +128,9 @@ function start() {
       settle(payload);
       forgetProblem(payload);
     }),
+    listen<CompatReport>(COMPAT_PROBLEM_EVENT, ({ payload }) =>
+      reportProblem({ ...payload, paths: [] }),
+    ),
     listen<CompatSetup>(COMPAT_SETUP_EVENT, ({ payload }) => {
       putSetup(payload);
       // The sizes and `ready` change only at the end of a run.
