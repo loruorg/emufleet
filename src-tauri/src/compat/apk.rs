@@ -5,19 +5,23 @@
 //! with the parsers of [`crate::apps::label`].
 
 use super::model::{Failure, FailureKind, Plan};
+use crate::apps::install::Staging;
 use crate::apps::label::manifest::{self, Identity, Label};
 use crate::apps::label::{label_of, table};
 use std::fs::File;
-use std::io::{Cursor, Read, Seek};
+use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
 const MANIFEST: &str = "AndroidManifest.xml";
 const TABLE: &str = "resources.arsc";
-/// A larger manifest or table is no real one, or does not fit in memory.
-const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
-/// The largest APK inside an archive that is read into memory.
-const MAX_INNER_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// A larger one is no real one, or does not fit in memory.
+const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_TABLE_BYTES: u64 = 128 * 1024 * 1024;
+/// APKs in an archive that are looked at to find the base, and what all of
+/// them together may have.
+const MAX_LOOKS: usize = 20;
+const MAX_UNPACKED_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 /// What the library keeps about an app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +32,27 @@ pub struct Facts {
   pub version_code: i64,
   /// A PNG.
   pub icon: Option<Vec<u8>>,
+  /// `None` when nobody could look at the signature.
+  pub maker: Option<Maker>,
+}
+
+/// Who signed an app: SHA-256 of the certificates.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Maker {
+  /// Empty without a valid signature.
+  pub signers: Vec<String>,
+  /// Certificates that the maker used before.
+  pub lineage: Vec<String>,
+}
+
+impl Maker {
+  /// The rule of Android: the same certificates, or an old one that the maker
+  /// names. An app without a valid signature replaces nothing.
+  pub fn may_replace(&self, old: &[String]) -> bool {
+    let is_same = self.signers.len() == old.len() && old.iter().all(|s| self.signers.contains(s));
+    let is_next = old.len() == 1 && self.lineage.contains(&old[0]);
+    !self.signers.is_empty() && !old.is_empty() && (is_same || is_next)
+  }
 }
 
 /// What one file of a drop is.
@@ -55,11 +80,11 @@ fn entry(archive: &mut ZipArchive<impl Read + Seek>, name: &str, most: u64) -> O
 }
 
 fn look(archive: &mut ZipArchive<impl Read + Seek>) -> Kind {
-  if let Some(bytes) = entry(archive, MANIFEST, MAX_ENTRY_BYTES) {
+  if let Some(bytes) = entry(archive, MANIFEST, MAX_MANIFEST_BYTES) {
     let Some(identity) = manifest::identity(&bytes) else {
       return Kind::NoApp;
     };
-    let strings = entry(archive, TABLE, MAX_ENTRY_BYTES);
+    let strings = entry(archive, TABLE, MAX_TABLE_BYTES);
     let version = match &identity.version_name {
       Some(Label::Text(text)) => Some(text.clone()),
       Some(Label::Reference(id)) => strings.as_deref().and_then(|t| table::string(t, *id)),
@@ -99,21 +124,32 @@ fn look(archive: &mut ZipArchive<impl Read + Seek>) -> Kind {
   Kind::Archive(apks)
 }
 
-/// The base APK inside an archive.
-fn base_of(archive: &mut ZipArchive<File>, apks: &[String]) -> Kind {
-  for name in apks {
-    let Some(bytes) = entry(archive, name, MAX_INNER_BYTES) else {
+/// The base APK inside an archive. Each APK is unpacked to a file, never to
+/// the memory, and an archive that is full of junk ends soon.
+fn base_of(archive: &mut ZipArchive<File>, apks: &[String]) -> Result<Kind, Failure> {
+  let staging = Staging::create().map_err(|error| Failure::other(error.to_string()))?;
+  let file = staging.path.join("inner.apk");
+  let mut left = MAX_UNPACKED_BYTES;
+  for name in apks.iter().take(MAX_LOOKS) {
+    let Ok(inner) = archive.by_name(name) else {
       continue;
     };
-    let Ok(mut inner) = ZipArchive::new(Cursor::new(bytes)) else {
+    let copied = File::create(&file)
+      .and_then(|mut out| io::copy(&mut inner.take(left), &mut out))
+      .map_err(|error| Failure::io("unpack the app", &file, &error))?;
+    left -= copied;
+    if left == 0 {
+      break;
+    }
+    let Some(mut inner) = open(&file) else {
       continue;
     };
     let kind = look(&mut inner);
     if matches!(&kind, Kind::Apk { identity, .. } if identity.split.is_none()) {
-      return kind;
+      return Ok(kind);
     }
   }
-  Kind::NoApp
+  Ok(Kind::NoApp)
 }
 
 fn open(path: &Path) -> Option<ZipArchive<File>> {
@@ -142,7 +178,7 @@ pub fn read(files: &[PathBuf]) -> Result<Facts, Failure> {
   for path in files {
     let mut archive = open(path).ok_or_else(|| not_an_app(path))?;
     let kind = match look(&mut archive) {
-      Kind::Archive(apks) => base_of(&mut archive, &apks),
+      Kind::Archive(apks) => base_of(&mut archive, &apks)?,
       other => other,
     };
     let Kind::Apk {
@@ -174,6 +210,7 @@ pub fn read(files: &[PathBuf]) -> Result<Facts, Failure> {
         version_code: identity.version_code,
         package: identity.package,
         icon: None,
+        maker: None,
       });
     }
   }
@@ -325,5 +362,22 @@ mod tests {
     // Two bases of one package are two versions, not parts of one app.
     assert_eq!(plan.apps, [vec![first], vec![archive], vec![second]]);
     assert_eq!(plan.ignored, [photo, missing]);
+  }
+
+  #[test]
+  fn only_the_maker_of_an_app_may_replace_it() {
+    let maker = |signers: &[&str], lineage: &[&str]| Maker {
+      signers: signers.iter().map(|s| s.to_string()).collect(),
+      lineage: lineage.iter().map(|s| s.to_string()).collect(),
+    };
+    let old = |signers: &[&str]| -> Vec<String> { signers.iter().map(|s| s.to_string()).collect() };
+    assert!(maker(&["a"], &[]).may_replace(&old(&["a"])));
+    assert!(maker(&["a", "b"], &[]).may_replace(&old(&["b", "a"])));
+    assert!(maker(&["b"], &["a"]).may_replace(&old(&["a"])));
+    assert!(!maker(&["b"], &[]).may_replace(&old(&["a"])));
+    assert!(!maker(&["a"], &[]).may_replace(&old(&["a", "b"])));
+    assert!(!maker(&["b"], &["a"]).may_replace(&old(&["a", "c"])));
+    assert!(!maker(&[], &[]).may_replace(&old(&["a"])));
+    assert!(!maker(&[], &[]).may_replace(&[]));
   }
 }

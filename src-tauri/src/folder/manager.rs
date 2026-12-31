@@ -1,11 +1,12 @@
 //! Starts and ends the workers, and keeps what they last said.
 
+use super::allowed::check;
+use super::guest;
 use super::link::Link;
 use super::record::{self, Record};
 use super::state::{DeviceFolder, EVENT, Status};
 use super::watch::Signal;
 use super::worker::Worker;
-use super::{guest, host};
 use crate::adb::serial::Serial;
 use crate::device::{Device, DeviceStatus, DeviceStore};
 use crate::devsettings::SettingsStore;
@@ -264,56 +265,9 @@ pub fn stop_all() {
   }
 }
 
-/// The folder as it is stored, or why it cannot be one.
-fn check(path: &Path) -> Result<String, String> {
-  let name = path
-    .file_name()
-    .map(|name| name.to_string_lossy().into_owned())
-    .unwrap_or_default();
-  if !path.is_absolute() {
-    return Err("The folder needs a full path.".to_string());
-  }
-  let real = path
-    .canonicalize()
-    .map_err(|_| format!("{name} is not there."))?;
-  if !real.is_dir() {
-    return Err(format!("{name} is not a folder."));
-  }
-  if real.parent().is_none() {
-    return Err("A whole disk cannot be the folder. Choose a folder on it.".to_string());
-  }
-  for own in [crate::paths::config_dir(), crate::paths::cache_dir()] {
-    let own = own.canonicalize().unwrap_or(own);
-    if own.starts_with(&real) || real.starts_with(&own) {
-      return Err(format!(
-        "EmuFleet keeps its own files in {name}. Choose another folder."
-      ));
-    }
-  }
-  host::identity(&real).map_err(|_| format!("{name} cannot be read."))?;
-  path
-    .to_str()
-    .map(|path| path.trim_end_matches(['/', '\\']).to_string())
-    .ok_or_else(|| format!("The path of {name} has letters that EmuFleet cannot store."))
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
-
-  #[test]
-  fn only_a_real_folder_can_be_the_folder() {
-    let root = tempfile::tempdir().expect("root");
-    let file = root.path().join("a.txt");
-    std::fs::write(&file, "a").expect("write");
-    assert!(check(&file).is_err());
-    assert!(check(&root.path().join("missing")).is_err());
-    assert!(check(Path::new("relative")).is_err());
-    #[cfg(unix)]
-    assert!(check(Path::new("/")).is_err());
-    let kept = check(&root.path().join("")).expect("folder");
-    assert_eq!(kept, root.path().to_string_lossy());
-  }
 
   #[test]
   fn a_folder_that_was_away_deletes_nothing_when_it_comes_back() {

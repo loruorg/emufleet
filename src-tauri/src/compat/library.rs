@@ -11,8 +11,7 @@
 
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
-use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -24,6 +23,17 @@ pub const MAX_NAME_CHARS: usize = 80;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Contents {
   packages: Vec<Package>,
+  /// Entries that a person removed and whose data may still be there. Only
+  /// what is in this list is ever deleted at a start.
+  #[serde(default)]
+  removing: Vec<Removing>,
+}
+
+/// An entry on its way out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Removing {
+  pub package: String,
+  pub id: String,
 }
 
 /// One app and all its entries. They share the files and the version.
@@ -37,6 +47,12 @@ pub struct Package {
   pub version_code: i64,
   /// File names in the folder of the version. The base is first.
   pub files: Vec<String>,
+  /// SHA-256 of the certificates of its maker. `None` when nobody could look.
+  #[serde(default)]
+  pub signers: Option<Vec<String>>,
+  /// This version was made ready for fast starts.
+  #[serde(default)]
+  pub prepared: bool,
   pub copies: Vec<Entry>,
 }
 
@@ -53,8 +69,15 @@ pub struct Entry {
   pub last_opened_at: Option<i64>,
   #[serde(default)]
   pub options: Options,
-  #[serde(default)]
+  #[serde(default, deserialize_with = "known_failure")]
   pub failure: Option<Failure>,
+}
+
+/// A failure of a kind that this version does not know is no reason to give
+/// the whole list up.
+fn known_failure<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Failure>, D::Error> {
+  let value = Option::<serde_json::Value>::deserialize(value)?;
+  Ok(value.and_then(|value| serde_json::from_value(value).ok()))
 }
 
 impl Entry {
@@ -98,37 +121,44 @@ pub struct Library {
   /// Something in `contents` is not on the disk yet.
   dirty: AtomicBool,
   warning: Option<String>,
-  /// The file was there and could be read.
-  is_whole: bool,
+  /// Neither the file nor its backup could be read.
+  is_lost: bool,
 }
 
 impl Library {
   pub fn open(folder: &Path) -> Arc<Self> {
     let path = folder.join(FILE_NAME);
+    let backup = atomic_json::backup_path(&path);
+    // A start that found the file damaged has moved it away. The next one
+    // must not take that for an empty list.
+    let was_missing = !path.exists() && backup.exists();
+    if was_missing && let Err(error) = std::fs::copy(&backup, &path) {
+      log::error!("the backup of the list of apps cannot be read: {error}");
+    }
     let (contents, warning) =
       atomic_json::load_json::<Contents>(&path, &atomic_json::now_stamp()).into_parts();
     let warning = warning.map(|text| format!("The list of apps {text}"));
     if let Some(warning) = &warning {
       log::error!("{warning}");
     }
-    Arc::new(Self {
+    let library = Self {
       path,
-      is_whole: contents.is_some() && warning.is_none(),
+      is_lost: contents.is_none() && warning.is_some(),
       contents: Mutex::new(contents.unwrap_or_default()),
       writing: Mutex::default(),
-      dirty: AtomicBool::new(false),
+      dirty: AtomicBool::new(warning.is_some()),
       warning,
-    })
+    };
+    // What came from the backup is the list now.
+    if !library.is_lost {
+      library.flush();
+    }
+    Arc::new(library)
   }
 
-  /// The ids of all entries. `None` when the file was not there or damaged:
-  /// then an id that is not here can still have data.
-  pub fn ids(&self) -> Option<HashSet<String>> {
-    let contents = self.lock();
-    let entries = contents.packages.iter().flat_map(|package| &package.copies);
-    self
-      .is_whole
-      .then(|| entries.map(|entry| entry.id.clone()).collect())
+  /// Neither the file nor its backup could be read, so the list is empty.
+  pub fn is_lost(&self) -> bool {
+    self.is_lost
   }
 
   /// What was wrong with the file when it was read.
@@ -231,6 +261,7 @@ impl Library {
   }
 
   /// Put a package in, or replace the version of a known one. Its entries stay.
+  /// It counts as not prepared.
   pub fn put(&self, package: Package) -> Result<(), Failure> {
     self.update(|contents| {
       let package = package.clone();
@@ -314,6 +345,74 @@ impl Library {
     })
   }
 
+  /// Say what BareAPK knows about a version. It changes nothing when the app
+  /// is gone or has another version by now.
+  pub fn describe(
+    &self,
+    package: &str,
+    version_code: i64,
+    label: &str,
+    signers: Option<&[String]>,
+  ) -> Result<(), Failure> {
+    self.update(|contents| {
+      let known = contents
+        .packages
+        .iter_mut()
+        .find(|known| known.package == package && known.version_code == version_code);
+      if let Some(known) = known {
+        known.label = label.to_string();
+        known.signers = signers.map(<[String]>::to_vec);
+      }
+      Ok(())
+    })
+  }
+
+  /// Remember that a version was made ready for fast starts.
+  pub fn is_prepared(self: &Arc<Self>, package: &str, version_code: i64) {
+    for known in &mut self.lock().packages {
+      if known.package == package && known.version_code == version_code {
+        known.prepared = true;
+      }
+    }
+    self.write_soon();
+  }
+
+  /// A person removes this entry. From now on its data may go, also after a
+  /// crash. The entry stays until [`Library::remove`].
+  pub fn begin_removal(&self, id: &str) -> Result<Found, Failure> {
+    let found = self.find(id)?;
+    let removing = Removing {
+      package: found.package.package.clone(),
+      id: id.to_string(),
+    };
+    self.update(|contents| {
+      if !contents.removing.contains(&removing) {
+        contents.removing.push(removing.clone());
+      }
+      Ok(())
+    })?;
+    Ok(found)
+  }
+
+  /// Its data could not go, so the entry stays.
+  pub fn cancel_removal(&self, id: &str) -> Result<(), Failure> {
+    self.update(|contents| {
+      contents.removing.retain(|removing| removing.id != id);
+      Ok(())
+    })
+  }
+
+  /// The data of a removed entry is gone.
+  pub fn is_removed(self: &Arc<Self>, id: &str) {
+    self.lock().removing.retain(|removing| removing.id != id);
+    self.write_soon();
+  }
+
+  /// Removals that are not over.
+  pub fn removing(&self) -> Vec<Removing> {
+    self.lock().removing.clone()
+  }
+
   /// Drop an entry. The package goes with its last one.
   pub fn remove(&self, id: &str) -> Result<(), Failure> {
     self.update(|contents| {
@@ -366,6 +465,8 @@ mod tests {
       version: format!("{code}.0"),
       version_code: code,
       files: vec!["base.apk".into()],
+      signers: None,
+      prepared: false,
       copies: ids
         .iter()
         .enumerate()
@@ -395,8 +496,6 @@ mod tests {
     library.put(package("org.a", 2, &[])).expect("update");
 
     let again = Library::open(folder.path());
-    assert_eq!(library.ids(), None);
-    assert_eq!(again.ids().map(|ids| ids.len()), Some(3));
     assert_eq!(again.warning(), None);
     let ids: Vec<_> = again.list().into_iter().map(|f| f.entry.id).collect();
     assert_eq!(ids, ["x", "y", "z"]);
@@ -443,7 +542,7 @@ mod tests {
         .warning()
         .is_some_and(|text| text.contains("corrupt"))
     );
-    assert_eq!(library.ids(), None);
+    assert!(library.is_lost());
     library.put(package("org.a", 1, &["x"])).expect("put");
     let kept = std::fs::read_dir(folder.path())
       .expect("list")
@@ -496,5 +595,55 @@ mod tests {
     assert_eq!(opened(&library), Some(5));
     library.flush();
     assert_eq!(opened(&Library::open(folder.path())), Some(5));
+  }
+
+  #[test]
+  fn news_about_an_old_version_changes_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    library.put(package("org.a", 2, &["x"])).expect("put");
+    library.describe("org.a", 1, "Old", None).expect("old");
+    library.describe("org.b", 1, "Gone", None).expect("gone");
+    assert_eq!(library.find("x").expect("x").name(), "Notes");
+    assert_eq!(library.packages().len(), 1);
+    let signers = ["aa".to_string()];
+    library
+      .describe("org.a", 2, "New", Some(&signers))
+      .expect("new");
+    let found = library.find("x").expect("x");
+    assert_eq!(found.name(), "New");
+    assert_eq!(found.package.signers.as_deref(), Some(&signers[..]));
+  }
+
+  #[test]
+  fn a_removal_is_remembered_until_the_data_is_gone() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    library.put(package("org.a", 1, &["x"])).expect("put");
+    library.begin_removal("x").expect("begin");
+    let again = Library::open(folder.path());
+    assert_eq!(again.removing().len(), 1);
+    assert!(again.find("x").is_ok());
+    library.remove("x").expect("remove");
+    library.is_removed("x");
+    library.flush();
+    assert_eq!(Library::open(folder.path()).removing(), []);
+  }
+
+  #[test]
+  fn a_failure_of_a_new_kind_costs_only_itself() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    library.put(package("org.a", 1, &["x"])).expect("put");
+    let path = folder.path().join(FILE_NAME);
+    let text = std::fs::read_to_string(&path).expect("read");
+    let text = text.replace(
+      "\"failure\": null",
+      "\"failure\": { \"kind\": \"from_the_future\", \"message\": \"?\" }",
+    );
+    std::fs::write(&path, text).expect("write");
+    let again = Library::open(folder.path());
+    assert_eq!(again.warning(), None);
+    assert_eq!(again.find("x").expect("x").entry.failure, None);
   }
 }

@@ -57,6 +57,7 @@ fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
   .expect("link");
   let program = Program {
     path: folder("EMUFLEET_TEST_BAREAPK"),
+    version: "0.1.0".to_string(),
     arguments: Vec::new(),
   };
   (

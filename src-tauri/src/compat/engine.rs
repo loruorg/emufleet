@@ -3,11 +3,11 @@
 use super::apk;
 use super::calls;
 use super::driver::Driver;
-use super::files::Folders;
+use super::files::{Folders, Leftover, new_entry_id};
 use super::host::{Change, Host};
-use super::library::{Found, Library};
+use super::library::{Entry, Found, Library, Package};
 use super::live::Table;
-use super::model::{App, AppState, Failure, Plan};
+use super::model::{App, AppState, Failure, Options, Plan};
 use super::prepare::Preparer;
 use super::program::Programs;
 use super::setup::Job;
@@ -37,6 +37,8 @@ pub struct Engine {
   sizes: Mutex<HashMap<String, u64>>,
   host: OnceLock<Arc<dyn Host>>,
   quitting: AtomicBool,
+  /// The person knows that the list of apps was lost.
+  knows_of_loss: AtomicBool,
 }
 
 /// The engine of this process, below the data root.
@@ -64,8 +66,12 @@ pub(super) async fn blocking<R: Send + 'static>(
 
 impl Engine {
   pub fn new(folders: Folders, programs: Programs) -> Arc<Self> {
+    let library = Library::open(folders.root());
+    if library.is_lost() {
+      adopt(&library, &folders);
+    }
     Arc::new(Self {
-      library: Library::open(folders.root()),
+      library,
       folders,
       programs,
       live: Table::default(),
@@ -78,17 +84,24 @@ impl Engine {
       sizes: Mutex::default(),
       host: OnceLock::new(),
       quitting: AtomicBool::new(false),
+      knows_of_loss: AtomicBool::new(false),
     })
   }
 
   /// Send changes to `host` from now on, and finish what a crash cut off.
-  pub fn bind(&self, host: Arc<dyn Host>) {
+  pub fn bind(self: &Arc<Self>, host: Arc<dyn Host>) {
     if self.host.set(host).is_err() {
       return;
     }
-    let folders = self.folders.clone();
-    let known = self.library.ids();
-    tauri::async_runtime::spawn_blocking(move || folders.sweep(known.as_ref()));
+    let engine = self.clone();
+    tauri::async_runtime::spawn(async move {
+      let folders = engine.folders.clone();
+      if let Err(failure) = blocking(move || folders.sweep()).await {
+        log::warn!("the cleanup of the apps has stopped: {failure}");
+      }
+      engine.finish_removals().await;
+      engine.update_program().await;
+    });
   }
 
   pub(super) fn host(&self) -> Option<&Arc<dyn Host>> {
@@ -107,7 +120,7 @@ impl Engine {
   pub(super) fn view(&self, found: &Found) -> App {
     let Found { package, entry } = found;
     let state = self.live.state(&entry.id);
-    let runs_with = self.live.options(&entry.id);
+    let runs_with = self.live.runs_with(&entry.id);
     App {
       id: entry.id.clone(),
       name: found.name().to_string(),
@@ -118,7 +131,9 @@ impl Engine {
       added_at: entry.added_at,
       last_opened_at: entry.last_opened_at,
       needs_restart: state == AppState::Running
-        && runs_with.is_some_and(|options| options != entry.options),
+        && runs_with.is_some_and(|with| {
+          with.options != entry.options || with.version_code != package.version_code
+        }),
       state,
       options: entry.options.clone(),
       size_bytes: lock(&self.sizes).get(&entry.id).copied(),
@@ -175,8 +190,19 @@ impl Engine {
     }
   }
 
-  /// Every entry, the oldest first.
+  /// Every entry, the oldest first. When the list was lost, the first call
+  /// says so.
   pub async fn apps(self: &Arc<Self>) -> Result<Vec<App>, Failure> {
+    if self.library.is_lost() && !self.knows_of_loss.swap(true, Ordering::SeqCst) {
+      let detail = self.warning().unwrap_or_default();
+      return Err(
+        Failure::other(
+          "The list of apps was damaged. EmuFleet has made a new one from the apps on the disk. \
+           Their data is still there. Names and settings that you gave them are gone.",
+        )
+        .detail(detail),
+      );
+    }
     let unknown: Vec<Found> = {
       let sizes = lock(&self.sizes);
       let all = self.library.list().into_iter();
@@ -263,6 +289,20 @@ impl Engine {
     Ok(driver)
   }
 
+  /// Let the next request start the program again, unless an app needs it.
+  pub(super) async fn renew_driver(&self) {
+    let _no_start = self.starting.lock().await;
+    if self.live.count() > 0 {
+      return;
+    }
+    let Some(driver) = lock(&self.driver).take() else {
+      return;
+    };
+    if let Err(failure) = blocking(move || driver.finish(QUIT_LIMIT)).await {
+      log::warn!("could not end the old program: {failure}");
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Quit
   // -------------------------------------------------------------------------
@@ -305,4 +345,50 @@ impl Engine {
       driver.kill();
     }
   }
+}
+
+/// Make a list again from what is on the disk.
+fn adopt(library: &Library, folders: &Folders) {
+  for app in folders.leftovers() {
+    let package = match read_leftover(folders, &app) {
+      Ok(package) => package,
+      Err(failure) => {
+        log::warn!("an app on the disk cannot be read: {failure}");
+        continue;
+      }
+    };
+    let name = package.package.clone();
+    if let Err(failure) = library.put(package) {
+      log::warn!("{name} did not come back into the list: {failure}");
+    }
+  }
+}
+
+fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> {
+  let files = folders.files(&app.package, app.version_code, &app.files)?;
+  let facts = apk::read(&files)?;
+  if facts.package != app.package {
+    return Err(Failure::other(format!(
+      "the folder of {} has {}",
+      app.package, facts.package
+    )));
+  }
+  let mut ids = app.ids.clone();
+  if ids.is_empty() {
+    ids.push(new_entry_id());
+  }
+  let copies = ids.into_iter().enumerate().map(|(index, id)| Entry {
+    name: (index > 0).then(|| format!("{} {}", facts.label, index + 1)),
+    ..Entry::new(id, Options::default())
+  });
+  Ok(Package {
+    copies: copies.collect(),
+    package: facts.package,
+    label: facts.label,
+    version: facts.version,
+    version_code: app.version_code,
+    files: app.files.clone(),
+    signers: None,
+    prepared: false,
+  })
 }

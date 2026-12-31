@@ -12,7 +12,7 @@ pub fn gateway(id: &str, attempt: u64) -> String {
 
 fn missing() -> Failure {
   Failure::new(
-    FailureKind::Network,
+    FailureKind::RouteMissing,
     "The proxy or VPN of this app is not there any more. Choose another one.",
   )
 }
@@ -48,7 +48,7 @@ pub async fn connect(gateway: &str, network: &Network) -> Result<Option<String>,
     .await
     .map_err(|error| {
       Failure::new(
-        FailureKind::Network,
+        FailureKind::RouteMissing,
         "The proxy or VPN of this app could not start.",
       )
       .detail(error.to_string())
