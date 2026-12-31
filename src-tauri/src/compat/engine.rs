@@ -9,7 +9,7 @@ use super::library::{Entry, Found, Library, Package};
 use super::live::Table;
 use super::model::{App, AppState, Failure, Options, Plan};
 use super::prepare::Preparer;
-use super::program::Programs;
+use super::program::{self, Programs};
 use super::setup::Job;
 use crate::capture::png_data_url;
 use std::collections::HashMap;
@@ -290,6 +290,9 @@ impl Engine {
     }
     if self.is_quitting() {
       return Err(Failure::cancelled("EmuFleet is closing."));
+    }
+    if let Some(obstacle) = program::obstacle() {
+      return Err(obstacle);
     }
     let program = self.programs.find().ok_or_else(calls::setup_needed)?;
     let root = self.folders.root().to_path_buf();

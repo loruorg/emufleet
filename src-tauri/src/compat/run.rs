@@ -7,7 +7,7 @@ use super::engine::{Engine, blocking};
 use super::host::{Change, OnDevice};
 use super::library::{Found, now};
 use super::live::{Closing, End, Opening, RunsWith};
-use super::model::{App, Failure, FailureKind, Network, Options, Problem, Target, Theme};
+use super::model::{App, AppState, Failure, FailureKind, Network, Options, Problem, Target, Theme};
 use super::route;
 use crate::capture::history::{self, CaptureEntry};
 use crate::capture::{self, NamePlan};
@@ -16,7 +16,7 @@ use serde_json::Value;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// An app that draws nothing this long after its start still counts as
 /// running. Its window is there.
@@ -25,6 +25,9 @@ const SHOWN_AFTER: Duration = Duration::from_secs(5);
 const CLOSE_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 /// The event of an end comes together with the answer of a stop.
 const LAST_EVENT: Duration = Duration::from_secs(2);
+/// How long a start tries again while the data of the app is in use.
+const DATA_LIMIT: Duration = Duration::from_secs(20);
+const DATA_AGAIN: Duration = Duration::from_millis(300);
 /// Log lines kept for the report of a crash.
 const LOG_LINES: usize = 80;
 
@@ -192,8 +195,25 @@ impl Engine {
       ..Start::default()
     }
     .theme(options.theme);
-    let session = calls::start(&driver, &start).await?;
-    Ok((driver, session))
+    let deadline = Instant::now() + DATA_LIMIT;
+    loop {
+      match calls::start(&driver, &start).await {
+        Ok(session) => return Ok((driver, session)),
+        // The session before this one is on its way out. A person who opens
+        // an app right after closing it must not read about that.
+        Err(failure) if calls::is_data_in_use(&failure) => {
+          let is_wanted = self.live.state(&entry.id) == AppState::Starting;
+          if !is_wanted || Instant::now() > deadline {
+            return Err(
+              Failure::other("The app is still closing. Try again in a moment.")
+                .detail(failure.message),
+            );
+          }
+          tokio::time::sleep(DATA_AGAIN).await;
+        }
+        Err(failure) => return Err(failure),
+      }
+    }
   }
 
   /// The app is on the screen.

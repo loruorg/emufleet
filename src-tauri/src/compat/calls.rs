@@ -267,6 +267,12 @@ pub async fn start(driver: &Driver, start: &Start) -> Result<String, Failure> {
   }
 }
 
+/// True when another session still has the data of the app. It is about to
+/// end: BareAPK answers a stop before the disk has everything.
+pub fn is_data_in_use(failure: &Failure) -> bool {
+  failure.message.contains("in use by another session")
+}
+
 fn crashed_at_start(message: &str) -> Failure {
   Failure::new(
     FailureKind::Crashed,

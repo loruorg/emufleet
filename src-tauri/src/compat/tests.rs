@@ -107,6 +107,10 @@ impl Fake {
           say(&json!({ "id": setup, "error": ended }));
         }
       }
+      "start" if self.plan("data in use") => bad(
+        "invalid_request",
+        "this profile is in use by another session",
+      ),
       "start" if self.plan("missing abi") => bad("missing_abi", "no libraries for x86_64"),
       "start" if self.plan("no start") => {
         bad("ended", "the app has crashed:\njava.lang.Error: early");
@@ -664,6 +668,47 @@ async fn a_start_that_the_driver_does_not_survive_ends() {
     bench.engine.app(&app.id).expect("app").state,
     AppState::Stopped
   );
+}
+
+#[tokio::test]
+async fn an_open_right_after_a_close_waits_for_the_old_session() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.plan("data in use");
+  let opening = {
+    let (engine, id) = (bench.engine.clone(), app.id.clone());
+    tokio::spawn(async move { engine.open(&id).await })
+  };
+  while bench.seen("start").len() < 3 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+  assert_eq!(
+    bench.engine.app(&app.id).expect("app").state,
+    AppState::Starting
+  );
+  bench.plan("");
+  opening.await.expect("join").expect("open");
+  let open = bench.engine.app(&app.id).expect("app");
+  assert_eq!((open.state, open.failure), (AppState::Running, None));
+  bench.engine.close(&app.id).await.expect("close");
+
+  // A person who closes it meanwhile is not kept waiting.
+  bench.plan("data in use");
+  let opening = {
+    let (engine, id) = (bench.engine.clone(), app.id.clone());
+    tokio::spawn(async move { engine.open(&id).await })
+  };
+  let tries = bench.seen("start").len();
+  while bench.seen("start").len() == tries {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+  bench.engine.close(&app.id).await.expect("close");
+  let told = opening.await.expect("join").expect_err("closed");
+  assert_eq!(told.kind, FailureKind::Cancelled);
+  bench
+    .until(&app.id, "the end", |app| app.state == AppState::Stopped)
+    .await;
+  assert_eq!(bench.engine.app(&app.id).expect("app").failure, None);
 }
 
 #[tokio::test]
