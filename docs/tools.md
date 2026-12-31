@@ -70,7 +70,7 @@ Take a picture of an open app. For an agent, max_width 720 and format jpeg make 
 
 ### update_computer_app
 
-Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.
+Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once, and so does another route in place of its route. Other changes wait for its next start, and needsRestart is true until then.
 
 | Argument | Type and meaning |
 |---|---|
