@@ -1,6 +1,6 @@
 [package]
 name = "emufleet"
-version = "0.3.1"
+version = "0.4.0"
 description = "Self-contained cross-platform Android emulator manager"
 authors = ["Internet Technology Services LLC"]
 license = "MIT"
