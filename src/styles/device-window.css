@@ -81,7 +81,7 @@ body:has(.device-window[data-floats="true"]) {
   height: var(--screen-height);
   border-radius: calc(
     min(var(--screen-width), var(--screen-height)) *
-    var(--corner, 0.12)
+    var(--corner, 0.14)
   );
 }
 
@@ -273,6 +273,14 @@ html[data-motion="reduced"] .device-window-side {
  * long path takes two lines. */
 body:has(.device-window) [data-sonner-toast] {
   flex-wrap: wrap;
+}
+
+/* Sonner fills a narrow window from side to side. The strip stays free. */
+@media (max-width: 600px) {
+  body:has(.device-window) [data-sonner-toast] {
+    right: auto;
+    width: calc(100vw - 2rem - var(--strip-width) - var(--strip-gap));
+  }
 }
 
 body:has(.device-window) [data-sonner-toast] [data-content] {

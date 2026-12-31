@@ -77,6 +77,17 @@ export function deviceExtraHandlers(
       };
     },
     fit_device_window: () => null,
+    take_screenshot: (args) => ({
+      deviceId: String(args?.id),
+      deviceLabel: "Checkout QA",
+      serial: "emulator-5554",
+      source: "device",
+      capturedAt: "20261219-102400",
+      bytes: 1_284_000,
+      width: 1280,
+      height: 2856,
+      path: "/Users/dev/Pictures/EmuFleet/Checkout-QA-20261219-102400.png",
+    }),
     drag_device_window_edge: () => null,
     show_device_controls: () => null,
     device_window_prefs: () => ({ ...prefs }),

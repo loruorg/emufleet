@@ -161,8 +161,9 @@ export function DeviceScreen({ id }: { id: string }) {
         ladder={barrierMask(event, device.status)}
         busy={busy}
         onStart={() => void actions.start(device)}
-      />
-      <Keys device={device} onShot={() => void actions.screenshot(device)} />
+      >
+        <Keys device={device} onShot={() => void actions.screenshot(device)} />
+      </LiveDevice>
 
       {grouped.map((band) => (
         <Group key={band.key} title={t(`phone.bands.${band.key}`)}>
@@ -192,7 +193,6 @@ function Keys({ device, onShot }: { device: Device; onShot: () => void }) {
       keys={keys}
       groups={KEY_GROUPS}
       disabled={device.status !== "running"}
-      className="mx-auto mb-6 w-fit"
     />
   );
 }

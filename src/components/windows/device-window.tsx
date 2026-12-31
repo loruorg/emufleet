@@ -181,7 +181,7 @@ function Held({
  * those, the window has no black in its corners.
  */
 function corner(ratio: number): number {
-  return Math.max(ratio, 1 / ratio) >= 1.8 ? 0.12 : 0.04;
+  return Math.max(ratio, 1 / ratio) >= 1.8 ? 0.14 : 0.04;
 }
 
 type Actions = ReturnType<typeof useDeviceActions>;

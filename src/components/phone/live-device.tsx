@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useTileInput } from "@/components/canvas/use-tile-input";
@@ -72,6 +72,8 @@ interface LiveDeviceProps {
    * keyboard by itself.
    */
   bare?: boolean;
+  /** Directly under the screen: the keys of the device. */
+  children?: ReactNode;
 }
 
 /**
@@ -94,6 +96,7 @@ export function LiveDevice({
   busy,
   onStart,
   bare = false,
+  children,
 }: LiveDeviceProps) {
   const { t } = useTranslation();
   const settings = useAppSettings();
@@ -312,6 +315,7 @@ export function LiveDevice({
   return (
     <div className="flex flex-col items-center gap-3 px-5 pb-5">
       {held}
+      {children}
       {below}
     </div>
   );

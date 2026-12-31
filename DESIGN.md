@@ -426,7 +426,7 @@ One pill of round 36px buttons with 2px between them and 12px between groups, on
 
 The bare screen of one device and, 8px to its right, the device strip. Nothing else: no title bar, frame, name or caption. The ground is transparent, so the desktop shows in the gap and around the strip. The device name is only the system's window title.
 
-- The screen reaches every edge of its shape. Its corners are as round as those that Android draws: 12% of the short side on a phone, 4% on a tablet. There is no shadow: the system would draw it around the see-through rectangle.
+- The screen reaches every edge of its shape. Its corners are as round as those that Android draws: 14% of the short side on a phone, 4% on a tablet. There is no shadow: the system would draw it around the see-through rectangle.
 - The window always has the shape of the screen, so no bar is beside the picture. A 5px see-through rim outside the screen holds the resize edges, and the cut corners hold the corner grips. The short side of the screen is at least 160px.
 - The strip starts with Close and Minimize at 28px and ends with More. Its empty parts, the column under it, and a drag that starts on a button move the window.
 - A key shows only when it works. A stopped, booting or paused device has Close, Minimize and More. A stopped screen is dark glass with one 80px start button.

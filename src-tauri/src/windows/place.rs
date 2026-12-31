@@ -235,6 +235,8 @@ pub fn set_floats<R: Runtime>(window: &WebviewWindow<R>, floats: bool) -> Result
       return Ok(());
     };
     window.floats = floats;
+    // The room around the screen changed, so no size is right any more.
+    window.size = (0.0, 0.0);
     window.ratio
   };
   fit(window, ratio)
