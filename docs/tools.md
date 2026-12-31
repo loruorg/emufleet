@@ -138,12 +138,12 @@ Create a device from a hardware profile (list_device_profiles) and an installed 
 
 ### start_device
 
-Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.
+Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next. No window opens: open_window shows the device on this computer.
 
 | Argument | Type and meaning |
 |---|---|
 | `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
-| `headless` | boolean. Run without an emulator window. Default false. |
+| `headless` | boolean. Run without Google's emulator window. Default true. |
 
 ### wait_for_boot
 

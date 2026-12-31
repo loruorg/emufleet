@@ -11,6 +11,7 @@ use super::engine::{Engine, blocking, lock};
 use super::files::Build;
 use super::model::AppState;
 use super::program::Program;
+use crate::apps::install::Staging;
 use crate::runtime::proc::{kill_and_reap, user_command, wait_until};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -34,6 +35,9 @@ struct Run {
   package: String,
   build: Build,
   child: Child,
+  /// The data of the run. BareAPK has no time to remove it when it is ended.
+  /// It goes after the child, which has files of it open.
+  _temp: Staging,
 }
 
 impl Preparer {
@@ -56,13 +60,13 @@ impl Preparer {
 }
 
 fn end(run: Option<Run>) {
-  if let Some(Run { mut child, .. }) = run {
-    let _ = child.kill();
-    let _ = wait_until(&mut child, STOP_LIMIT);
+  if let Some(mut run) = run {
+    let _ = run.child.kill();
+    let _ = wait_until(&mut run.child, STOP_LIMIT);
   }
 }
 
-fn command(program: &Program, data: &Path, files: &[PathBuf]) -> Command {
+fn command(program: &Program, data: &Path, files: &[PathBuf], temp: &Path) -> Command {
   #[cfg(unix)]
   let mut command = {
     let mut command = user_command("nice");
@@ -84,6 +88,7 @@ fn command(program: &Program, data: &Path, files: &[PathBuf]) -> Command {
     .arg(data)
     .arg("prepare")
     .args(files)
+    .envs(["TMPDIR", "TEMP", "TMP"].map(|name| (name, temp)))
     .stdin(Stdio::null())
     .stdout(Stdio::null())
     .stderr(Stdio::null());
@@ -130,12 +135,20 @@ impl Engine {
       if self.is_quitting() {
         return false;
       }
-      match command(&program, self.folders.root(), files).spawn() {
-        Ok(child) => {
+      let begun = Staging::create()
+        .map_err(|error| error.to_string())
+        .and_then(|temp| {
+          let mut command = command(&program, self.folders.root(), files, &temp.path);
+          let child = command.spawn().map_err(|error| error.to_string())?;
+          Ok((child, temp))
+        });
+      match begun {
+        Ok((child, temp)) => {
           *running = Some(Run {
             package: name.to_string(),
             build,
             child,
+            _temp: temp,
           });
         }
         Err(error) => {

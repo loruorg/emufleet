@@ -63,7 +63,7 @@ answers of the device routes, `screenshot` and `shell`.
 | `POST /v1/devices` | `{profile_id, image, name?}` | Create a device. `image` is a package id from `/v1/images`. |
 | `GET /v1/devices/{id}` | | One device. |
 | `DELETE /v1/devices/{id}` | | Delete a stopped device. |
-| `POST /v1/devices/{id}/start` | `{headless?}` | Start. Then call the `wait_for_boot` tool. |
+| `POST /v1/devices/{id}/start` | `{headless?}` | Start. Then call the `wait_for_boot` tool. `headless: false` opens Google's emulator window too. |
 | `POST /v1/devices/{id}/stop` | | Stop. |
 | `POST /v1/devices/{id}/screenshot` | `{save_to_directory?, max_width?, format?, quality?}` | The image as `image_base64` with its `mime_type`, or saved to the folder (full-size PNG) and returned as `path`. `format` is `png` or `jpeg`. |
 | `POST /v1/devices/{id}/shell` | `{command, timeout_seconds?}` | Run with the device's `sh`. |

@@ -12,9 +12,10 @@
 //!    back to the pool.
 //! 5. The emulator is told to quit and gets [`crate::emulator::STOP_GRACE`]
 //!    to save, then it is killed.
-//! 6. The record is stopped and the instance list is cleared.
+//! 6. The state that a guest without an answer left is removed.
+//! 7. The record is stopped and the instance list is cleared.
 
-use super::Fleet;
+use super::{Fleet, resume};
 use crate::device::Device;
 use crate::emulator::StopOutcome;
 use crate::fleet::instances::{self, InstanceRecord};
@@ -24,6 +25,12 @@ use tauri::{AppHandle, Manager};
 
 /// Stop a device: its own emulator and every fan-out instance of it.
 pub async fn stop(fleet: &Fleet<'_>, device: &Device) -> Result<StopOutcome, String> {
+  resume::cancel(&device.id);
+  halt(fleet, device).await
+}
+
+/// [`stop`], for a caller that starts the device again.
+pub(super) async fn halt(fleet: &Fleet<'_>, device: &Device) -> Result<StopOutcome, String> {
   let sdk_path = crate::sdk::detect_sdk().ok_or("No Android SDK detected.")?;
   // A paused device resumes first, so it can save and its recordings finish.
   crate::vmstate::resume_before_stop(fleet.app, device).await;
@@ -35,6 +42,7 @@ pub async fn stop(fleet: &Fleet<'_>, device: &Device) -> Result<StopOutcome, Str
     stop_instance(fleet, &sdk_path, &sibling).await;
   }
 
+  let dead = resume::saves_a_dead_guest(&sdk_path, device).await;
   let recordings = crate::capture::record::finish_for_device(device).await;
   if recordings > 0 {
     log::info!(
@@ -66,6 +74,9 @@ pub async fn stop(fleet: &Fleet<'_>, device: &Device) -> Result<StopOutcome, Str
       &device.avd_name,
     )
     .await;
+  if dead {
+    resume::drop_state(&fleet.devices.devices_dir, device);
+  }
   // A device started by a fan-out is in the instance list too. Left there, a
   // later start, wipe or fan-out reads it as still running.
   if let Some(record) = instances::forget(&device.instance_id) {

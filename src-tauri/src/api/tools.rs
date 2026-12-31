@@ -108,8 +108,13 @@ pub struct DeviceArgs {
 #[serde(deny_unknown_fields)]
 pub struct StartArgs {
   pub device_id: String,
-  #[serde(default)]
+  /// Without Google's emulator window, as the app itself starts a device.
+  #[serde(default = "no_emulator_window")]
   pub headless: bool,
+}
+
+fn no_emulator_window() -> bool {
+  true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -574,13 +579,13 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     Tool {
       name: "start_device",
       title: "Start device",
-      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
+      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next. No window opens: open_window shows the device on this computer.",
       effect: Write,
       idempotent: true,
       input_schema: object(
         json!({
           "device_id": device_id(),
-          "headless": { "type": "boolean", "description": "Run without an emulator window. Default false." },
+          "headless": { "type": "boolean", "description": "Run without Google's emulator window. Default true." },
         }),
         &["device_id"],
       ),
@@ -857,6 +862,18 @@ pub fn find(name: &str) -> Option<&'static Tool> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// Google's window beside EmuFleet's own is what a user has to close.
+  #[test]
+  fn a_start_opens_no_emulator_window_unless_asked() {
+    let headless = |value| match parse("start_device", value).expect("a start") {
+      Op::StartDevice(start) => start.headless,
+      other => panic!("{other:?}"),
+    };
+    assert!(headless(json!({ "device_id": "d1" })));
+    assert!(headless(json!({ "device_id": "d1", "headless": true })));
+    assert!(!headless(json!({ "device_id": "d1", "headless": false })));
+  }
 
   #[test]
   fn every_tool_parses_with_its_minimal_arguments() {

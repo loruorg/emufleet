@@ -147,8 +147,9 @@ emufleet call screenshot    '{"device_id": "Pixel 10"}'
 emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
 ```
 
-`start_device` changes nothing when the device runs already. In PowerShell, send
-the JSON through a pipe:
+`start_device` opens no window, and changes nothing when the device runs already.
+`open_window` shows the device on your screen. In PowerShell, send the JSON
+through a pipe:
 
 ```powershell
 '{"device_id": "Pixel 10"}' | emufleet call start_device -

@@ -97,6 +97,9 @@ shadowsocks = { version = "1.25", default-features = false, features = ["aead-ci
 aws-lc-rs = { version = "1.20", default-features = false, features = ["prebuilt-nasm"] }
 # The ID of a folder on its disk (src/folder/host.rs).
 winapi-util = "0.1.11"
+# Starts the app from the command line without the pipes of the caller
+# (src/api/standby.rs). The version that the opener plugin uses.
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 
 # The shape and the ground of a device window, and the Wayland permission to
 # bring the window of an app to the front. The version that tauri uses.

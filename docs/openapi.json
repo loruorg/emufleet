@@ -876,7 +876,7 @@
     },
     "/v1/devices/{id}/start": {
       "post": {
-        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
+        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next. No window opens: open_window shows the device on this computer.",
         "operationId": "start_device",
         "parameters": [
           {
@@ -896,7 +896,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "headless": {
-                    "description": "Run without an emulator window. Default false.",
+                    "description": "Run without Google's emulator window. Default true.",
                     "type": "boolean"
                   }
                 },
@@ -4607,7 +4607,7 @@
     },
     "/v1/tools/start_device": {
       "post": {
-        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
+        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next. No window opens: open_window shows the device on this computer.",
         "operationId": "tool_start_device",
         "requestBody": {
           "content": {
@@ -4620,7 +4620,7 @@
                     "type": "string"
                   },
                   "headless": {
-                    "description": "Run without an emulator window. Default false.",
+                    "description": "Run without Google's emulator window. Default true.",
                     "type": "boolean"
                   }
                 },

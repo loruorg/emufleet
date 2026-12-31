@@ -110,6 +110,37 @@ pub fn own_executable() -> Option<PathBuf> {
   Some(std::fs::canonicalize(&exe).unwrap_or(exe))
 }
 
+/// Start the app the way the desktop does. A child of this process would get
+/// every pipe that this process got, also with its own streams set to null,
+/// and a caller that reads the output would wait until the app quits.
+#[cfg(windows)]
+fn start_apart(app: &Path, arguments: &[String]) -> Result<(), String> {
+  let line: Vec<String> = arguments.iter().map(|text| quoted(text)).collect();
+  let app = app.to_string_lossy();
+  // The desktop does not take the long form of a path.
+  let app = app.strip_prefix(r"\\?\").unwrap_or(&app);
+  open::with_detached(line.join(" "), app).map_err(|e| format!("EmuFleet did not start: {e}"))
+}
+
+/// One argument as a Windows program reads it from its command line: in
+/// quotes, with a backslash before each quote, and each backslash that stands
+/// before a quote doubled. Pure.
+#[cfg(any(windows, test))]
+fn quoted(text: &str) -> String {
+  let mut line = String::from('"');
+  let mut slashes = 0;
+  for letter in text.chars() {
+    if letter == '"' {
+      line.push_str(&"\\".repeat(slashes + 1));
+    }
+    slashes = if letter == '\\' { slashes + 1 } else { 0 };
+    line.push(letter);
+  }
+  line.push_str(&"\\".repeat(slashes));
+  line.push('"');
+  line
+}
+
 /// Start the app without bringing a window to the front, and pass it
 /// `arguments`. An app that runs already gets the arguments and stays.
 pub fn launch(arguments: &[String]) -> Result<(), String> {
@@ -135,9 +166,14 @@ pub fn launch(arguments: &[String]) -> Result<(), String> {
           exe.display()
         )
       })?;
-      let mut app = Command::new(app);
-      app.args(arguments);
-      app
+      #[cfg(windows)]
+      return start_apart(&app, arguments);
+      #[cfg(not(windows))]
+      {
+        let mut app = Command::new(app);
+        app.args(arguments);
+        app
+      }
     }
   };
   // The app outlives the shell or the agent that ran the command.
@@ -194,6 +230,16 @@ pub async fn start_app_with(
 mod tests {
   use super::*;
   use crate::api::tools::TOOLS;
+
+  #[test]
+  fn a_windows_argument_keeps_its_spaces_quotes_and_slashes() {
+    assert_eq!(quoted("--open"), r#""--open""#);
+    assert_eq!(quoted("Pixel 10"), r#""Pixel 10""#);
+    assert_eq!(quoted(r"C:\Users\a\"), r#""C:\Users\a\\""#);
+    assert_eq!(quoted(r#"5" phone"#), r#""5\" phone""#);
+    assert_eq!(quoted(r#"a\"b"#), r#""a\\\"b""#);
+    assert_eq!(quoted(""), r#""""#);
+  }
 
   fn line(reply: Option<String>) -> Value {
     serde_json::from_str(&reply.expect("a reply")).expect("json")

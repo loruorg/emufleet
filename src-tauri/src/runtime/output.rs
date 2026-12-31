@@ -84,6 +84,13 @@ pub fn trim_if_large(path: &Path) -> io::Result<bool> {
   Ok(true)
 }
 
+/// The end of a log as text, as much as a trim keeps. `None` when there is no
+/// log.
+pub fn tail(path: &Path) -> Option<String> {
+  let tail = read_tail(path, KEEP_ON_TRIM_BYTES).ok()?;
+  Some(String::from_utf8_lossy(&tail).into_owned())
+}
+
 /// The last `bytes` of a file.
 fn read_tail(path: &Path, bytes: u64) -> io::Result<Vec<u8>> {
   let mut file = File::open(path)?;
