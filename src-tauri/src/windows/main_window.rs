@@ -4,7 +4,7 @@
 //! high scale, the window takes the height that is there, with its title bar
 //! and above the task bar, so the tab bar is always in view.
 
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
+use tauri::{AppHandle, Context, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
 /// The smallest size where the display has room for it, in logical pixels.
 /// The width is the same as in `tauri.conf.json`.
@@ -98,15 +98,16 @@ fn keep<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
   Ok(())
 }
 
-/// Get the main window ready before its page is there.
-pub fn prepare<R: Runtime>(app: &AppHandle<R>) {
-  #[cfg(windows)]
-  if let Some(window) = app.get_webview_window(super::MAIN)
-    && let Err(error) = window.set_background_color(Some(super::GROUND))
-  {
-    log::warn!("the main window starts white: {error}");
+/// The app with a main window that is dark from its first moment on Windows.
+/// It waits there for WebView2, which takes seconds after a cold start, and
+/// is white without this.
+pub fn starts_dark<R: Runtime>(mut context: Context<R>) -> Context<R> {
+  if cfg!(windows) {
+    for window in &mut context.config_mut().app.windows {
+      window.background_color = Some(super::GROUND);
+    }
   }
-  keep_on_display(app);
+  context
 }
 
 /// Keep the whole main window on its display: at the start, and each time it

@@ -106,9 +106,7 @@ fn ratio_of((width, height): (u16, u16)) -> f64 {
   f64::from(width) / f64::from(height)
 }
 
-/// The ground of the app, in its dark theme. WebView2 is white until its first
-/// page, which takes seconds after a cold start.
-#[cfg(windows)]
+/// The ground of the app, in its dark theme.
 const GROUND: tauri::window::Color = tauri::window::Color(0, 0, 0, 255);
 
 /// The look the fleet window shares with the main one: on macOS the window
