@@ -1,6 +1,6 @@
 # Tool reference
 
-EmuFleet has 60 tools. An MCP client calls one with `tools/call`, and a script
+EmuFleet has 70 tools. An MCP client calls one with `tools/call`, and a script
 calls the same one with `POST /v1/tools/{name}` and the arguments as JSON:
 
 ```sh
@@ -12,6 +12,102 @@ curl -s -H "Authorization: Bearer $(cat "$TOKEN_FILE")" \
 `device_id` takes a device id or the exact display name. A tool refuses an
 argument that it does not have. [openapi.json](openapi.json) has the full JSON
 Schema of each tool, and [HTTP API](api.md) the limits.
+
+## Android apps on this computer
+
+### list_computer_apps
+
+List the Android apps that run as programs of this computer, without an emulator: id, name, package, version, state, options and the last failure. ready is false until set_up_computer_apps has run. list_apps lists the packages on an emulator instead. Changes nothing.
+
+No arguments.
+
+### set_up_computer_apps
+
+Download what Android apps need to run on this computer, about 700 MB from Google, once. Returns at once. Call list_computer_apps until ready is true. An app that failed with missing_abi needs one more download: pass its abi.
+
+| Argument | Type and meaning |
+|---|---|
+| `accept_license` | boolean, required. true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms. |
+| `abi` | string. A processor type, such as x86_64, that an app needs. |
+
+### add_computer_app
+
+Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version updates the app and keeps its data. outcome is added, updated or exists.
+
+| Argument | Type and meaning |
+|---|---|
+| `paths` | array of strings, required. Absolute host paths of the files of one app. |
+
+### open_computer_app
+
+Open an app in a window of this computer, or bring its window to the front. Returns when the app is on the screen, or fails with the reason.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+
+### control_computer_app
+
+Do one action in an open app. Read the screen: view_tree, find {selector}, wait_for {selector, timeout_ms}, wait_for_idle. Use it: tap {selector}, long_press {selector}, type_text {text, selector}, press_key {key: back, home, enter}, swipe {from: [x, y], to: [x, y]}, scroll {x, y, dx, dy}, tap_at {x, y}, pinch. Send something: open_url {url}, send_intent, set_clipboard {text}, open_shortcut {id}, tap_notification {id}. Change the device: rotate {orientation}, set_locale {locale}, set_location, set_battery, set_permission. Look inside: notifications, shortcuts, logs {level, limit}, info, stats, shell {command}. A selector is text=Save, text~=save, id=save, desc=Back, hint=Search or class=Button, joined with &. Points are pixels of a full-size screenshot. https://bareapk.com/docs/control has all actions. Marked destructive.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+| `action` | string, required. Name of the action, such as tap. |
+| `arguments` | object with . Arguments of the action, such as {"selector": "text=Save"}. |
+
+### screenshot_computer_app
+
+Take a picture of an open app. For an agent, max_width 720 and format jpeg make a much smaller reply. Changes nothing.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+| `format` | `png`, `jpeg`. Default png. |
+| `max_width` | integer, 64 or more. Scale the picture down to this width in pixels. |
+| `quality` | integer, 1 to 100. JPEG quality. Default 80. |
+| `save` | boolean. Also save the full-size PNG in the EmuFleet folder of Pictures. Default false. |
+
+### update_computer_app
+
+Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+| `device_id` | string or null. Open the app on this emulator, by its id from list_devices or its name. null opens it on this computer. |
+| `folder` | string or null. Absolute path of a folder of this computer. The app sees it as /sdcard/Computer. null shares none. |
+| `microphone` | boolean. Let the app hear the microphone of this computer. |
+| `name` | string. A name to show. An empty one brings the app's own name back. |
+| `notifications` | boolean. Show the app's notifications as notifications of this computer. |
+| `online` | boolean. false takes the app off the network. |
+| `route_id` | string or null. Send the app's traffic through this route from list_routes. null sends it direct. |
+| `sound` | boolean. |
+| `theme` | `system`, `light`, `dark`. |
+
+### duplicate_computer_app
+
+Make a second entry of an app with data of its own, for a second account. Both can be open at the same time. Returns the new app.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+
+### close_computer_app
+
+Close an app. It has 3 seconds to save its data. Returns when it is closed.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+
+### remove_computer_app
+
+Remove an app from EmuFleet and delete all its data. This cannot be undone. Other entries of the same app stay. Marked destructive.
+
+| Argument | Type and meaning |
+|---|---|
+| `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
 
 ## Devices
 

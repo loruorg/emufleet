@@ -7,7 +7,7 @@ use super::files::Folders;
 use super::host::{Change, Host};
 use super::library::{Found, Library};
 use super::live::Table;
-use super::model::{App, AppState, Failure, FailureKind, Plan};
+use super::model::{App, AppState, Failure, Plan};
 use super::program::Programs;
 use super::setup::Job;
 use crate::capture::png_data_url;
@@ -235,12 +235,7 @@ impl Engine {
     if self.is_quitting() {
       return Err(Failure::cancelled("EmuFleet is closing."));
     }
-    let program = self.programs.find().ok_or_else(|| {
-      Failure::new(
-        FailureKind::SetupNeeded,
-        "EmuFleet has to download what Android apps need, once.",
-      )
-    })?;
+    let program = self.programs.find().ok_or_else(calls::setup_needed)?;
     let root = self.folders.root().to_path_buf();
     let path = program.path.clone();
     let driver = blocking(move || {

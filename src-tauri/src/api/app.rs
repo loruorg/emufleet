@@ -235,6 +235,7 @@ async fn run(app: AppHandle, op: Op) -> Result<Outcome, ApiError> {
     Op::Lifecycle(op) => super::lifecycle::run(&app, op).await,
     Op::Macros(op) => super::macros::run(&app, op).await,
     Op::Extras(op) => super::extras::run(&app, op).await,
+    Op::Compat(op) => super::compat::run(&app, op).await,
     Op::SetupState => to_json(commands::setup::setup_state(&app.state())),
     Op::StartSetup(a) => {
       if !commands::setup::start_setup(&app, a.accept_licenses, a.image) {

@@ -157,17 +157,28 @@ fn failure(error: CallError) -> Failure {
   if is_disk_full(&refusal.message) {
     return Failure::disk_full().detail(refusal.message);
   }
-  let kind = match refusal.kind.as_str() {
-    "setup_needed" => FailureKind::SetupNeeded,
-    "missing_abi" => FailureKind::MissingAbi,
-    "unsupported" => FailureKind::Unsupported,
-    "not_found" => FailureKind::NotFound,
-    _ => FailureKind::Other,
-  };
-  Failure {
-    abi: refusal.abi,
-    ..Failure::new(kind, refusal.message)
+  match refusal.kind.as_str() {
+    // Its words name commands of BareAPK, which nobody has here.
+    "setup_needed" => setup_needed().detail(refusal.message),
+    "missing_abi" => Failure {
+      abi: refusal.abi,
+      ..Failure::new(
+        FailureKind::MissingAbi,
+        "This app was made for another type of processor and needs one more download.",
+      )
+      .detail(refusal.message)
+    },
+    "unsupported" => Failure::new(FailureKind::Unsupported, refusal.message),
+    "not_found" => Failure::new(FailureKind::NotFound, refusal.message),
+    _ => Failure::other(refusal.message),
   }
+}
+
+pub fn setup_needed() -> Failure {
+  Failure::new(
+    FailureKind::SetupNeeded,
+    "EmuFleet has to download what Android apps need, once.",
+  )
 }
 
 /// The program is not there any more.
