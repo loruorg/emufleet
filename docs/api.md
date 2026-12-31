@@ -42,6 +42,7 @@ headers, so web pages cannot use it.
 | `control_computer_app` | An action ends after 90 s at most. |
 | `open_url` | A link with a scheme, 4096 bytes at most, no spaces. |
 | `import_media` | 1 to 200 absolute paths. |
+| `set_folder` | One folder for each device, 50000 files at most. More than 5 GB, or more than Android has free, needs `confirm`. |
 | `screenshot` | `max_width` 64 or more. JPEG quality 1 to 100, default 80. |
 | `create_macro` | 10000 steps. Delays and waits 1 h at most. |
 | `run_macro` | Speed 0.25 to 4. `repeat` 1 to 100000. |
@@ -80,7 +81,7 @@ answers of the device routes, `screenshot` and `shell`.
 | `POST /v1/routes/{route_id}/check` | | Check the route. Returns the exit address, country, latency and `dnsReachable`. |
 | `DELETE /v1/routes/{route_id}` | | Delete a route. Refused with 409 while a device uses it. |
 | `POST /v1/devices/{id}/route` | `{route_id?}` | Send the device through a route. No `route_id`, or `null`, sends it direct. A running device changes at once. |
-| `POST /v1/tools/{name}` | the tool's arguments | Run any of the [70 tools](tools.md). The same call as MCP `tools/call`. |
+| `POST /v1/tools/{name}` | the tool's arguments | Run any of the [71 tools](tools.md). The same call as MCP `tools/call`. |
 
 ```sh
 TOKEN_FILE="$HOME/Library/Application Support/emufleet/api-token"

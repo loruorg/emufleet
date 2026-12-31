@@ -1,108 +1,86 @@
 "use client";
 
 /**
- * Host ↔ guest file transfer.
+ * The files of an emulator: walk through its folders, copy files into the one
+ * that is open, save a file from it.
  *
- * Three verbs, one pair of paths. Push and pull are single files or folders;
- * sync mirrors a host folder onto the device and only sends what actually
- * changed, which is the one that earns its place in a test loop. Under them,
- * the device's own folders as rows, so the device path is picked rather than
- * remembered. The host path comes from the system's file dialog or is typed.
- *
- * Push and pull never replace a file without a yes: the backend answers
- * `exists`, and the section asks in place. A path from the save dialog is
- * already confirmed there.
+ * Nothing is replaced without a yes: the backend answers `exists`, and the
+ * section asks once for all files. A path from the save dialog is confirmed
+ * there.
  *
  * The run state is a module store keyed by device, not component state: a
- * folder sync takes minutes and the screen it was started from can be left
- * the moment it starts. Losing the report because somebody went back would be
- * the same class of bug as swallowing an error.
+ * large copy takes minutes, and the screen it was started from can be left at
+ * once.
  */
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "@/components/icons";
-import {
-  chooseHostPath,
-  chooseSavePath,
-} from "@/components/inspector/apps/dialogs";
+import { Download, Icon, Plus } from "@/components/icons";
+import { chooseSavePath } from "@/components/inspector/apps/dialogs";
 import {
   Announce,
-  PathField,
   ReadState,
-  SwitchRow,
   Verdict,
 } from "@/components/inspector/apps/parts";
 import { VirtualList } from "@/components/inspector/apps/virtual-list";
 import {
   Actions,
   Body,
-  Caption,
   Meter,
   Rows,
+  TextInput,
 } from "@/components/inspector/kit";
 import { Pill, RoundButton } from "@/components/phone/screen";
 import { Waiting } from "@/components/ui/states";
-import { formatBytes } from "@/lib/format";
-import { useAnimatedNumber } from "@/lib/motion";
-import { cn } from "@/lib/utils";
+import { messageOf } from "@/hooks/use-fleet";
 import {
   type FolderEntry,
   type Listing,
-  SYNC_PROGRESS_EVENT,
-  type SyncProgress,
-  type SyncReport,
   TRANSFER_PROGRESS_EVENT,
   type TransferProgress,
-  type TransferReport,
   type TransferResult,
 } from "@/types/apps";
 import type { Device } from "@/types/device";
 
-type Verb = "push" | "pull" | "sync" | "preview";
+/** Files on their way into a folder of the emulator, or out of it. */
+type Copy =
+  | { way: "in"; files: string[]; folder: string }
+  | { way: "out"; from: string; to: string };
 
-interface TransferState {
-  verb: Verb | null;
+interface CopyState {
+  /** The copy that runs, or that ran last. */
+  copy: Copy | null;
   running: boolean;
-  /** Per file, for a sync. */
-  progress: SyncProgress | null;
-  /** Bytes, for a push or a pull. */
+  done: number;
   bytes: TransferProgress | null;
-  transfer: TransferReport | null;
-  sync: SyncReport | null;
+  /** Files that are there already, waiting for a yes. */
+  exist: string[];
+  result: string | null;
   error: string | null;
-  /** A push or pull that stopped at a file that exists, waiting for a yes. */
-  conflict: { verb: "push" | "pull"; path: string } | null;
-  stopped: boolean;
 }
 
-const BLANK: TransferState = {
-  verb: null,
+const BLANK: CopyState = {
+  copy: null,
   running: false,
-  progress: null,
+  done: 0,
   bytes: null,
-  transfer: null,
-  sync: null,
+  exist: [],
+  result: null,
   error: null,
-  conflict: null,
-  stopped: false,
 };
 
-const states = new Map<string, TransferState>();
+const states = new Map<string, CopyState>();
 const listeners = new Set<() => void>();
 let wired = false;
 
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-function patch(deviceId: string, next: Partial<TransferState>) {
+function patch(deviceId: string, next: Partial<CopyState>) {
   states.set(deviceId, { ...(states.get(deviceId) ?? BLANK), ...next });
-  emit();
+  for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {
@@ -115,19 +93,14 @@ function subscribe(listener: () => void) {
 async function wire() {
   if (wired) return;
   wired = true;
-  await Promise.all([
-    listen<SyncProgress>(SYNC_PROGRESS_EVENT, (event) => {
-      patch(event.payload.device_id, { progress: event.payload });
-    }),
-    listen<TransferProgress>(TRANSFER_PROGRESS_EVENT, (event) => {
-      if (states.get(event.payload.device_id)?.running) {
-        patch(event.payload.device_id, { bytes: event.payload });
-      }
-    }),
-  ]);
+  await listen<TransferProgress>(TRANSFER_PROGRESS_EVENT, (event) => {
+    if (states.get(event.payload.device_id)?.running) {
+      patch(event.payload.device_id, { bytes: event.payload });
+    }
+  });
 }
 
-function useTransfer(deviceId: string): TransferState {
+function useCopy(deviceId: string): CopyState {
   return useSyncExternalStore(
     subscribe,
     () => states.get(deviceId) ?? BLANK,
@@ -135,34 +108,70 @@ function useTransfer(deviceId: string): TransferState {
   );
 }
 
-const DEFAULT_REMOTE = "/sdcard/Download";
-
-/* -------------------------------------------------------------------------
- * The device-screen readout
- * ---------------------------------------------------------------------- */
-
-/** "Pushing", "3/10", or nothing at rest. */
-export function FilesSummary({ device, t }: { device: Device; t: TFunction }) {
-  const state = useTransfer(device.id);
-  if (!state.running) return null;
-  if (state.progress?.total) {
-    return (
-      <span>
-        {state.progress.done}/{state.progress.total}
-      </span>
-    );
+/** Run a copy, and say what happened. */
+async function runCopy(
+  deviceId: string,
+  copy: Copy,
+  replace: boolean,
+  t: TFunction,
+): Promise<void> {
+  if (states.get(deviceId)?.running) return;
+  await wire();
+  patch(deviceId, { ...BLANK, copy, running: true });
+  const files = copy.way === "in" ? copy.files : [copy.from];
+  const exist: string[] = [];
+  let copied = 0;
+  try {
+    for (const [index, file] of files.entries()) {
+      patch(deviceId, { done: index, bytes: null });
+      const result = await invoke<TransferResult>(
+        copy.way === "in" ? "push_file" : "pull_file",
+        copy.way === "in"
+          ? {
+              id: deviceId,
+              localPath: file,
+              remotePath: copy.folder,
+              overwrite: replace,
+            }
+          : {
+              id: deviceId,
+              localPath: copy.to,
+              remotePath: file,
+              overwrite: replace,
+            },
+      );
+      if (result.status === "stopped") {
+        patch(deviceId, {
+          running: false,
+          result: t("inspectorApps.files.stopped"),
+        });
+        return;
+      }
+      if (result.status === "exists") exist.push(file);
+      else copied += 1;
+    }
+    patch(deviceId, {
+      running: false,
+      exist,
+      result:
+        copied === 0
+          ? null
+          : copy.way === "in"
+            ? t("inspectorApps.files.added", { count: copied })
+            : t("inspectorApps.files.saved", { name: leafOf(copy.from) }),
+    });
+  } catch (failure) {
+    patch(deviceId, { running: false, error: messageOf(failure) });
   }
-  return <span>{verbLabel(state.verb, t)}</span>;
 }
 
-function verbLabel(verb: Verb | null, t: TFunction): string {
-  return verb === "push"
-    ? t("inspectorApps.files.pushing")
-    : verb === "pull"
-      ? t("inspectorApps.files.pulling")
-      : verb === "preview"
-        ? t("inspectorApps.files.planning")
-        : t("inspectorApps.files.syncing");
+const START = "/sdcard";
+
+/** How many files of how many, while a copy runs. */
+export function FilesSummary({ device, t }: { device: Device; t: TFunction }) {
+  const state = useCopy(device.id);
+  if (!state.running) return null;
+  return <span>{t("inspectorApps.files.copying")}</span>;
 }
 
 /* -------------------------------------------------------------------------
@@ -171,344 +180,166 @@ function verbLabel(verb: Verb | null, t: TFunction): string {
 
 export function FilesSection({ device }: { device: Device }) {
   const { t } = useTranslation();
-  const state = useTransfer(device.id);
+  const state = useCopy(device.id);
+  const [folder, setFolder] = useState(START);
+  const { listing, retry } = useListing(device.id, folder);
+  const { running } = state;
 
-  const [local, setLocal] = useState("");
-  const [remote, setRemote] = useState(DEFAULT_REMOTE);
-  const [folder, setFolder] = useState(DEFAULT_REMOTE);
-  const [removeExtra, setRemoveExtra] = useState(false);
-  const [checksum, setChecksum] = useState(false);
-  const [announcement, setAnnouncement] = useState<string | null>(null);
+  // A finished copy can have a new file in the open folder.
+  useEffect(() => {
+    if (!running) retry();
+  }, [running, retry]);
 
-  const copy = useCallback(
-    async (
-      verb: "push" | "pull",
-      localPath: string,
-      remotePath: string,
-      overwrite: boolean,
-    ) => {
-      const result = await invoke<TransferResult>(
-        verb === "push" ? "push_file" : "pull_file",
-        { id: device.id, localPath, remotePath, overwrite },
+  const current = listing.listing;
+  const shown = current?.kind === "folder" ? current.path : folder;
+
+  const add = async () => {
+    const picked = await open({
+      title: t("inspectorApps.files.addTitle"),
+      multiple: true,
+      directory: false,
+    });
+    const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
+    if (files.length === 0) return;
+    await runCopy(device.id, { way: "in", files, folder: shown }, false, t);
+  };
+
+  const save = useCallback(
+    async (path: string) => {
+      const to = await chooseSavePath(
+        t("inspectorApps.files.saveTitle", { name: leafOf(path) }),
+        leafOf(path),
       );
-      if (result.status === "exists") {
-        patch(device.id, {
-          running: false,
-          conflict: { verb, path: result.path },
-        });
-        setAnnouncement(t("inspectorApps.files.exists", { path: result.path }));
-        return;
+      if (to) {
+        await runCopy(device.id, { way: "out", from: path, to }, true, t);
       }
-      if (result.status === "stopped") {
-        patch(device.id, { running: false, stopped: true });
-        setAnnouncement(t("inspectorApps.files.stopped"));
-        return;
-      }
-      patch(device.id, { running: false, transfer: result });
-      setAnnouncement(
-        t(
-          verb === "push"
-            ? "inspectorApps.files.result.pushed"
-            : "inspectorApps.files.result.pulled",
-          {
-            count: result.files,
-            files: result.files,
-            bytes: formatBytes(result.bytes ?? 0),
-          },
-        ),
-      );
     },
     [device.id, t],
   );
 
-  const run = useCallback(
-    async (verb: Verb, overwrite = false) => {
-      if (remote.trim().length === 0) return;
-      let localPath = local.trim();
-      let confirmed = overwrite;
-      if (verb === "pull" && localPath.length === 0) {
-        // No host path yet: ask where to save. The dialog asks its own
-        // "replace?" question, so its answer counts as a yes.
-        const chosen = await chooseSavePath(
-          t("inspectorApps.files.pullTo"),
-          leafOf(remote.trim()),
-        );
-        if (!chosen) return;
-        localPath = chosen;
-        confirmed = true;
-        setLocal(chosen);
-      }
-      if (localPath.length === 0) return;
-      await wire();
-      patch(device.id, { ...BLANK, verb, running: true });
-      try {
-        if (verb === "push" || verb === "pull") {
-          await copy(verb, localPath, remote.trim(), confirmed);
-        } else {
-          const report = await invoke<SyncReport>("sync_folder", {
-            id: device.id,
-            localDir: localPath,
-            remoteDir: remote.trim(),
-            options: {
-              compare: checksum ? "checksum" : "size_and_time",
-              delete_extraneous: removeExtra,
-            },
-            dryRun: verb === "preview",
-          });
-          patch(device.id, { running: false, sync: report });
-          setAnnouncement(syncTitle(report, t));
-        }
-      } catch (error) {
-        patch(device.id, { running: false, error: String(error) });
-        setAnnouncement(String(error));
-      }
-    },
-    [device.id, local, remote, checksum, removeExtra, copy, t],
-  );
-
-  const stop = useCallback(() => {
-    void invoke<boolean>("stop_file_transfer", { id: device.id });
-  }, [device.id]);
-
-  const choose = useCallback(
-    async (directory: boolean) => {
-      const picked = await chooseHostPath(
-        directory
-          ? t("inspectorApps.files.chooseFolder")
-          : t("inspectorApps.files.chooseFile"),
-        directory,
-      );
-      if (picked) setLocal(picked);
-    },
-    [t],
-  );
-
-  const openFolder = useCallback((path: string) => {
-    setFolder(path);
-    setRemote(path);
-  }, []);
-  const pickFile = useCallback((path: string, parent: string) => {
-    setFolder(parent);
-    setRemote(path);
-  }, []);
-
-  const noRemote = remote.trim().length === 0;
-  const noLocal = local.trim().length === 0;
-  const progress = state.progress;
-  const fraction = progress?.total
-    ? progress.done / progress.total
-    : state.bytes?.total
-      ? Math.min(1, state.bytes.bytes / state.bytes.total)
-      : null;
-
   return (
     <Body>
-      <Announce message={announcement} />
+      <Announce message={state.error ?? state.result} />
 
-      <div className="flex flex-col gap-2">
-        <PathField
-          label={t("inspectorApps.files.local")}
-          value={local}
-          placeholder={t("inspectorApps.files.localPlaceholder")}
-          onChange={setLocal}
-          disabled={state.running}
-        />
-        <Actions fill>
-          <Pill
-            size="md"
-            className="h-11"
-            disabled={state.running}
-            onClick={() => void choose(false)}
-          >
-            {t("inspectorApps.files.chooseFile")}
-          </Pill>
-          <Pill
-            size="md"
-            className="h-11"
-            disabled={state.running}
-            onClick={() => void choose(true)}
-          >
-            {t("inspectorApps.files.chooseFolder")}
-          </Pill>
-        </Actions>
-      </div>
-      <PathField
-        label={t("inspectorApps.files.remote")}
-        hint={t("inspectorApps.files.remoteHint")}
-        value={remote}
-        placeholder={t("inspectorApps.files.remotePlaceholder")}
-        onChange={setRemote}
-        onSubmit={() => setFolder(remote.trim() || "/")}
-        disabled={state.running}
-      />
+      <Actions fill>
+        <Pill
+          tone="solid"
+          className="h-11"
+          disabled={running || current?.kind !== "folder"}
+          onClick={() => void add()}
+        >
+          <Plus className="size-4" />
+          {t("inspectorApps.files.add")}
+        </Pill>
+      </Actions>
 
-      <div className="flex flex-col gap-2">
-        <Actions fill>
-          <Pill
-            tone="solid"
-            size="md"
-            className="h-11"
-            disabled={noLocal || noRemote || state.running}
-            onClick={() => void run("push")}
-          >
-            {t("inspectorApps.files.push")}
-          </Pill>
-          <Pill
-            size="md"
-            className="h-11"
-            disabled={noRemote || state.running}
-            onClick={() => void run("pull")}
-          >
-            {t("inspectorApps.files.pull")}
-          </Pill>
-        </Actions>
-        <Actions fill>
-          <Pill
-            size="md"
-            className="h-11"
-            disabled={noLocal || noRemote || state.running}
-            onClick={() => void run("preview")}
-          >
-            {t("inspectorApps.files.preview")}
-          </Pill>
-          <Pill
-            size="md"
-            className="h-11"
-            disabled={noLocal || noRemote || state.running}
-            onClick={() => void run("sync")}
-          >
-            {t("inspectorApps.files.sync")}
-          </Pill>
-        </Actions>
-        {noRemote ? (
-          <p className="text-muted px-1 text-xs">
-            {t("inspectorApps.files.needPaths")}
-          </p>
-        ) : null}
-      </div>
-
-      {state.running ? (
-        <div className="flex flex-col gap-2">
-          <Waiting>{verbLabel(state.verb, t)}</Waiting>
-          <Meter value={fraction} label={verbLabel(state.verb, t)} />
-          {progress ? (
-            <p
-              className="font-data text-muted truncate text-xs"
-              title={progress.rel}
-            >
-              {progress.done}/{progress.total} · {progress.rel}
-            </p>
-          ) : state.bytes ? (
-            <p className="font-data text-muted text-xs">
-              {state.bytes.total
-                ? t("inspectorApps.files.bytesOf", {
-                    done: formatBytes(state.bytes.bytes),
-                    total: formatBytes(state.bytes.total),
-                  })
-                : formatBytes(state.bytes.bytes)}
-            </p>
-          ) : null}
-          {state.running ? (
-            <Actions fill>
-              <Pill size="md" className="h-11" onClick={stop}>
-                {t("inspectorApps.files.stop")}
-              </Pill>
-            </Actions>
-          ) : null}
-        </div>
-      ) : null}
-
-      {state.conflict ? (
-        <div className="flex flex-col gap-3" role="alert">
-          <p className="text-ink text-sm font-medium text-pretty break-all">
-            {t("inspectorApps.files.exists", { path: state.conflict.path })}
-          </p>
-          <Actions fill>
-            <Pill
-              size="md"
-              className="h-11"
-              onClick={() => patch(device.id, { conflict: null })}
-            >
-              {t("inspectorApps.files.keep")}
-            </Pill>
-            <Pill
-              tone="ghost"
-              size="md"
-              data-destructive=""
-              className="h-11"
-              onClick={() => {
-                const verb = state.conflict?.verb;
-                if (verb) void run(verb, true);
-              }}
-            >
-              {t("inspectorApps.files.replace")}
-            </Pill>
-          </Actions>
-        </div>
-      ) : null}
-
-      {state.stopped ? (
-        <p className="text-muted text-sm">{t("inspectorApps.files.stopped")}</p>
-      ) : null}
-
-      {state.error ? (
-        <Verdict
-          ok={false}
-          title={t("inspectorApps.state.failedTitle", {
-            what: t("inspectorApps.files.what"),
-          })}
-          body={state.error}
-          detailsLabel={t("inspectorApps.state.details")}
-          hideLabel={t("inspectorApps.state.hideDetails")}
-        />
-      ) : null}
-
-      {state.transfer ? (
-        <TransferResult
-          report={state.transfer}
-          pull={state.verb === "pull"}
-          t={t}
-        />
-      ) : null}
-
-      {state.sync ? <SyncResult report={state.sync} t={t} /> : null}
-
-      <Caption>{t("inspectorApps.files.syncTitle")}</Caption>
-      <Rows>
-        <SwitchRow
-          label={t("inspectorApps.files.options.delete")}
-          checked={removeExtra}
-          onChange={setRemoveExtra}
-          disabled={state.running}
-        />
-        <SwitchRow
-          label={t("inspectorApps.files.options.checksum")}
-          checked={checksum}
-          onChange={setChecksum}
-          disabled={state.running}
-        />
-      </Rows>
+      <CopyReport device={device} state={state} t={t} />
 
       <Browser
-        device={device}
-        folder={folder}
-        remote={remote}
-        onFolder={openFolder}
-        onFile={pickFile}
+        listing={listing}
+        folder={shown}
+        busy={running}
+        onFolder={setFolder}
+        onSave={(path) => void save(path)}
+        onRetry={retry}
         t={t}
       />
     </Body>
   );
 }
 
-/** The last part of a device path, as a default host file name. */
+/** The last part of a path on either side. */
 function leafOf(path: string): string {
-  const parts = path.replace(/\/+$/, "").split("/");
-  return parts[parts.length - 1] || "file";
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+function CopyReport({
+  device,
+  state,
+  t,
+}: {
+  device: Device;
+  state: CopyState;
+  t: TFunction;
+}) {
+  const { copy, bytes, exist } = state;
+  if (state.running && copy) {
+    const total = copy.way === "in" ? copy.files.length : 1;
+    const share = bytes?.total ? Math.min(1, bytes.bytes / bytes.total) : 0;
+    const label =
+      total > 1
+        ? t("inspectorApps.files.copyingOf", { done: state.done + 1, total })
+        : t("inspectorApps.files.copying");
+    return (
+      <div className="flex flex-col gap-2">
+        <Waiting>{label}</Waiting>
+        <Meter
+          value={
+            total > 1 || bytes?.total ? (state.done + share) / total : null
+          }
+          label={label}
+        />
+        <Actions fill>
+          <Pill
+            className="h-11"
+            onClick={() =>
+              void invoke<boolean>("stop_file_transfer", { id: device.id })
+            }
+          >
+            {t("inspectorApps.files.stop")}
+          </Pill>
+        </Actions>
+      </div>
+    );
+  }
+  return (
+    <>
+      {state.error ? (
+        <Verdict
+          ok={false}
+          title={t("inspectorApps.files.failed")}
+          body={state.error}
+          detailsLabel={t("inspectorApps.state.details")}
+          hideLabel={t("inspectorApps.state.hideDetails")}
+        />
+      ) : null}
+      {state.result ? (
+        <p className="text-muted px-1 text-sm">{state.result}</p>
+      ) : null}
+      {copy?.way === "in" && exist.length > 0 ? (
+        <div className="flex flex-col gap-3" role="alert">
+          <p className="text-ink text-sm font-medium break-words">
+            {t("inspectorApps.files.exists", {
+              count: exist.length,
+              name: leafOf(exist[0]),
+            })}
+          </p>
+          <Actions fill>
+            <Pill
+              className="h-11"
+              onClick={() => patch(device.id, { exist: [] })}
+            >
+              {t("inspectorApps.files.keep")}
+            </Pill>
+            <Pill
+              tone="ghost"
+              data-destructive=""
+              className="h-11"
+              onClick={() =>
+                void runCopy(device.id, { ...copy, files: exist }, true, t)
+              }
+            >
+              {t("inspectorApps.files.replace")}
+            </Pill>
+          </Actions>
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 /* -------------------------------------------------------------------------
- * The device's folders
+ * The emulator's folders
  * ---------------------------------------------------------------------- */
 
 const ENTRY_ROW = 48;
@@ -562,34 +393,35 @@ function useListing(deviceId: string, folder: string) {
 }
 
 function Browser({
-  device,
+  listing,
   folder,
-  remote,
+  busy,
   onFolder,
-  onFile,
+  onSave,
+  onRetry,
   t,
 }: {
-  device: Device;
+  listing: ListingState;
   folder: string;
-  remote: string;
+  busy: boolean;
   onFolder: (path: string) => void;
-  onFile: (path: string, folder: string) => void;
+  onSave: (path: string) => void;
+  onRetry: () => void;
   t: TFunction;
 }) {
-  const { listing, retry } = useListing(device.id, folder);
   const current = listing.listing;
+  const [typed, setTyped] = useState(folder);
+  useEffect(() => setTyped(folder), [folder]);
 
-  // A typed file path lists as a file: open its folder and select it.
+  // A typed path of a file opens the folder that it is in.
   useEffect(() => {
-    if (current?.kind === "file") onFile(current.path, current.folder);
-  }, [current, onFile]);
+    if (current?.kind === "file") onFolder(current.folder);
+  }, [current, onFolder]);
 
-  const shownFolder = current?.kind === "folder" ? current.path : folder;
   const entries = current?.kind === "folder" ? current.entries : [];
-  const up = shownFolder !== "/";
+  const up = folder !== "/";
   const rows = entries.length + (up ? 1 : 0);
-  const height = Math.min(ENTRY_ROW * 6, Math.max(ENTRY_ROW, rows * ENTRY_ROW));
-  const count = useAnimatedNumber(entries.length);
+  const height = Math.min(ENTRY_ROW * 8, Math.max(ENTRY_ROW, rows * ENTRY_ROW));
   const failure =
     listing.state === "error"
       ? listing.error
@@ -599,20 +431,26 @@ function Browser({
 
   return (
     <>
-      <Caption aside={current?.kind === "folder" ? count : undefined}>
-        {t("inspectorApps.files.browse")}
-      </Caption>
-
-      <div className="-mt-2 flex items-center gap-1">
-        <p
-          className="font-data text-muted min-w-0 flex-1 truncate text-sm"
-          title={shownFolder}
-        >
-          {shownFolder}
-        </p>
+      <div className="flex items-center gap-1">
+        <TextInput
+          data
+          aria-label={t("inspectorApps.files.path")}
+          value={typed}
+          spellCheck={false}
+          autoComplete="off"
+          autoCapitalize="off"
+          title={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            onFolder(typed.trim() || "/");
+          }}
+          className="min-w-0 flex-1"
+        />
         <RoundButton
           label={t("inspectorApps.files.reread")}
-          onClick={retry}
+          onClick={onRetry}
           disabled={listing.state === "loading"}
           className="size-11 shrink-0"
         >
@@ -627,16 +465,11 @@ function Browser({
         <ReadState
           state="error"
           error={failure}
-          onRetry={retry}
+          onRetry={onRetry}
           retryLabel={t("inspectorApps.state.retry")}
           loadingLabel={t("inspectorApps.files.listing")}
           failedLabel={t("inspectorApps.files.listFailed")}
         />
-      ) : null}
-      {current?.kind === "folder" && entries.length === 0 ? (
-        <p className="text-muted text-sm text-pretty">
-          {t("inspectorApps.files.folderEmpty")}
-        </p>
       ) : null}
       {current?.kind === "folder" && current.truncated ? (
         <p className="text-muted text-xs text-pretty">
@@ -647,7 +480,7 @@ function Browser({
       {current?.kind === "folder" && rows > 0 ? (
         <Rows>
           <VirtualList
-            ariaLabel={t("inspectorApps.files.browse")}
+            ariaLabel={folder}
             count={rows}
             rowHeight={ENTRY_ROW}
             height={height}
@@ -657,33 +490,35 @@ function Browser({
                   <UpRow
                     key=".."
                     label={t("inspectorApps.files.up")}
-                    onPress={() => onFolder(parentOf(shownFolder))}
+                    onPress={() => onFolder(parentOf(folder))}
                   />
                 );
               }
               const entry = entries[up ? index - 1 : index];
               if (!entry) return null;
-              const path = join(shownFolder, entry.name);
+              const path = join(folder, entry.name);
               return (
                 <EntryRow
                   key={path}
                   entry={entry}
-                  picked={!entry.folder && remote.trim() === path}
-                  label={
+                  disabled={busy && !entry.folder}
+                  label={t(
                     entry.folder
-                      ? t("inspectorApps.files.openFolder", {
-                          name: entry.name,
-                        })
-                      : t("inspectorApps.files.useFile", { name: entry.name })
-                  }
-                  onPress={() =>
-                    entry.folder ? onFolder(path) : onFile(path, shownFolder)
-                  }
+                      ? "inspectorApps.files.openFolder"
+                      : "inspectorApps.files.save",
+                    { name: entry.name },
+                  )}
+                  onPress={() => (entry.folder ? onFolder(path) : onSave(path))}
                 />
               );
             }}
           />
         </Rows>
+      ) : null}
+      {current?.kind === "folder" && entries.length === 0 ? (
+        <p className="text-muted px-1 text-sm text-pretty">
+          {t("inspectorApps.files.folderEmpty")}
+        </p>
       ) : null}
     </>
   );
@@ -706,13 +541,13 @@ function UpRow({ label, onPress }: { label: string; onPress: () => void }) {
 
 function EntryRow({
   entry,
-  picked,
   label,
+  disabled,
   onPress,
 }: {
   entry: FolderEntry;
-  picked: boolean;
   label: string;
+  disabled: boolean;
   onPress: () => void;
 }) {
   return (
@@ -722,22 +557,15 @@ function EntryRow({
       onClick={onPress}
       title={label}
       aria-label={label}
-      aria-pressed={entry.folder ? undefined : picked}
-      className="group-row flex w-full items-center gap-3 px-4 text-left"
+      disabled={disabled}
+      className="group-row flex w-full items-center gap-3 px-4 text-left disabled:opacity-(--disabled)"
       style={{ height: ENTRY_ROW }}
     >
       <EntryGlyph folder={entry.folder} />
-      <span
-        className={cn(
-          "font-data min-w-0 flex-1 truncate text-sm",
-          picked ? "text-ink font-medium" : "text-ink",
-        )}
-      >
+      <span className="font-data text-ink min-w-0 flex-1 truncate text-sm">
         {entry.name}
       </span>
-      {picked ? (
-        <Icon name="check" className="text-ink size-5 shrink-0" />
-      ) : entry.folder ? (
+      {entry.folder ? (
         <svg
           viewBox="0 0 20 20"
           className="text-faint size-4 shrink-0"
@@ -750,7 +578,9 @@ function EntryRow({
         >
           <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
         </svg>
-      ) : null}
+      ) : (
+        <Download className="text-faint size-4 shrink-0" />
+      )}
     </button>
   );
 }
@@ -777,114 +607,5 @@ function EntryGlyph({ folder }: { folder: boolean }) {
         </>
       )}
     </svg>
-  );
-}
-
-/* -------------------------------------------------------------------------
- * Results
- * ---------------------------------------------------------------------- */
-
-function TransferResult({
-  report,
-  pull,
-  t,
-}: {
-  report: TransferReport;
-  pull: boolean;
-  t: TFunction;
-}) {
-  const files = useAnimatedNumber(report.files);
-  return (
-    <div className="sec-arrive flex flex-col gap-1">
-      <Verdict
-        ok
-        title={t(
-          pull
-            ? "inspectorApps.files.result.pulled"
-            : "inspectorApps.files.result.pushed",
-          {
-            count: report.files,
-            files,
-            bytes: formatBytes(report.bytes ?? 0),
-          },
-        )}
-        body={
-          report.elapsed
-            ? t("inspectorApps.files.result.elapsed", { time: report.elapsed })
-            : null
-        }
-        raw={report.detail}
-        detailsLabel={t("inspectorApps.state.details")}
-        hideLabel={t("inspectorApps.state.hideDetails")}
-      />
-      {report.storage_note ? (
-        <p className="text-muted text-xs text-pretty">{report.storage_note}</p>
-      ) : null}
-    </div>
-  );
-}
-
-/** The one line that says what a sync did. */
-function syncTitle(report: SyncReport, t: TFunction): string {
-  const counts = {
-    files: report.pushed,
-    total: report.plan.upload.length,
-    bytes: formatBytes(report.bytes_pushed),
-  };
-  if (report.stopped) {
-    return report.pushed === 0
-      ? t("inspectorApps.files.result.stoppedEarly")
-      : t("inspectorApps.files.result.syncStopped", counts);
-  }
-  if (report.plan.upload.length === 0 && report.plan.remove.length === 0) {
-    return t("inspectorApps.files.result.nothingToDo");
-  }
-  if (report.dry_run) {
-    return t("inspectorApps.files.result.planOnly", {
-      count: report.plan.upload.length,
-      files: report.plan.upload.length,
-      bytes: formatBytes(report.plan.upload_bytes),
-    });
-  }
-  return t("inspectorApps.files.result.synced", counts);
-}
-
-function SyncResult({ report, t }: { report: SyncReport; t: TFunction }) {
-  return (
-    <div className="sec-arrive flex flex-col gap-1">
-      <Verdict
-        ok={report.failures.length === 0}
-        title={syncTitle(report, t)}
-        body={[
-          report.plan.skip.length > 0
-            ? t("inspectorApps.files.result.skipped", {
-                count: report.plan.skip.length,
-              })
-            : null,
-          report.removed > 0
-            ? t("inspectorApps.files.result.removed", { count: report.removed })
-            : null,
-          report.failures.length > 0
-            ? t("inspectorApps.files.result.failures", {
-                count: report.failures.length,
-              })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        raw={
-          report.failures.length > 0
-            ? report.failures
-                .map((failure) => `${failure.rel}: ${failure.reason}`)
-                .join("\n")
-            : null
-        }
-        detailsLabel={t("inspectorApps.state.details")}
-        hideLabel={t("inspectorApps.state.hideDetails")}
-      />
-      {report.storage_note ? (
-        <p className="text-muted text-xs text-pretty">{report.storage_note}</p>
-      ) : null}
-    </div>
   );
 }

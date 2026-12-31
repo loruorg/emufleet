@@ -12,13 +12,16 @@ import { useFolderDrop } from "@/lib/file-drop-claim";
 import { showErrorToast } from "@/lib/toast-utils";
 import { cn } from "@/lib/utils";
 
-export interface FolderFieldProps {
+interface FolderFieldProps {
   /** The full path of the folder, or null when there is none. */
   value: string | null;
   /** A rejected promise shows its message and leaves the value as it is. */
   onChange: (path: string | null) => void | Promise<void>;
-  /** One line under the name, only when there is something to tell. */
-  note?: ReactNode;
+  /**
+   * One line under the name, only when there is something to tell. A function
+   * gets the call that opens the system's dialog, for a button in the note.
+   */
+  note?: ReactNode | ((choose: () => void) => ReactNode);
   disabled?: boolean;
 }
 
@@ -64,6 +67,7 @@ export function FolderField({
     onDrop: (path) => void change(path),
   });
 
+  const told = typeof note === "function" ? note(() => void choose()) : note;
   const name = value === null ? "" : folderName(value);
   const show = t(`folder.show.${fileManager()}`, { name });
 
@@ -72,14 +76,14 @@ export function FolderField({
       ref={row}
       data-over={over || undefined}
       className={cn(
-        "group-row flex min-h-12 w-full items-center gap-3 px-4 py-1.5",
+        "group-row flex min-h-12 w-full items-start gap-3 px-4 py-1.5",
         over && "bg-raised",
       )}
     >
-      <Folder className="text-ink mx-1 size-5 shrink-0" />
-      <div className="min-w-0 flex-1 py-1">
+      <Folder className="text-ink mx-1 my-2 size-5 shrink-0" />
+      <div className="min-w-0 flex-1 py-1.5">
         {value === null ? (
-          <span className="text-ink block text-base leading-5">
+          <span className="text-ink block text-base leading-6">
             {t("folder.label")}
           </span>
         ) : (
@@ -97,14 +101,19 @@ export function FolderField({
             {name}
           </button>
         )}
-        {note ? (
+        {told ? (
           <div className="text-muted mt-0.5 text-xs leading-4 text-pretty">
-            {note}
+            {told}
           </div>
         ) : null}
       </div>
       {value === null ? (
-        <Pill size="sm" disabled={locked} onClick={() => void choose()}>
+        <Pill
+          size="sm"
+          disabled={locked}
+          onClick={() => void choose()}
+          className="my-0.5"
+        >
           {t("folder.choose")}
         </Pill>
       ) : (

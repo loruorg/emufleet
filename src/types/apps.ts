@@ -295,119 +295,11 @@ export interface TransferReport extends TransferOutcome {
   storage_note: string | null;
 }
 
-/** How a host file and a guest file are judged the same. */
-export type SyncCompare = "size_only" | "size_and_time" | "checksum";
-
-/** What a folder sync should do. */
-export interface SyncOptions {
-  /**
-   * Defaults to `"size_and_time"`, which is trustworthy because `adb push`
-   * reproduces the host mtime on the device to the second.
-   */
-  compare?: SyncCompare;
-  /** Remove guest files the host no longer has. Off by default. */
-  delete_extraneous?: boolean;
-  /**
-   * Go ahead even when two host names differ only in case and the destination
-   * is case-insensitive. Off by default, because the result is silent data
-   * loss. Leave `target_is_case_insensitive` unset: the backend sets it from
-   * the destination path.
-   */
-  allow_case_collisions?: boolean;
-  target_is_case_insensitive?: boolean;
-}
-
-/** Why a file is being uploaded. */
-export type UploadReason =
-  | "new"
-  | { size_changed: { from: number; to: number } }
-  | { time_changed: { from: number; to: number } }
-  | "content_changed"
-  | "checksum_unavailable";
-
-/** One file the sync will push. */
-export interface SyncUpload {
-  rel: string;
-  local: string;
-  remote: string;
-  size: number;
-  reason: UploadReason;
-}
-
-/** One file the sync will leave alone. */
-export interface SyncSkip {
-  rel: string;
-  size: number;
-}
-
-/** Host names that would become one file on a case-insensitive destination. */
-export interface CaseCollision {
-  lowered: string;
-  paths: string[];
-}
-
-/** Everything a sync is going to do, decided before anything is sent. */
-export interface SyncPlan {
-  upload: SyncUpload[];
-  skip: SyncSkip[];
-  /** Guest paths to delete, absolute. Empty unless `delete_extraneous`. */
-  remove: string[];
-  /**
-   * Non-empty means the sync will be refused unless `allow_case_collisions` is
-   * set, because the files would overwrite each other on the device.
-   */
-  collisions: CaseCollision[];
-  upload_bytes: number;
-  skipped_bytes: number;
-}
-
-/** One file a sync could not push. */
-export interface SyncFailure {
-  rel: string;
-  remote: string;
-  reason: string;
-}
-
 /** An app's name from `read_app_labels`. `null` when its APK has none. */
 export interface AppLabel {
   package: string;
   label: string | null;
 }
-
-/** What a folder sync did. */
-export interface SyncReport {
-  device_id: string;
-  device_name: string;
-  local_dir: string;
-  remote_dir: string;
-  plan: SyncPlan;
-  pushed: number;
-  bytes_pushed: number;
-  /** One unwritable file does not abandon the rest of the folder. */
-  failures: SyncFailure[];
-  removed: number;
-  remove_failed: string[];
-  /** True when nothing was sent because `dry_run` was asked for. */
-  dry_run: boolean;
-  /** True when Stop ended the sync. Nothing was removed. */
-  stopped: boolean;
-  storage_note: string | null;
-  duration_ms: number;
-}
-
-/** Payload of the `folder-sync-progress` event, emitted once per file. */
-export interface SyncProgress {
-  device_id: string;
-  rel: string;
-  done: number;
-  total: number;
-  bytes_done: number;
-  bytes_total: number;
-  failed: boolean;
-}
-
-/** The event name to listen on for sync progress. */
-export const SYNC_PROGRESS_EVENT = "folder-sync-progress";
 
 /** What a push or pull did. `exists`: nothing was copied; ask, then overwrite. */
 export type TransferResult =
@@ -527,15 +419,6 @@ export interface PullFileArgs {
   preserveMetadata?: boolean;
 }
 
-export interface SyncFolderArgs {
-  id: string;
-  localDir: string;
-  remoteDir: string;
-  options?: SyncOptions;
-  /** Plan the sync and return without sending anything. */
-  dryRun?: boolean;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
@@ -595,11 +478,6 @@ export function isEmulatedStoragePath(path: string): boolean {
     "/mnt/androidwritable",
     "/mnt/installer",
   ].some((prefix) => trimmed === prefix || trimmed.startsWith(`${prefix}/`));
-}
-
-/** True when a sync plan will actually move something. */
-export function syncPlanIsEmpty(plan: SyncPlan): boolean {
-  return plan.upload.length === 0 && plan.remove.length === 0;
 }
 
 /** Re-exported so a caller can type an install form without a second import. */

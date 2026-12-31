@@ -156,6 +156,7 @@ pub async fn delete_device(
   if let Err(e) = crate::nettools::settings().forget(&id) {
     log::warn!("could not drop stored network settings for the deleted device {id}: {e}");
   }
+  crate::folder::forget(&id);
   // Its route assignment, so the route can be deleted later.
   crate::egress::forget_device(&id);
   // A stop keeps the loaded GPS route and the last position for the next

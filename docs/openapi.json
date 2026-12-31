@@ -4101,6 +4101,62 @@
         "summary": "Set eco mode"
       }
     },
+    "/v1/tools/set_folder": {
+      "post": {
+        "description": "Give a device a folder of this computer. In Android it is /sdcard/Computer, and while the device runs, new, changed and deleted files go both ways within seconds. A file deleted in Android goes to this computer's trash. path null takes the folder away and deletes nothing. Without path, returns the folder and its state.",
+        "operationId": "tool_set_folder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "description": "Yes to what the message asks: copy a very large folder, or copy the files back after the folder became empty.",
+                    "type": "boolean"
+                  },
+                  "device_id": {
+                    "description": "Device id from list_devices, or the device's exact display name.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Absolute path of a folder, or null for no folder.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "device_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set folder"
+      }
+    },
     "/v1/tools/set_location": {
       "post": {
         "description": "Set the device's GPS position.",

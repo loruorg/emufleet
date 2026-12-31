@@ -27,6 +27,7 @@ pub mod bridge;
 mod compat;
 mod config;
 mod extras;
+mod folder;
 mod hardware;
 mod image;
 mod input;

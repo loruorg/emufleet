@@ -7,6 +7,7 @@ import { useDeviceKeys } from "@/components/device-strip/keys";
 import { KEY_GROUPS } from "@/components/device-strip/model";
 import { DeviceStrip } from "@/components/device-strip/strip";
 import { barrierMask, barrierScore } from "@/components/fleet-strip/barriers";
+import { DeviceFolderGroup } from "@/components/folder/device-folder";
 import { Icon, type IconName } from "@/components/icons";
 import { DeviceMenu } from "@/components/phone/device-menu";
 import { LiveDevice } from "@/components/phone/live-device";
@@ -164,6 +165,8 @@ export function DeviceScreen({ id }: { id: string }) {
       >
         <Keys device={device} onShot={() => void actions.screenshot(device)} />
       </LiveDevice>
+
+      <DeviceFolderGroup deviceId={device.id} />
 
       {grouped.map((band) => (
         <Group key={band.key} title={t(`phone.bands.${band.key}`)}>

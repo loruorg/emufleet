@@ -26,6 +26,7 @@ import {
   patchDraft,
   useCreateState,
 } from "@/components/create/store";
+import { FolderField } from "@/components/folder/folder-field";
 import { Chevron, Plus } from "@/components/icons";
 import {
   Group,
@@ -133,6 +134,14 @@ export function DetailsStep({ serial }: { serial: string }) {
             </Pill>
           ) : null}
         </div>
+      </Group>
+
+      <Group>
+        <FolderField
+          value={draft.folder}
+          disabled={creation.running}
+          onChange={(folder) => patchDraft({ folder })}
+        />
       </Group>
 
       <Group title={t("create.details.makes")}>
