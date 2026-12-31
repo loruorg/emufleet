@@ -1,0 +1,54 @@
+"use client";
+
+import { useTranslation } from "react-i18next";
+
+import { setupFraction } from "@/components/onboarding/apps-progress";
+import { openSetup, useLayerState } from "@/components/onboarding/store";
+import { Pill } from "@/components/phone/screen";
+import { Meter } from "@/components/ui/states";
+import { useCompatStatus } from "@/hooks/use-compat";
+import { formatPercent } from "@/lib/format";
+
+/** On the Apps tab while the Android files come, or when they did not. */
+export function SetupLine() {
+  const { t } = useTranslation();
+  const setup = useCompatStatus()?.setup;
+  const layer = useLayerState();
+  if (layer.opened) return null;
+
+  if (setup?.state === "running") {
+    const share = setupFraction(setup);
+    return (
+      <button
+        type="button"
+        onClick={() => openSetup()}
+        className="group-row inset-group flex w-full flex-col gap-2.5 px-4 py-3 text-left"
+        data-pressable
+      >
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="text-ink text-base">{t("compat.setup.running")}</span>
+          <span className="font-data text-muted text-xs">
+            {formatPercent(share)}
+          </span>
+        </span>
+        <Meter value={share} label={t("compat.setup.running")} />
+      </button>
+    );
+  }
+  if (setup?.state === "failed" && setup.failure.kind !== "cancelled") {
+    return (
+      <div
+        role="status"
+        className="inset-group flex items-center gap-3 py-2 pr-2 pl-4"
+      >
+        <span className="text-ink min-w-0 flex-1 text-base">
+          {t("compat.setup.failed")}
+        </span>
+        <Pill size="sm" onClick={() => openSetup()}>
+          {t("compat.setup.fix")}
+        </Pill>
+      </div>
+    );
+  }
+  return null;
+}
