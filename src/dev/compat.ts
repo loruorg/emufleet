@@ -419,6 +419,7 @@ export function compatHandlers(
     },
     compat_rename: async (args) => {
       const app = find(args);
+      await sleep(250);
       app.name = String(args?.name).trim();
       await send(app);
       return structuredClone(app);
@@ -426,6 +427,7 @@ export function compatHandlers(
     compat_set_options: async (args) => {
       const app = find(args);
       const next = args?.options as CompatOptions;
+      await sleep(250);
       if (next.folder && /missing/i.test(next.folder))
         throw failure("not_found", "This folder does not exist.");
       const waits =

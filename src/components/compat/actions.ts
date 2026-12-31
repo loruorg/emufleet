@@ -10,6 +10,7 @@ import {
   planApps,
   readCompatStatus,
   removeApp,
+  renameApp,
   reportProblem,
   setAppOptions,
 } from "@/hooks/use-compat";
@@ -143,6 +144,17 @@ export async function askRemove(app: CompatApp): Promise<boolean> {
       messageOf(cause),
     );
     return false;
+  }
+}
+
+export async function changeName(app: CompatApp, name: string): Promise<void> {
+  try {
+    await renameApp(app.id, name);
+  } catch (cause) {
+    showErrorToast(
+      i18n.t("compat.rename.failed", { name: app.name }),
+      messageOf(cause),
+    );
   }
 }
 
