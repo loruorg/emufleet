@@ -59,12 +59,14 @@ computer. There is no phone to boot.
   a second account.
 - Each app has its own theme, sound, notifications, microphone and internet
   access, which can go through one of your proxies or VPNs.
+- Appium, adb and Android Studio can connect to an app. Turn on "Appium and adb"
+  in its details. [Appium and adb](docs/appium.md) has the settings.
 
 Apps that need Google Play services do not run this way.
 EmuFleet then offers to open the app in an emulator.
 
-Web pages with scripts inside an app need Chrome, Chromium, Edge or Brave on the
-computer.
+Games and apps made of web pages need Chrome, Chromium, Edge or Brave. If the
+computer has none, EmuFleet gets Chrome for Testing from Google, about 200 MB.
 
 The first app needs the Android files from Google once, about 700 MB. The
 download starts when you drop the app, and the app opens when they are here.
@@ -208,7 +210,8 @@ A coding agent starts with `emufleet instructions`, which prints
 ## Privacy
 
 EmuFleet has no account, no telemetry and no ads. It connects to Google for the
-Android tools, to GitHub for updates, and to the proxies and VPNs that you add.
+Android tools and the browser for web pages, to GitHub for updates, and to the
+proxies and VPNs that you add.
 See the [privacy policy](https://emufleet.com/privacy) and the
 [terms](https://emufleet.com/terms).
 
