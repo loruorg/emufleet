@@ -82,23 +82,23 @@ pub fn target() -> Option<&'static str> {
 /// Why no Android app can run on this computer, whatever a person does here.
 pub fn obstacle() -> Option<Failure> {
   static OBSTACLE: OnceLock<Option<Failure>> = OnceLock::new();
-  OBSTACLE
-    .get_or_init(|| {
-      let old = glibc()?;
-      (old < OLDEST_GLIBC).then(|| too_old(old))
-    })
-    .clone()
+  OBSTACLE.get_or_init(|| glibc().and_then(too_old)).clone()
 }
 
-fn too_old((major, minor): (u32, u32)) -> Failure {
-  Failure::new(
+/// The failure of a computer with this GNU C library, when it is too old.
+fn too_old((major, minor): (u32, u32)) -> Option<Failure> {
+  if (major, minor) >= OLDEST_GLIBC {
+    return None;
+  }
+  let failure = Failure::new(
     FailureKind::Unsupported,
     "Android apps need a newer Linux here, such as Ubuntu 22.04 or Debian 12.",
   )
   .detail(format!(
     "glibc is {major}.{minor}, and {}.{} is the oldest that works",
     OLDEST_GLIBC.0, OLDEST_GLIBC.1
-  ))
+  ));
+  Some(failure)
 }
 
 /// The version of the GNU C library. `None` on other systems.
@@ -515,9 +515,10 @@ mod tests {
     assert_eq!(glibc_version("glibc 2.41\n"), Some((2, 41)));
     assert_eq!(glibc_version("glibc 2.4"), Some((2, 4)));
     assert_eq!(glibc_version("musl"), None);
-    assert!((2, 31) < OLDEST_GLIBC && (2, 4) < OLDEST_GLIBC);
-    assert!((2, 35) >= OLDEST_GLIBC && (3, 0) >= OLDEST_GLIBC);
-    let failure = too_old((2, 31));
+    assert_eq!(too_old((2, 35)), None);
+    assert_eq!(too_old((3, 0)), None);
+    assert!(too_old((2, 4)).is_some());
+    let failure = too_old((2, 31)).expect("too old");
     assert_eq!(failure.kind, FailureKind::Unsupported);
     assert!(!failure.message.contains("glibc"), "{failure}");
   }
