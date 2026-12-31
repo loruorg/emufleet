@@ -515,7 +515,7 @@ fn success(tool: &str) -> Value {
     "list_devices" => Some(json!({ "type": "array", "items": device })),
     "get_device" | "create_device" | "start_device" | "stop_device" | "restart_device"
     | "wait_for_boot" => Some(device),
-    "screenshot" => Some(json!({
+    "screenshot" | "screenshot_computer_app" => Some(json!({
       "type": "object",
       "properties": {
         "width": { "type": "integer", "description": "Width of the image." },

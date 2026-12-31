@@ -391,9 +391,10 @@ impl Engine {
     if options.network != before.network {
       route::check(&options.network)?;
     }
+    let (entry, chosen) = (id.to_string(), options.clone());
     self
-      .library
-      .edit(id, |entry| entry.options = options.clone())?;
+      .save(move |library| library.edit(&entry, |entry| entry.options = chosen.clone()))
+      .await?;
     self.change_running(id, &options).await;
     self.tell(id);
     self.app(id)
@@ -466,13 +467,21 @@ impl Engine {
   /// Save a picture of a running app beside the other captures.
   pub async fn screenshot(&self, id: &str) -> Result<PathBuf, Failure> {
     let png = self.picture(id).await?;
-    self.save_picture(id, png).await
+    self
+      .save_picture(id, png, capture::default_screenshot_dir())
+      .await
   }
 
-  pub async fn save_picture(&self, id: &str, png: Vec<u8>) -> Result<PathBuf, Failure> {
+  /// Save a picture in a folder. It never replaces a file.
+  pub async fn save_picture(
+    &self,
+    id: &str,
+    png: Vec<u8>,
+    folder: PathBuf,
+  ) -> Result<PathBuf, Failure> {
     let found = self.library.find(id)?;
     let (id, name) = (id.to_string(), found.name().to_string());
-    blocking(move || write_picture(&capture::default_screenshot_dir(), &id, &name, &png)).await?
+    blocking(move || write_picture(&folder, &id, &name, &png)).await?
   }
 }
 

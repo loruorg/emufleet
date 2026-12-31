@@ -240,8 +240,21 @@ impl Engine {
     blocking(move || apk::plan(paths)).await
   }
 
-  pub fn rename(&self, id: &str, name: &str) -> Result<App, Failure> {
-    let found = self.library.rename(id, name)?;
+  /// Change the library and wait for the disk, away from the async threads:
+  /// a disk that hangs must hold up nothing else.
+  pub(super) async fn save<R: Send + 'static>(
+    &self,
+    change: impl FnOnce(&Library) -> Result<R, Failure> + Send + 'static,
+  ) -> Result<R, Failure> {
+    let library = self.library.clone();
+    blocking(move || change(&library)).await?
+  }
+
+  pub async fn rename(&self, id: &str, name: &str) -> Result<App, Failure> {
+    let (entry, name) = (id.to_string(), name.to_string());
+    let found = self
+      .save(move |library| library.rename(&entry, &name))
+      .await?;
     self.tell(id);
     Ok(self.view(&found))
   }
