@@ -166,6 +166,8 @@ export function extraHandlers(
     }),
     disk_info: () => null,
     list_sync_groups: () => [],
+    // A drop on an emulator is heard, and installs nothing here.
+    plan_install_sources: () => ({ sets: [], ignored: [] }),
     egress_library: () => ({ proxies: [], vpns: [], assignments: [] }),
     integrations_list: () => [],
     list_instances: () => [],

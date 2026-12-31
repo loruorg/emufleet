@@ -8,9 +8,12 @@ export function folderHandlers(): Record<string, (args: Args) => unknown> {
       const path = String(args?.path);
       return /\.\w+$/.test(path) ? null : path;
     },
-    "plugin:dialog|open": (args) =>
-      (args?.options as { directory?: boolean } | undefined)?.directory
-        ? "/Users/dev/Pictures/Holiday"
-        : null,
+    "plugin:dialog|open": (args) => {
+      const options = args?.options as
+        | { directory?: boolean; multiple?: boolean }
+        | undefined;
+      if (options?.directory) return "/Users/dev/Pictures/Holiday";
+      return options?.multiple ? ["/Users/dev/Downloads/puzzle.apk"] : null;
+    },
   };
 }

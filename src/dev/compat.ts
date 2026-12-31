@@ -9,7 +9,8 @@
  * - `crashed`: one app ended by itself
  * - `fails`: the next start ends in a crash
  * - `unsupported`, `missing-abi`: the next start needs something else
- * - `long`: names of every length and script
+ * - `long`: names of every length and script, and the longest of the rest
+ * - `one`, `many`: a library of 1 app, or of 120
  * - `plain`: no app has an icon yet
  * - `setup`: the Android files are missing
  * - `downloading`: setup runs, and `?hold=0.4` freezes it there
@@ -166,10 +167,31 @@ export function compatHandlers(
       apps.set(app.id, app);
     }
     const [notes, , , music, maps, , , reader] = [...apps.values()];
+    if (has("one")) {
+      for (const id of [...apps.keys()].slice(1)) apps.delete(id);
+    }
+    if (has("many")) {
+      for (let copy = 2; copy <= 10; copy += 1)
+        for (const [name, art, pkg] of LIBRARY) {
+          const app = make(`${name} ${copy}`, pkg, await drawIcon(art), 0);
+          app.addedAt += serial;
+          apps.set(app.id, app);
+        }
+    }
+    if (has("long")) {
+      notes.package =
+        "org.secuso.privacyfriendlycircuittraining.widget.configuration.debug";
+      notes.version = "2026.12.31-nightly.20261231+g86f580bdeadbeef";
+      notes.sizeBytes = 48_318_382_080;
+      notes.failure = CRASH;
+    }
     if (!missing) {
       notes.state = "running";
       music.state = "running";
-      notes.options.folder = "/Users/dev/Documents/Notes";
+      notes.options.folder = has("long")
+        ? "/Users/dev/Documents/Scans and receipts of the household, 2019 to 2026"
+        : "/Users/dev/Documents/Notes";
+      notes.needsRestart = has("long");
       if (has("starting")) reader.state = "starting";
       if (has("crashed")) maps.failure = CRASH;
     }

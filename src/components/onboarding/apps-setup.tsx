@@ -243,9 +243,14 @@ export function AppsSetup() {
 
       <div className="first-run-dock relative flex shrink-0 flex-col gap-3 px-5 pt-3 pb-5">
         {failure ? (
-          <Pill tone="solid" size="lg" onClick={start}>
-            {t(`onboarding.apps.fix.${fixOf(failure)}.action`)}
-          </Pill>
+          <>
+            <Pill tone="solid" size="lg" onClick={start}>
+              {t(`onboarding.apps.fix.${fixOf(failure)}.action`)}
+            </Pill>
+            <Pill tone="ghost" size="lg" onClick={hideSetup}>
+              {t("onboarding.lookAround")}
+            </Pill>
+          </>
         ) : running ? (
           <div className="flex gap-2">
             <Pill tone="soft" size="lg" className="flex-1" onClick={hideSetup}>

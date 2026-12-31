@@ -61,7 +61,8 @@ interface CompatState {
   error: string | null;
   intents: Readonly<Record<string, CompatIntent>>;
   arrivals: readonly CompatArrival[];
-  problem: CompatProblem | null;
+  /** The oldest first: the user reads them one after the other. */
+  problems: readonly CompatProblem[];
   /** The app that landed last, so the grid shows where. */
   landed: string | null;
 }
@@ -73,7 +74,7 @@ let state: CompatState = {
   error: null,
   intents: {},
   arrivals: [],
-  problem: null,
+  problems: [],
   landed: null,
 };
 const SERVER = state;
@@ -122,10 +123,10 @@ function start() {
       touched.add(payload);
       set({ apps: dropApp(state.apps, payload) });
       settle(payload);
-      if (state.problem?.appId === payload) set({ problem: null });
+      forgetProblem(payload);
     }),
     listen<CompatSetup>(COMPAT_SETUP_EVENT, ({ payload }) => {
-      if (state.status) set({ status: { ...state.status, setup: payload } });
+      putSetup(payload);
       // The sizes and `ready` change only at the end of a run.
       if (payload.state !== "running") void reloadCompatStatus();
     }),
@@ -144,9 +145,9 @@ function receive(app: CompatApp) {
   set({ apps: putApp(state.apps, app) });
   settle(app.id);
   if (failure) {
-    set({ problem: { appId: app.id, name: app.name, failure, paths: [] } });
-  } else if (app.state === "running" && state.problem?.appId === app.id) {
-    set({ problem: null });
+    reportProblem({ appId: app.id, name: app.name, failure, paths: [] });
+  } else if (app.state === "running") {
+    forgetProblem(app.id);
   }
 }
 
@@ -185,12 +186,23 @@ export async function reloadCompatStatus(): Promise<void> {
 export async function startCompatSetup(
   abi: string | null = null,
 ): Promise<void> {
+  // The end of an earlier run must not look like the end of this one.
+  putSetup({
+    state: "running",
+    stage: "program",
+    done: 0,
+    total: 0,
+    rate: null,
+  });
   try {
     await call("compat_setup", { acceptLicence: true, abi });
   } catch (cause) {
-    const setup: CompatSetup = { state: "failed", failure: asFailure(cause) };
-    if (state.status) set({ status: { ...state.status, setup } });
+    putSetup({ state: "failed", failure: asFailure(cause) });
   }
+}
+
+function putSetup(setup: CompatSetup) {
+  if (state.status) set({ status: { ...state.status, setup } });
 }
 
 export async function cancelCompatSetup(): Promise<void> {
@@ -229,13 +241,22 @@ export function planApps(paths: string[]): Promise<CompatPlan> {
   return call("compat_plan", { paths });
 }
 
-/** Show a problem that has no app in the library. */
+/** Show a problem. A newer one of the same app takes the place of the old. */
 export function reportProblem(problem: CompatProblem): void {
-  set({ problem });
+  const others = state.problems.filter(
+    (entry) => problem.appId === null || entry.appId !== problem.appId,
+  );
+  set({ problems: [...others, problem] });
 }
 
-export function dismissProblem(): void {
-  set({ problem: null });
+/** The user has read it. */
+export function dismissProblem(problem: CompatProblem): void {
+  set({ problems: state.problems.filter((entry) => entry !== problem) });
+}
+
+function forgetProblem(appId: string) {
+  if (!state.problems.some((entry) => entry.appId === appId)) return;
+  set({ problems: state.problems.filter((entry) => entry.appId !== appId) });
 }
 
 /** The grid has shown where the app landed. */
@@ -257,12 +278,12 @@ function fail(id: string, cause: unknown) {
   const failure = asFailure(cause);
   if (failure.kind === "cancelled") return;
   const name = state.apps.find((app) => app.id === id)?.name ?? "";
-  set({ problem: { appId: id, name, failure, paths: [] } });
+  reportProblem({ appId: id, name, failure, paths: [] });
 }
 
 /** Start an app, or bring the window of a running one to the front. */
 export async function openApp(id: string): Promise<void> {
-  if (state.problem?.appId === id) set({ problem: null });
+  forgetProblem(id);
   intend(id, "open");
   try {
     await call("compat_open", { id });
@@ -393,7 +414,7 @@ const selectApps = (current: CompatState) => current.apps;
 const selectLoading = (current: CompatState) => current.loading;
 const selectError = (current: CompatState) => current.error;
 const selectArrivals = (current: CompatState) => current.arrivals;
-const selectProblem = (current: CompatState) => current.problem;
+const selectProblem = (current: CompatState) => current.problems[0] ?? null;
 const selectLanded = (current: CompatState) => current.landed;
 
 /** Null until the first answer. */

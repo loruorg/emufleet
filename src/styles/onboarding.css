@@ -12,6 +12,27 @@
   transform-origin: center;
 }
 
+/* A low window: the choices stay in view, so the picture gives way. */
+@media (max-height: 740px) {
+  .glass-frame {
+    height: 7rem;
+    border-radius: 1.25rem;
+  }
+
+  .glass-pane {
+    border-radius: 0.875rem;
+  }
+
+  .glass-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .glass-share {
+    font-size: 1rem;
+  }
+}
+
 .glass-fill {
   transition: transform 420ms var(--ease-out);
 }

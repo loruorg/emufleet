@@ -43,6 +43,24 @@ import { cn } from "@/lib/utils";
 
 const DialogOpenContext = createContext(false);
 
+/** The control outside of every dialog that led to the open one. */
+let origin: Element | null = null;
+
+/**
+ * Give the focus back when a dialog has left. A dialog that opened from a row
+ * of another one goes back to the control that opened the first. While a new
+ * dialog holds the focus, it keeps it.
+ */
+function restoreFocus(event: Event, opener: Element | null) {
+  event.preventDefault();
+  const now = document.activeElement;
+  if (now && now !== document.body && now.isConnected) return;
+  const target = opener?.isConnected ? opener : origin;
+  if (target instanceof HTMLElement && !target.closest("[inert]")) {
+    target.focus({ preventScroll: true });
+  }
+}
+
 const NARROW = "(max-width: 639px)";
 
 function subscribeNarrow(listener: () => void): () => void {
@@ -105,6 +123,15 @@ function DialogContent({
   const narrow = useNarrow();
   const drag = useDragControls();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const opener = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current && typeof document !== "undefined") {
+    opener.current = document.activeElement;
+    if (!opener.current?.closest("[data-slot=dialog-content]")) {
+      origin = opener.current;
+    }
+  }
+  wasOpen.current = open;
   const draggable = narrow && !nonDismissable;
 
   const onDragEnd = useCallback((_: unknown, info: PanInfo) => {
@@ -135,6 +162,7 @@ function DialogContent({
             key="content"
             asChild
             forceMount
+            onCloseAutoFocus={(event) => restoreFocus(event, opener.current)}
             onEscapeKeyDown={
               nonDismissable ? (event) => event.preventDefault() : undefined
             }
@@ -270,7 +298,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "text-ink text-lg leading-tight font-semibold text-balance",
+        "text-ink text-lg leading-tight font-semibold wrap-anywhere text-balance",
         className,
       )}
       {...props}

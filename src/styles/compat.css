@@ -1,0 +1,152 @@
+/* ---------------------------------------------------------------------------
+ * Apps: a grid of icons, as on the home screen of a phone
+ *
+ * An icon answers the finger at once: it settles under the press, and stays a
+ * little smaller inside a quiet ring while its app starts. Only `transform`
+ * and `opacity` move.
+ * ------------------------------------------------------------------------- */
+
+.app-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  row-gap: 1rem;
+}
+
+.app-tile {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.375rem 0.1875rem;
+  border-radius: var(--radius-lg);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* The slot is 60px, so 24% of it is the outline that Android draws. The tile
+ * sets `--scale`, so a press during a start still settles the icon. */
+.app-icon {
+  border-radius: 24%;
+  transform: scale(var(--scale, 1));
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.app-letter {
+  background: var(--float);
+}
+
+/* On a sheet the float is the surface, so the tile steps down to the ground. */
+[data-slot="dialog-content"] .app-letter {
+  background: var(--ground);
+}
+
+.app-name {
+  overflow-wrap: anywhere;
+  line-height: 0.9375rem;
+}
+
+.add-area {
+  border-radius: var(--radius-card);
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+button.app-tile:active,
+.add-area:active {
+  --scale: 0.92;
+}
+
+.app-tile[data-busy] {
+  --scale: 0.74;
+}
+
+/* A folder is over the icon: it opens towards it. */
+.app-tile[data-folder-over] {
+  --scale: 1.14;
+}
+
+/* A new app comes to rest in its place, from a little above the grid. */
+.app-slot[data-landed] {
+  animation: app-land 460ms var(--ease-out);
+}
+
+@keyframes app-land {
+  from {
+    transform: scale(1.32);
+  }
+}
+
+/* ---- The ring of a start ------------------------------------------------- */
+
+.app-ring-arc {
+  transform-origin: 50% 50%;
+  animation: app-ring 1.1s linear infinite;
+}
+
+@keyframes app-ring {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+html[data-window-hidden="true"] .app-ring-arc {
+  animation-play-state: paused;
+}
+
+/* ---- Add and drop --------------------------------------------------------- */
+
+.add-area:hover {
+  background: var(--hover);
+}
+
+.drop-scrim {
+  background: var(--overlay);
+}
+
+.drop-card {
+  animation: drop-card var(--dur-state) var(--ease-out);
+}
+
+@keyframes drop-card {
+  from {
+    transform: scale(0.96);
+  }
+}
+
+.reopen-bar {
+  background: var(--ground);
+  animation: reopen-bar 300ms var(--push-ease);
+}
+
+@keyframes reopen-bar {
+  from {
+    transform: translate3d(0, 0.75rem, 0);
+  }
+}
+
+/* ---- Reduced motion ------------------------------------------------------- */
+
+/* The ring of a start stays, and stands still. */
+html[data-motion="reduced"]
+  :is(.app-ring-arc, .app-slot, .drop-card, .reopen-bar) {
+  animation: none;
+}
+
+html[data-motion="reduced"] .app-icon {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"]
+    :is(.app-ring-arc, .app-slot, .drop-card, .reopen-bar) {
+    animation: none;
+  }
+
+  html[data-motion="system"] .app-icon {
+    transition: none;
+  }
+}
