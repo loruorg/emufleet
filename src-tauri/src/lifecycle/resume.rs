@@ -16,9 +16,9 @@
 
 use super::{Fleet, launch, stop};
 use crate::device::{self, Device, DeviceStatus};
-use crate::emulator;
 use crate::runtime::output;
 use crate::snapshot::{BootPolicy, LaunchPlan, QUICKBOOT_SNAPSHOT, store};
+use crate::{console, emulator};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -32,16 +32,15 @@ pub const ANSWER_DEADLINE: Duration = Duration::from_secs(20);
 
 /// The emulator's words after a whole save, before the name.
 const SAVED: &str = "Saving snapshot";
-/// The emulator's words after a whole load, before the name.
-const LOADED: &str = "Successfully loaded snapshot";
+/// Deadline for the question which state the emulator has loaded.
+const CONSOLE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// A boot that loads a state.
 #[derive(Debug)]
 struct Resume {
-  log: PathBuf,
   /// How the start was asked for, so that the cold start is the same.
   headless: bool,
-  /// When the log first said that the state is loaded.
+  /// When the emulator first said that it has the state.
   loaded_at: Option<Instant>,
 }
 
@@ -52,14 +51,13 @@ fn state_dir(avd_dir: &Path) -> PathBuf {
   store::snapshots_dir(avd_dir).join(QUICKBOOT_SNAPSHOT)
 }
 
-/// True when a log has the line that starts with `words` and names the Quick
-/// Boot state. The save line ends with the time it took, so it is there only
-/// after the save. Pure.
-fn says(log: &str, words: &str) -> bool {
+/// True when a log says that the Quick Boot state was saved. The line ends
+/// with the time it took, so it is there only after the save. Pure.
+fn says_saved(log: &str) -> bool {
   let name = format!("'{QUICKBOOT_SNAPSHOT}'");
   log.lines().any(|line| {
     line
-      .split_once(words)
+      .split_once(SAVED)
       .is_some_and(|(_, rest)| rest.trim_start().starts_with(&name) && rest.ends_with("ms"))
   })
 }
@@ -68,7 +66,7 @@ fn says(log: &str, words: &str) -> bool {
 /// run that wrote it. A device without a log came from another place, such as
 /// a clone or an import, and its state was whole when it was copied. Pure.
 fn is_whole(last_log: Option<&str>) -> bool {
-  last_log.is_none_or(|log| says(log, SAVED))
+  last_log.is_none_or(says_saved)
 }
 
 /// Does this start load a state?
@@ -104,10 +102,9 @@ impl Start {
 }
 
 /// Watch a boot that loads a state.
-pub fn begin(device_id: &str, headless: bool, log: PathBuf) {
+pub fn begin(device_id: &str, headless: bool) {
   if let Ok(mut resumes) = RESUMES.lock() {
     let resume = Resume {
-      log,
       headless,
       loaded_at: None,
     };
@@ -127,12 +124,48 @@ fn take(device_id: &str) -> Option<Resume> {
 /// How long the guest of a boot has been up since its state was loaded.
 /// `None` for a cold boot, and while the state loads.
 pub fn loaded_for(device_id: &str) -> Option<Duration> {
-  let mut resumes = RESUMES.lock().ok()?;
-  let resume = resumes.get_mut(device_id)?;
-  if resume.loaded_at.is_none() && output::tail(&resume.log).is_some_and(|log| says(&log, LOADED)) {
-    resume.loaded_at = Some(Instant::now());
+  let resumes = RESUMES.lock().ok()?;
+  resumes.get(device_id)?.loaded_at.map(|at| at.elapsed())
+}
+
+/// Ask the emulator of a watched boot if it has the state now. Its log says
+/// so too, but with the emulator's own window it is written in blocks, and
+/// the line is there only much later.
+pub async fn look(device: &Device) {
+  let waits = RESUMES.lock().is_ok_and(|resumes| {
+    resumes
+      .get(&device.id)
+      .is_some_and(|resume| resume.loaded_at.is_none())
+  });
+  if !waits {
+    return;
   }
-  resume.loaded_at.map(|at| at.elapsed())
+  let target = console::ConsoleTarget {
+    instance_id: device.instance_id.clone(),
+    port: device.port,
+    adb_path: None,
+  };
+  let reply = console::pool()
+    .execute_with(&target, &console::Verb::SnapshotGet, CONSOLE_TIMEOUT)
+    .await;
+  if reply.is_ok_and(|reply| has_state(&reply.text())) {
+    mark_loaded(&device.id);
+  }
+}
+
+/// True when a `avd snapshot get` reply names the Quick Boot state. It is
+/// `(null)` in a full boot, also in one that the emulator chose itself
+/// because it could not load the state. Pure.
+fn has_state(reply: &str) -> bool {
+  reply.lines().any(|line| line.trim() == QUICKBOOT_SNAPSHOT)
+}
+
+fn mark_loaded(device_id: &str) {
+  if let Ok(mut resumes) = RESUMES.lock()
+    && let Some(resume) = resumes.get_mut(device_id)
+  {
+    resume.loaded_at.get_or_insert_with(Instant::now);
+  }
 }
 
 /// True while [`start_cold`] stops and starts a device. Its record says
@@ -256,7 +289,6 @@ mod tests {
 
   const WHOLE: &str = "INFO         | Wait for emulator (pid 11096) 20 seconds to shutdown gracefully before kill\n\nINFO         | Saving with gfxstream=1\nINFO         | Saving snapshot 'default_boot' took 408 ms\nINFO         | removeAll\n";
   const CUT: &str = "INFO         | Wait for emulator (pid 11096) 20 seconds to shutdown gracefully before kill\n\nINFO         | Saving with gfxstream=1\n";
-  const RESUMED: &str = "INFO         | Loading snapshot 'default_boot'...\nINFO         | Successfully loaded snapshot 'default_boot' using 501 ms\n";
 
   fn quick() -> LaunchPlan {
     LaunchPlan::new(&BootPolicy::QuickBoot, false, false)
@@ -321,6 +353,15 @@ mod tests {
   }
 
   #[test]
+  fn the_emulator_names_the_state_that_it_has() {
+    assert!(has_state("default_boot"));
+    assert!(has_state("default_boot\r\n"));
+    assert!(!has_state("(null)"));
+    assert!(!has_state("signed-in"));
+    assert!(!has_state(""));
+  }
+
+  #[test]
   fn a_start_without_a_state_is_not_a_resume() {
     let (_temp, avd, file) = avd(Some(WHOLE));
     let cold = LaunchPlan::new(&BootPolicy::ColdBoot, false, false);
@@ -333,15 +374,19 @@ mod tests {
 
   #[test]
   fn the_clock_starts_when_the_state_is_loaded() {
-    let (_temp, _avd, file) = avd(None);
     let id = "resume-clock";
-    assert_eq!(loaded_for(id), None, "a cold boot");
-    begin(id, true, file.clone());
-    assert_eq!(loaded_for(id), None, "no log yet");
-    std::fs::write(&file, "INFO | Loading snapshot 'default_boot'...\n").expect("log");
+    mark_loaded(id);
+    assert_eq!(loaded_for(id), None, "a cold boot has no clock");
+    begin(id, true);
     assert_eq!(loaded_for(id), None, "it loads");
-    std::fs::write(&file, RESUMED).expect("log");
-    assert!(loaded_for(id).is_some());
+    mark_loaded(id);
+    let first = loaded_for(id).expect("a clock");
+    std::thread::sleep(Duration::from_millis(5));
+    mark_loaded(id);
+    assert!(
+      loaded_for(id).expect("a clock") > first,
+      "a second answer starts no new clock"
+    );
     assert!(end(id));
     assert_eq!(loaded_for(id), None);
     assert!(!end(id), "a boot ends once");

@@ -157,7 +157,7 @@ pub async fn launch(fleet: &Fleet<'_>, request: Launch<'_>) -> Result<Started, S
       crate::runtime::watcher::forget_probe_history(app, &device.id);
     }
     if start == resume::Start::Resumes {
-      resume::begin(&device.id, request.headless, log_path.clone());
+      resume::begin(&device.id, request.headless);
     }
     // One write, carrying status, port, instance and boot clock together. The
     // wipe flag stays set until adb first answers: the emulator has taken

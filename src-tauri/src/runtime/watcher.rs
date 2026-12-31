@@ -371,6 +371,9 @@ async fn observe_all(
       .and_then(|store| store.child_exited(&device.instance_id))
       .map(|exited| !exited);
     async move {
+      if device.status == DeviceStatus::Booting {
+        resume::look(&device).await;
+      }
       let boot = match device.status {
         // A running guest is not asked its boot questions again: the
         // transport alone says whether it is still there.
