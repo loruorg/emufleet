@@ -227,6 +227,20 @@ impl Shape {
     Rect::around(center, self.window(width)).inside(area)
   }
 
+  /// The window `now` with a screen of this long side in this shape, around
+  /// the same center. Half a pixel is cut off on both ways, so a turn and the
+  /// turn back end where they began.
+  pub fn turned(&self, now: Rect, long: f64, area: &Rect) -> Rect {
+    let (width, height) = self.window(self.limited(self.width_of_long(long), area));
+    Rect {
+      x: now.x + ((now.width - width) / 2.0).trunc(),
+      y: now.y + ((now.height - height) / 2.0).trunc(),
+      width,
+      height,
+    }
+    .inside(area)
+  }
+
   /// A window for a screen with this long side: to the right of the main
   /// window, else to its left, else in the middle. Each window that is open
   /// already moves it a little.
@@ -408,22 +422,34 @@ mod tests {
     let upright = Shape::new(PHONE, 1.0, true);
     let now = upright.centered((800.0, 500.0), 720.0, &DISPLAY);
     let level = Shape::new(1.0 / PHONE, 1.0, true);
-    let turned = level.centered(
-      now.center(),
-      upright.long((now.width, now.height)),
-      &DISPLAY,
-    );
+    let turned = level.turned(now, upright.long((now.width, now.height)), &DISPLAY);
     assert_shape(&level, turned);
     assert_eq!(turned.width, 720.0 + 62.0);
     let (x, y) = turned.center();
     assert!((x - 800.0).abs() <= 1.0 && (y - 500.0).abs() <= 1.0);
 
-    let back = upright.centered(
-      turned.center(),
+    let back = upright.turned(
+      turned,
       level.long((turned.width, turned.height)),
       &DISPLAY,
     );
-    assert!(back.same_size((now.width, now.height)), "{back:?}");
+    assert_eq!(back, now);
+  }
+
+  #[test]
+  fn turns_do_not_move_the_window() {
+    let upright = Shape::new(PHONE, 1.0, true);
+    let level = Shape::new(1.0 / PHONE, 1.0, true);
+    for long in 600..720 {
+      let first = upright.centered((800.0, 500.0), f64::from(long), &DISPLAY);
+      let mut now = first;
+      for _ in 0..4 {
+        now = level.turned(now, upright.long((now.width, now.height)), &DISPLAY);
+        now = upright.turned(now, level.long((now.width, now.height)), &DISPLAY);
+      }
+      let moved = (now.x - first.x).abs().max((now.y - first.y).abs());
+      assert!(moved <= 1.0, "{long}: {first:?} {now:?}");
+    }
   }
 
   #[test]
