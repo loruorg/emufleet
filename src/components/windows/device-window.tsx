@@ -182,7 +182,7 @@ function Held({
 /** How round a screen is at least, as a share of its short side. */
 const PHONE_CORNER = 0.08;
 const TABLET_CORNER = 0.04;
-/** A device that just started can miss the first question. */
+/** A device that just started says zero, or nothing, for some seconds. */
 const CORNER_TRIES = 4;
 const CORNER_RETRY_MS = 2500;
 
@@ -207,17 +207,17 @@ function useCorner(
     if (!id || !running) return;
     let live = true;
     let timer = 0;
-    const ask = (tries: number) => {
-      void invoke<number>("device_screen_corners", { id })
-        .then((corner) => {
-          if (live) setDrawn(corner);
-        })
-        .catch(() => {
-          if (!live || tries <= 1) return;
-          timer = window.setTimeout(() => ask(tries - 1), CORNER_RETRY_MS);
-        });
+    const ask = async (tries: number) => {
+      const corner = await invoke<number>("device_screen_corners", {
+        id,
+      }).catch(() => 0);
+      if (!live) return;
+      if (corner > 0) setDrawn(corner);
+      else if (tries > 1) {
+        timer = window.setTimeout(() => void ask(tries - 1), CORNER_RETRY_MS);
+      }
     };
-    ask(CORNER_TRIES);
+    void ask(CORNER_TRIES);
     return () => {
       live = false;
       window.clearTimeout(timer);
