@@ -14,7 +14,8 @@ permissions:
 # A new push to a pull request makes the previous run moot. Runs on main all
 # finish, so every commit there has a result.
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  # Each run on main has its own group, so a newer push never cancels it.
+  group: checks-${{ github.event.pull_request.number || github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
