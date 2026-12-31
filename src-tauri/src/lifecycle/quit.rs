@@ -329,6 +329,7 @@ pub fn shut_down_now(handle: &AppHandle) {
   // screen recording or a frame stream is a host child process that outlives
   // this one if nothing kills it.
   crate::api::shutdown(handle);
+  crate::folder::stop_all();
   crate::compat::engine().shut_down();
   let stopped = teardown::everything();
   if !stopped.is_empty() {

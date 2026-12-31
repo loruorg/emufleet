@@ -41,6 +41,7 @@ import {
 } from "@/components/shell/shell-context";
 import { bootNewDevice } from "@/hooks/new-device";
 import { useDevices } from "@/hooks/use-devices";
+import { setDeviceFolder } from "@/hooks/use-folder";
 import { type DefaultBootMode, useAppSettings } from "@/hooks/use-settings";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import type { DeviceHardware, HardwareLimits } from "@/types/avd";
@@ -424,10 +425,21 @@ export function useCreateFlow(): Flow {
         cores: draft.cores !== null ? hardware.cores : null,
         storageGb:
           hardware.storageGb > DEFAULT_STORAGE_GB ? hardware.storageGb : null,
+        folder: draft.folder,
       },
       t,
     );
-  }, [preset, image, name, draft.ramMb, draft.cores, hardware, bootPolicy, t]);
+  }, [
+    preset,
+    image,
+    name,
+    draft.ramMb,
+    draft.cores,
+    draft.folder,
+    hardware,
+    bootPolicy,
+    t,
+  ]);
 
   return {
     presets,
@@ -465,6 +477,7 @@ interface Plan {
   ramMb: number | null;
   cores: number | null;
   storageGb: number | null;
+  folder: string | null;
 }
 
 /**
@@ -533,6 +546,7 @@ async function runCreate(plan: Plan, t: TFunction): Promise<void> {
       });
     }
     patchCreation({ at });
+    if (plan.folder !== null) await setDeviceFolder(id, plan.folder);
   } catch (cause) {
     const message = messageOf(cause);
     patchCreation({
@@ -547,7 +561,7 @@ async function runCreate(plan: Plan, t: TFunction): Promise<void> {
   }
 
   showSuccessToast(t("toasts.emulatorCreated"), name);
-  patchDraft({ nameDirty: false, name: "" });
+  patchDraft({ nameDirty: false, name: "", folder: null });
   // The device exists; a start that fails leaves it there, stopped, and says
   // why. The device screen has Start.
   patchCreation({ at: phases.indexOf("start") });

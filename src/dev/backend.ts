@@ -129,7 +129,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
   const handlers: Record<string, Handler> = {
     ...extraHandlers(backend),
     ...keymapHandlers(),
-    ...folderHandlers(),
+    ...folderHandlers(params),
     ...compatHandlers(backend, params),
     ...macroHandlers(backend),
     ...deviceExtraHandlers(backend, params),

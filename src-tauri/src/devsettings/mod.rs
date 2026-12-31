@@ -249,6 +249,8 @@ pub struct DesiredSettings {
   pub clipboard_sync: bool,
   /// Battery, link shaping and pin set at each start.
   pub boot: boot::BootState,
+  /// The folder of this computer that the device has. See [`crate::folder`].
+  pub folder: Option<String>,
 }
 
 /// The desired settings for every device, persisted to `device-settings.json`.
@@ -577,6 +579,7 @@ mod tests {
         )),
         ..boot::BootState::default()
       },
+      folder: None,
     };
     assert_eq!(
       launch_flags(&wanted),

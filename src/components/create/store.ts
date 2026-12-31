@@ -94,6 +94,8 @@ export interface Draft {
   ramMb: number | null;
   storageGb: number | null;
   cores: number | null;
+  /** A folder of this computer that the new device gets. */
+  folder: string | null;
   query: string;
   brand: string;
   advanced: boolean;
@@ -130,6 +132,7 @@ const INITIAL: State = {
     ramMb: null,
     storageGb: null,
     cores: null,
+    folder: null,
     query: "",
     brand: ALL_BRANDS,
     advanced: false,

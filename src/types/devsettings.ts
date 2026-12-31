@@ -107,6 +107,8 @@ export interface DesiredSettings {
   clipboardSync: boolean;
   /** Battery, link shaping and pin set at each start. */
   boot: BootState;
+  /** The folder of this computer that the device has. */
+  folder: string | null;
 }
 
 /**

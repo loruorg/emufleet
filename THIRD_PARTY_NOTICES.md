@@ -59,6 +59,13 @@ WireGuard is a registered trademark of Jason A. Donenfeld.
 - License: MIT OR Apache-2.0
 - Use: compiled into EmuFleet; decode WireGuard keys and proxy share links
 
+## notify and trash
+
+- Packages: [`notify` 9.0.1](https://github.com/notify-rs/notify), [`trash` 5.4.2](https://github.com/Byron/trash-rs)
+- Licenses: CC0-1.0 (`notify`), MIT (`trash`)
+- Use: compiled into EmuFleet; tell when a file changes in the folder of an
+  emulator, and move files to the system's trash
+
 ## Android Emulator gRPC service definition
 
 - File: `emulator_controller.proto` from the Android Emulator 36.2.12

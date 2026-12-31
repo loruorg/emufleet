@@ -201,6 +201,7 @@ pub fn run() {
         // Opening the gate is what holds the frontend's own mount-time
         // `refresh_device_status` back until here; the ordering is not the
         // watcher's alone to keep, because that command runs a full tick too.
+        folder::resume(&handle);
         handle
           .state::<runtime::watcher::WatcherState>()
           .mark_reconciled();
@@ -357,7 +358,6 @@ pub fn run() {
       commands::stop_file_transfer,
       commands::list_guest_folder,
       commands::pull_file,
-      commands::sync_folder,
       // Capture: screenshots and screen recording.
       commands::take_screenshot,
       commands::take_fleet_screenshot,
@@ -595,6 +595,9 @@ pub fn run() {
       commands::import_media,
       // The folder of an emulator.
       commands::dropped_folder,
+      commands::device_folder,
+      commands::set_device_folder,
+      commands::confirm_device_folder,
       // Android apps without an emulator.
       commands::compat_status,
       commands::compat_licence,

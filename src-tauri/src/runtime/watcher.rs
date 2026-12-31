@@ -624,6 +624,7 @@ fn settle_one(app: &AppHandle, observed: Observed) -> Option<DeviceStatusEvent> 
           if let Some(settings) = app.try_state::<crate::devsettings::SettingsStore>() {
             crate::devsettings::boot::device_ready(ready.clone(), settings.get(&ready.id).boot);
           }
+          crate::folder::device_ready(app, &ready);
           crate::egress::device_ready(ready);
         }
       }

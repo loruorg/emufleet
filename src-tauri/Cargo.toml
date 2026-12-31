@@ -78,6 +78,11 @@ percent-encoding = "2.3"
 jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
 toml_edit = "0.25"
 yaml-rust2 = { version = "0.13", default-features = false }
+# The folder of an emulator: changes on the computer, the system's trash, and
+# names that a Mac stores decomposed.
+notify = "9.0.1"
+trash = "5.4.2"
+unicode-normalization = "0.1.26"
 # Agent screenshots: scaled, and as JPEG when asked.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # Route engines (src/tunnel): WireGuard in user space over a TCP/IP stack of

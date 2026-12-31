@@ -44,7 +44,7 @@ use crate::apps::apk::{
   self, ApkManifest, ContainerKind, InstallContext, InstallDiagnosis, ManifestSource, SkippedSplit,
 };
 use crate::apps::browse::{self, Listing};
-use crate::apps::files::{self, SyncDigests, SyncOptions, SyncPlan};
+use crate::apps::files;
 use crate::apps::install::{
   Prepared, Staging, choose_for_device, extract_entries_async, list_bundle_async, prepare,
   read_manifests, run_install,
@@ -64,8 +64,6 @@ use tauri::{AppHandle, Emitter, State};
 
 /// Emitted while a fleet install runs, one per device per phase.
 pub const EVENT_INSTALL_PROGRESS: &str = "app-install-progress";
-/// Emitted while a folder sync runs, one per file.
-pub const EVENT_SYNC_PROGRESS: &str = "folder-sync-progress";
 
 /// How many devices are installed to at once by default.
 ///
@@ -1123,14 +1121,11 @@ pub async fn read_app_labels(
   Ok(label::labels().read_all(&adb, &serial, apps).await)
 }
 
-/// Stop the push, pull or folder sync a device is running. False when none
+/// Stop the push or pull a device is running. False when none
 /// was running.
 #[tauri::command]
 pub async fn stop_file_transfer(id: String) -> Result<bool, String> {
-  // The flag first, so the sync sees it when the push in flight ends.
-  let syncing = transfer::stop_sync(&id);
-  let copying = adb_transfer::stop(&transfer::transfer_id(&id));
-  Ok(syncing || copying)
+  Ok(adb_transfer::stop(&transfer::transfer_id(&id)))
 }
 
 /// What a path on the device holds: a folder's entries, or that it is a file.
@@ -1142,227 +1137,6 @@ pub async fn list_guest_folder(
 ) -> Result<Listing, String> {
   let (_, adb, serial) = target(&id, &devices).await?;
   Ok(browse::list(&adb, &serial, &path).await?)
-}
-
-/// One file a sync could not push.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct SyncFailure {
-  pub rel: String,
-  pub remote: String,
-  pub reason: String,
-}
-
-/// What a folder sync did.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct SyncReport {
-  pub device_id: String,
-  pub device_name: String,
-  pub local_dir: String,
-  pub remote_dir: String,
-  /// Everything the sync decided before it sent anything.
-  pub plan: SyncPlan,
-  pub pushed: usize,
-  pub bytes_pushed: u64,
-  pub failures: Vec<SyncFailure>,
-  pub removed: usize,
-  pub remove_failed: Vec<String>,
-  /// True when nothing was sent because the caller asked for a preview.
-  pub dry_run: bool,
-  /// True when Stop ended the sync. Files after the one in flight were not
-  /// sent, and nothing was removed.
-  pub stopped: bool,
-  pub storage_note: Option<String>,
-  pub duration_ms: u64,
-}
-
-/// One file's step of a sync, for the UI's progress bar.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct SyncProgress {
-  pub device_id: String,
-  pub rel: String,
-  pub done: usize,
-  pub total: usize,
-  pub bytes_done: u64,
-  pub bytes_total: u64,
-  pub failed: bool,
-}
-
-/// Mirror a host folder onto a device folder, skipping what has not changed.
-///
-/// One way only: nothing on the device is copied back. Files the host no longer
-/// has are removed only when `delete_extraneous` is set.
-///
-/// The comparison defaults to size plus mtime, which is trustworthy because
-/// `adb push` reproduces the host mtime on the device to the second — measured
-/// on this machine. `compare: "checksum"` runs `sha256sum` on the device for a
-/// stricter answer.
-///
-/// A destination on `/sdcard` is case-insensitive, so two host names differing
-/// only in case would silently become one file. That is detected in the plan
-/// and refused unless `allow_case_collisions` is set.
-///
-/// `stop_file_transfer` ends it: the file in flight stops, no next file
-/// starts and nothing is removed. A stop before the plan is made returns an
-/// empty plan.
-#[tauri::command]
-pub async fn sync_folder(
-  app: AppHandle,
-  id: String,
-  local_dir: String,
-  remote_dir: String,
-  options: Option<SyncOptions>,
-  dry_run: Option<bool>,
-  devices: State<'_, DeviceStore>,
-) -> Result<SyncReport, String> {
-  let started = Instant::now();
-  let (device, adb, serial) = target(&id, &devices).await?;
-  let remote_dir = files::validate_guest_dir(&remote_dir)?;
-  let local_root = PathBuf::from(&local_dir);
-  let dry_run = dry_run.unwrap_or(false);
-  let run = transfer::SyncRun::begin(&id)?;
-
-  let mut options = options.unwrap_or_default();
-  // The caller cannot know this; it comes from the destination.
-  options.target_is_case_insensitive = files::is_fuse_storage_path(&remote_dir);
-  let mut report = SyncReport {
-    device_id: id.clone(),
-    device_name: device.display_name.clone(),
-    local_dir: local_root.display().to_string(),
-    remote_dir: remote_dir.clone(),
-    plan: SyncPlan::default(),
-    pushed: 0,
-    bytes_pushed: 0,
-    failures: Vec::new(),
-    removed: 0,
-    remove_failed: Vec::new(),
-    dry_run,
-    stopped: false,
-    storage_note: files::storage_note(&remote_dir),
-    duration_ms: 0,
-  };
-  let stopped = |mut report: SyncReport| {
-    report.stopped = true;
-    report.duration_ms = elapsed_ms(started);
-    Ok(report)
-  };
-
-  let host_files = {
-    let root = local_root.clone();
-    tauri::async_runtime::spawn_blocking(move || files::walk_host_dir(&root))
-      .await
-      .unwrap_or_else(|_| {
-        Err(AppsError::Io(
-          "Reading the folder was cancelled.".to_string(),
-        ))
-      })?
-  };
-  if run.stopped() {
-    return stopped(report);
-  }
-  let remote_files = files::list_guest_dir(&adb, &serial, &remote_dir).await?;
-  if run.stopped() {
-    return stopped(report);
-  }
-
-  let digests = if options.compare == files::SyncCompare::Checksum {
-    SyncDigests {
-      host: files::host_digests(host_files.clone()).await?,
-      remote: files::guest_digests(&adb, &serial, &remote_dir).await?,
-    }
-  } else {
-    SyncDigests::default()
-  };
-
-  if run.stopped() {
-    return stopped(report);
-  }
-  report.plan = files::plan_sync(&host_files, &remote_files, &remote_dir, &options, &digests);
-
-  if !report.plan.is_runnable(&options) {
-    return Err(
-      report
-        .plan
-        .refusal()
-        .unwrap_or_else(|| "The sync cannot run as planned.".to_string()),
-    );
-  }
-  if dry_run {
-    report.duration_ms = elapsed_ms(started);
-    return Ok(report);
-  }
-
-  // Taken out of the report so the loop can record progress into it as it goes.
-  let uploads = report.plan.upload.clone();
-  let total = uploads.len();
-  let bytes_total = report.plan.upload_bytes;
-  let transfer_id = transfer::transfer_id(&id);
-  for (index, upload) in uploads.iter().enumerate() {
-    if run.stopped() {
-      report.stopped = true;
-      break;
-    }
-    let result = adb_transfer::push_as(
-      &adb,
-      &serial,
-      Path::new(&upload.local),
-      &upload.remote,
-      PushOptions::default(),
-      &transfer_id,
-    )
-    .await;
-    let failed = match result {
-      Ok(_) => {
-        report.pushed += 1;
-        report.bytes_pushed = report.bytes_pushed.saturating_add(upload.size);
-        false
-      }
-      Err(AdbError::Stopped { .. }) => {
-        report.stopped = true;
-        break;
-      }
-      Err(e) => {
-        // One unwritable file must not abandon the rest of the folder.
-        report.failures.push(SyncFailure {
-          rel: upload.rel.clone(),
-          remote: upload.remote.clone(),
-          reason: e.to_string(),
-        });
-        true
-      }
-    };
-    if let Err(e) = app.emit(
-      EVENT_SYNC_PROGRESS,
-      SyncProgress {
-        device_id: id.clone(),
-        rel: upload.rel.clone(),
-        done: index + 1,
-        total,
-        bytes_done: report.bytes_pushed,
-        bytes_total,
-        failed,
-      },
-    ) {
-      log::warn!("could not emit {EVENT_SYNC_PROGRESS}: {e}");
-    }
-  }
-
-  let doomed = report.plan.remove.clone();
-  if !report.stopped && !doomed.is_empty() {
-    // Deliberately not `?`. Every upload has already landed at this point, and
-    // throwing the whole report away because a `rm` timed out would leave the
-    // user with no idea what did get synced.
-    let failed = match files::remove_guest_files(&adb, &serial, &doomed).await {
-      Ok(failed) => failed,
-      Err(e) => {
-        log::warn!("could not remove extraneous files under {remote_dir}: {e}");
-        doomed.clone()
-      }
-    };
-    report.removed = doomed.len().saturating_sub(failed.len());
-    report.remove_failed = failed;
-  }
-  report.duration_ms = elapsed_ms(started);
-  Ok(report)
 }
 
 #[cfg(test)]
@@ -1471,24 +1245,6 @@ mod tests {
     );
   }
 
-  /// The frontend sends these straight through, so a partial object has to
-  /// deserialise and the tags have to be the ones `src/types/apps.ts` declares.
-  #[test]
-  fn the_sync_options_wire_shape_matches_the_typescript() {
-    let options: SyncOptions =
-      serde_json::from_str(r#"{"compare":"checksum","delete_extraneous":true}"#).expect("parse");
-    assert_eq!(options.compare, files::SyncCompare::Checksum);
-    assert!(options.delete_extraneous);
-    assert!(!options.allow_case_collisions);
-    let empty: SyncOptions = serde_json::from_str("{}").expect("parse");
-    assert_eq!(empty, SyncOptions::default());
-    assert_eq!(empty.compare, files::SyncCompare::SizeAndTime);
-    assert_eq!(
-      serde_json::to_value(files::SyncCompare::SizeAndTime).expect("encode"),
-      serde_json::json!("size_and_time")
-    );
-  }
-
   #[test]
   fn the_install_progress_phases_are_the_ones_the_typescript_union_lists() {
     let phases: Vec<String> = ["resolving", "checking", "uploading", "done", "failed"]
@@ -1508,7 +1264,6 @@ mod tests {
       assert_eq!(value["phase"], serde_json::json!(phase));
     }
     assert_eq!(EVENT_INSTALL_PROGRESS, "app-install-progress");
-    assert_eq!(EVENT_SYNC_PROGRESS, "folder-sync-progress");
   }
 
   #[test]

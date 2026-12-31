@@ -4,13 +4,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useRef, useState } from "react";
 
+import { folderName } from "@/components/folder/folder-field";
 import {
   looksInstallable,
   planSources,
   runInstallSets,
 } from "@/components/inspector/apps/install-store";
 import { messageOf } from "@/hooks/use-fleet";
+import { setDeviceFolder } from "@/hooks/use-folder";
 import i18n from "@/i18n";
+import { droppedFolder } from "@/lib/file-drop-claim";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import type { Device } from "@/types/device";
 import type { Copied, ImportPlan } from "@/types/extras";
@@ -24,6 +27,49 @@ import type { Copied, ImportPlan } from "@/types/extras";
 /** The paths of a drop that the installer does not take. */
 export function nonApps(paths: readonly string[]): string[] {
   return paths.filter((path) => !looksInstallable(path));
+}
+
+/** Give each device the folder that was dropped on it, then say so. */
+export async function folderToDevices(
+  devices: readonly Device[],
+  path: string,
+): Promise<void> {
+  try {
+    for (const device of devices) await setDeviceFolder(device.id, path);
+    showSuccessToast(
+      i18n.t("folder.set", { folder: folderName(path) }),
+      i18n.t("folder.setBody"),
+    );
+  } catch (failure) {
+    showErrorToast(i18n.t("folder.changeFailed"), messageOf(failure));
+  }
+}
+
+/**
+ * The one folder of a drag, asked once per set of paths. Undefined until the
+ * answer is there.
+ */
+export function useDroppedFolder(
+  paths: readonly string[],
+): string | null | undefined {
+  const only = paths.length === 1 ? paths[0] : null;
+  const [folder, setFolder] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    setFolder(only === null ? null : undefined);
+    if (only === null) return;
+    let live = true;
+    void droppedFolder([only])
+      .then((path) => {
+        if (live) setFolder(path);
+      })
+      .catch(() => {
+        if (live) setFolder(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [only]);
+  return folder;
 }
 
 /** What a drop of these paths copies, asked once per set of paths. */
@@ -101,8 +147,9 @@ export async function importToDevices(
 }
 
 /**
- * Files dropped on a device window: apps install on its device, other files
- * are copied to it. Only drops on this window count.
+ * Files dropped on a device window: apps install on its device, a folder
+ * becomes its folder, other files are copied to it. Only drops on this window
+ * count.
  */
 export function useWindowDrop(device: Device | null) {
   const target = useRef(device);
@@ -115,15 +162,7 @@ export function useWindowDrop(device: Device | null) {
       const payload = event.payload;
       if (payload.type !== "drop") return;
       const device = target.current;
-      if (device?.status !== "running") {
-        if (device) {
-          showErrorToast(
-            i18n.t("extras.gallery.notRunning", { name: device.display_name }),
-          );
-        }
-        return;
-      }
-      void dropOn(device, payload.paths);
+      if (device) void dropOn(device, payload.paths);
     });
     return () => {
       live = false;
@@ -133,6 +172,14 @@ export function useWindowDrop(device: Device | null) {
 }
 
 async function dropOn(device: Device, paths: string[]) {
+  const folder = await droppedFolder(paths).catch(() => null);
+  if (folder !== null) return folderToDevices([device], folder);
+  if (device.status !== "running") {
+    showErrorToast(
+      i18n.t("extras.gallery.notRunning", { name: device.display_name }),
+    );
+    return;
+  }
   const apps = paths.filter(looksInstallable);
   if (apps.length > 0) {
     try {

@@ -41,8 +41,10 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import {
+  folderToDevices,
   importToDevices,
   nonApps,
+  useDroppedFolder,
   useImportPlan,
 } from "@/components/extras/media-drop";
 import { Close } from "@/components/icons";
@@ -62,7 +64,7 @@ import { RoundButton } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import { useDevices } from "@/hooks/use-devices";
 import { dropOwner } from "@/lib/drop-owner";
-import { isFileDropClaimed } from "@/lib/file-drop-claim";
+import { droppedFolder, isFileDropClaimed } from "@/lib/file-drop-claim";
 import type { SourcePlan } from "@/types/apps";
 import type { Device } from "@/types/device";
 
@@ -113,8 +115,31 @@ export function DropHost() {
     [devices, selectedIds],
   );
 
+  // A folder belongs to the emulator on the screen, whether it runs or not.
+  const opened = stack.findLast((route) => openDevice(route) !== null);
+  const openId = opened ? openDevice(opened) : null;
+  const folderTargets = useMemo(() => {
+    const open = devices.filter((device) => device.id === openId);
+    if (open.length > 0) return open;
+    const selected = devices.filter((device) =>
+      selectedIds.includes(device.id),
+    );
+    if (selected.length > 0) return selected;
+    return targets.length === 1 ? targets : [];
+  }, [devices, openId, selectedIds, targets]);
+
   const drop = useCallback(
-    async (dropped: string[], targetDevices: Device[]) => {
+    async (
+      dropped: string[],
+      targetDevices: Device[],
+      folderDevices: Device[],
+    ) => {
+      const folder = await droppedFolder(dropped).catch(() => null);
+      if (folder !== null) {
+        if (folderDevices.length > 0)
+          await folderToDevices(folderDevices, folder);
+        return;
+      }
       if (targetDevices.length === 0) return;
       // Photos, videos and other files are copied to the devices; apps install.
       void importToDevices(targetDevices, dropped);
@@ -161,8 +186,8 @@ export function DropHost() {
   // handler from refs, so a status event every few seconds, which makes new
   // `devices`, does not register them again.
   const owned = dropOwner(tab, stack, selectedIds.length) === "devices";
-  const latest = useRef({ drop, targets, owned });
-  latest.current = { drop, targets, owned };
+  const latest = useRef({ drop, targets, folderTargets, owned });
+  latest.current = { drop, targets, folderTargets, owned };
 
   useEffect(() => {
     let live = true;
@@ -188,8 +213,8 @@ export function DropHost() {
         setDragging(false);
         const dropped = event.payload?.paths ?? [];
         setPaths([]);
-        const { drop: handle, targets: current } = latest.current;
-        void handle(dropped, current);
+        const now = latest.current;
+        void now.drop(dropped, now.targets, now.folderTargets);
       }),
     ];
     return () => {
@@ -234,7 +259,12 @@ export function DropHost() {
         ? createPortal(
             <>
               {dragging ? (
-                <DragOverlay paths={paths} targets={targets} t={t} />
+                <DragOverlay
+                  paths={paths}
+                  targets={targets}
+                  folderTargets={folderTargets}
+                  t={t}
+                />
               ) : null}
               <InstallSheet
                 devices={devices}
@@ -254,30 +284,48 @@ export function DropHost() {
   );
 }
 
+/** The emulator that a screen is about. */
+function openDevice(route: {
+  screen: string;
+  params: Record<string, string | undefined>;
+}): string | null {
+  if (route.screen === "device") return route.params.id ?? null;
+  if (route.screen === "section") return route.params.device ?? null;
+  return null;
+}
+
 /* -------------------------------------------------------------------------
  * The overlay
  * ---------------------------------------------------------------------- */
 
 function DragOverlay({
   paths,
-  targets,
+  targets: running,
+  folderTargets,
   t,
 }: {
   paths: string[];
   targets: Device[];
+  folderTargets: Device[];
   t: TFunction;
 }) {
+  const folder = useDroppedFolder(paths);
+  const targets = folder ? folderTargets : running;
   const apk = paths.find(looksInstallable);
   const installable = paths.filter(looksInstallable).length;
   const first = paths[0];
   // Files that are not apps are copied: photos and videos to the gallery,
-  // the rest to Download. Folders are not.
+  // the rest to Download. One folder becomes the emulator's folder.
   const others = nonApps(paths);
   const copy = useImportPlan(paths);
   const copied = copy?.items.length ?? others.length;
   const media = copy?.items.filter((item) => item.kind !== "other").length ?? 0;
   const wrongFile =
-    first !== undefined && apk === undefined && copy !== null && copied === 0;
+    folder === null &&
+    first !== undefined &&
+    apk === undefined &&
+    copy !== null &&
+    copied === 0;
   const noTarget =
     (apk !== undefined || others.length > 0) && targets.length === 0;
   const refused = wrongFile || noTarget;
@@ -319,23 +367,27 @@ function DragOverlay({
           ) : (
             <>
               <p className="text-ink text-lg font-medium">
-                {apk
+                {folder
                   ? targets.length === 1
-                    ? t("inspectorApps.drop.titleOne", {
-                        name: targets[0].display_name,
-                      })
-                    : t("inspectorApps.drop.titleMany", {
-                        count: targets.length,
-                      })
-                  : targets.length === 1
-                    ? t("extras.gallery.titleOne", {
-                        name: targets[0].display_name,
-                      })
-                    : t("extras.gallery.titleMany", {
-                        count: targets.length,
-                      })}
+                    ? t("folder.dropOne", { name: targets[0].display_name })
+                    : t("folder.dropMany", { count: targets.length })
+                  : apk
+                    ? targets.length === 1
+                      ? t("inspectorApps.drop.titleOne", {
+                          name: targets[0].display_name,
+                        })
+                      : t("inspectorApps.drop.titleMany", {
+                          count: targets.length,
+                        })
+                    : targets.length === 1
+                      ? t("extras.gallery.titleOne", {
+                          name: targets[0].display_name,
+                        })
+                      : t("extras.gallery.titleMany", {
+                          count: targets.length,
+                        })}
               </p>
-              {copied > 0 ? (
+              {copied > 0 && folder === null ? (
                 <p className="text-muted text-sm text-pretty">
                   {media > 0
                     ? t("extras.gallery.dropMedia", { count: media })

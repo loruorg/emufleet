@@ -153,17 +153,6 @@ export function extraHandlers(
       },
     ],
     logcat_status: () => null,
-    list_guest_folder: (args) => ({
-      kind: "folder",
-      path: String(args?.path ?? "/sdcard/Download"),
-      entries: [
-        { name: "fixtures", folder: true },
-        { name: "screenshots", folder: true },
-        { name: "receipt-8841.pdf", folder: false },
-        { name: "test-card.json", folder: false },
-      ],
-      truncated: false,
-    }),
     disk_info: () => null,
     list_sync_groups: () => [],
     // A drop on an emulator is heard, and installs nothing here.
