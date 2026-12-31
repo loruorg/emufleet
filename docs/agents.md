@@ -1,8 +1,12 @@
 # EmuFleet for coding agents
 
-EmuFleet runs Android emulators on this computer. This guide takes you from no
-install to a device that you control. `emufleet instructions` prints the same
-text.
+EmuFleet runs Android apps on this computer, each in a window of its own, and
+Android emulators. This guide takes you from no install to an app or a device
+that you control. `emufleet instructions` prints the same text.
+
+Try an app without an emulator first: there is no phone to boot, and setup
+downloads 700 MB in place of 2.2 GB. Take an emulator for an app that needs
+Google Play services, or for a certain Android version or device.
 
 A person does three things: they accept Google's Android SDK license, give an
 administrator password if the system asks for one, and restart an AI client
@@ -44,7 +48,27 @@ When `emufleet` is not on the PATH, use the full path of the console binary:
 
 On Windows, use `emufleet-mcp` and not `EmuFleet.exe`: the app has no console.
 
-## Set up
+## Run an app without an emulator
+
+```sh
+emufleet api on
+emufleet call set_up_computer_apps  '{"accept_license": true}'     # about 700 MB, once
+emufleet call list_computer_apps                                   # until "ready" is true
+emufleet call add_computer_app      '{"paths": ["/absolute/path/app.apk"]}'
+emufleet call open_computer_app     '{"app_id": "com.example.app"}'
+emufleet call control_computer_app  '{"app_id": "com.example.app", "action": "view_tree"}'
+emufleet call control_computer_app  '{"app_id": "com.example.app", "action": "tap", "arguments": {"selector": "text=Sign in"}}'
+emufleet call screenshot_computer_app '{"app_id": "com.example.app"}'
+emufleet call close_computer_app    '{"app_id": "com.example.app"}'
+```
+
+Ask the user before `"accept_license": true`: it accepts Google's Android SDK
+license. `app_id` takes the id, or the name or package name when only one app
+has it. `view_tree` lists the elements on the screen with their texts, and a
+`tap` waits up to 5 seconds for its element. When `open_computer_app` says that
+the app needs an emulator, go on with the next section.
+
+## Set up emulators
 
 ```sh
 emufleet check                      # what is missing, each part with its command
