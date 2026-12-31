@@ -1,12 +1,18 @@
 name: Apps
 
 # Runs a real Android app without an emulator on each desktop system: the setup with its download from Google, the app in
-# a window, a second copy, and pictures. Run it before a release (docs/releasing.md).
+# a window, a second copy, and pictures. It tests the release build and keeps the one for macOS, for a look on a real
+# Mac. Run it before a release (docs/releasing.md).
 on:
   workflow_dispatch:
     inputs:
-      program_run:
-        description: "Run of loruorg/bareapk with the program to use. Empty: the pinned release"
+      systems:
+        description: "Systems to use"
+        type: choice
+        options: [all, macos]
+        default: all
+      program_ref:
+        description: "Commit of loruorg/bareapk to build the program from. Empty: the pinned release"
         required: false
         type: string
 
@@ -18,21 +24,23 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   app:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.target }}
     if: github.repository == 'loruorg/emufleet'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+        target: ${{ fromJSON(inputs.systems == 'macos' && '["aarch64-apple-darwin"]' || '["x86_64-unknown-linux-gnu","aarch64-apple-darwin","x86_64-pc-windows-msvc"]') }}
+    runs-on: ${{ contains(matrix.target, 'darwin') && 'macos-latest' || contains(matrix.target, 'windows') && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env:
+      TARGET: ${{ matrix.target }}
+      # Everything of a run stays in one folder, away from the data of the runner.
+      EMUFLEET_DATA_DIR: ${{ github.workspace }}/try/data
+      EMUFLEET_CACHE_DIR: ${{ github.workspace }}/try/cache
     defaults:
       run:
         shell: bash
@@ -53,16 +61,6 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
 
-      - name: Install Rust
-        working-directory: src-tauri
-        run: rustup toolchain install --profile minimal
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: "src-tauri -> target"
-          save-if: false
-
       - name: Install the Linux libraries
         if: runner.os == 'Linux'
         run: |
@@ -70,25 +68,65 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config \
             xvfb openbox imagemagick libxkbcommon-x11-0 libxcursor1 libxi6
 
+      - name: Check out the program that runs the apps
+        if: inputs.program_ref != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: loruorg/bareapk
+          ref: ${{ inputs.program_ref }}
+          path: bareapk
+          persist-credentials: false
+
+      # A release build wants a pinned file, so this one pins the archive that it made.
+      - name: Build the program that runs the apps
+        if: inputs.program_ref != ''
+        working-directory: bareapk
+        run: |
+          rustup toolchain install --profile minimal
+          cargo build --release -p bareapk
+          exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            strip -x target/release/bareapk
+            codesign --force --sign - --identifier com.bareapk --entitlements .github/entitlements.plist target/release/bareapk
+          fi
+          mkdir "$RUNNER_TEMP/program"
+          cp "target/release/bareapk$exe" "$RUNNER_TEMP/program/"
+          tar -C "$RUNNER_TEMP/program" -czf "$RUNNER_TEMP/program.tar.gz" "bareapk$exe"
+          "$RUNNER_TEMP/program/bareapk$exe" --version
+          cd ..
+          node -e '
+            const { createHash } = require("node:crypto");
+            const { readFileSync, writeFileSync } = require("node:fs");
+            const [archive, target] = process.argv.slice(1);
+            const file = "src-tauri/src/compat/program.json";
+            const pins = JSON.parse(readFileSync(file, "utf8"));
+            const bytes = readFileSync(archive);
+            pins.files = { [target]: { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } };
+            writeFileSync(file, JSON.stringify(pins, null, 2));
+          ' "$RUNNER_TEMP/program.tar.gz" "$TARGET"
+
       - name: Build
         run: |
+          (cd src-tauri && rustup toolchain install --profile minimal)
           pnpm install --frozen-lockfile
-          pnpm tauri build --debug --no-bundle
+          if [ "$RUNNER_OS" = macOS ]; then
+            pnpm tauri build --bundles app
+            echo "PROGRAMS=$PWD/src-tauri/target/release/bundle/macos/EmuFleet.app/Contents/MacOS" >> "$GITHUB_ENV"
+          else
+            pnpm tauri build --no-bundle
+            echo "PROGRAMS=$PWD/src-tauri/target/release" >> "$GITHUB_ENV"
+          fi
 
       # Beside EmuFleet's own program it comes before the pinned release.
-      - name: Get the program of a run
-        if: inputs.program_run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.program_run }}
-          TARGET: ${{ matrix.target }}
+      - name: Put the program beside EmuFleet
+        if: inputs.program_ref != ''
         run: |
-          gh run download "$RUN" --repo loruorg/bareapk --name "release-$TARGET" --dir "$RUNNER_TEMP/program"
-          cd "$RUNNER_TEMP/program"
-          for file in *.zip; do if [ -e "$file" ]; then unzip -q "$file"; fi; done
-          for file in *.tar.gz; do if [ -e "$file" ]; then tar -xzf "$file"; fi; done
-          find . -type f \( -name bareapk -o -name bareapk.exe \) -exec cp {} "$GITHUB_WORKSPACE/src-tauri/target/debug/" \;
-          ls "$GITHUB_WORKSPACE/src-tauri/target/debug/"bareapk*
+          cp "$RUNNER_TEMP/program/"bareapk* "$PROGRAMS/"
+          if [ "$RUNNER_OS" = macOS ]; then
+            app=${PROGRAMS%/Contents/MacOS}
+            codesign --force --sign - "$app"
+            codesign --verify --strict --verbose=2 "$app"
+          fi
 
       - name: Get an app
         run: |
@@ -104,12 +142,27 @@ jobs:
             sleep 2
             openbox &
           fi
-          scripts/run-apps.sh "$PWD/src-tauri/target/debug/emufleet-mcp" "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/pictures"
+          scripts/run-apps.sh "$PROGRAMS/emufleet-mcp" "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/pictures"
 
-      - name: Keep the pictures
+      # tar keeps the signature and the links of the app, which an artifact alone does not.
+      - name: Pack the app for a look on a real Mac
+        if: always() && runner.os == 'macOS' && env.PROGRAMS != ''
+        run: tar -C "${PROGRAMS%/EmuFleet.app/Contents/MacOS}" -czf "$RUNNER_TEMP/EmuFleet.app.tar.gz" EmuFleet.app
+
+      - name: Keep the app
+        if: always() && runner.os == 'macOS' && env.PROGRAMS != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-${{ matrix.target }}
+          path: ${{ runner.temp }}/EmuFleet.app.tar.gz
+          retention-days: 3
+
+      - name: Keep the pictures and the log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pictures-${{ matrix.target }}
-          path: ${{ runner.temp }}/pictures/*.png
-          retention-days: 7
+          path: |
+            ${{ runner.temp }}/pictures/*.png
+            ${{ github.workspace }}/try/data/compat/*.log
+          retention-days: 3
