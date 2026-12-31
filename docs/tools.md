@@ -27,8 +27,9 @@ Download what Android apps need to run on this computer, about 700 MB from Googl
 
 | Argument | Type and meaning |
 |---|---|
-| `accept_license` | boolean, required. true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms. |
 | `abi` | string. A processor type, such as x86_64, that an app needs. |
+| `accept_license` | boolean. true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms. |
+| `stop` | boolean. Stop the setup that runs. The next one goes on with the download. |
 
 ### add_computer_app
 

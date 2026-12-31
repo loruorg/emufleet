@@ -405,7 +405,7 @@ impl Ears {
       _ => None,
     });
     let first = steps.next()?;
-    Some((first, steps.last().unwrap_or(first)))
+    Some((first, steps.next_back().unwrap_or(first)))
   }
 
   async fn end(&self, limit: Duration) -> Setup {
@@ -461,6 +461,7 @@ async fn the_real_setup_goes_on_after_a_cancel_and_an_app_opens() {
   let began = Instant::now();
   engine.start_setup(true, None).expect("setup");
   let end = ears.end(Duration::from_secs(2400)).await;
+  println!("the second setup: {end:?}");
   let (again, _) = ears.downloaded().expect("download");
   println!(
     "went on at {} MB and ended after {:?}",
