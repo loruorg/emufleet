@@ -51,6 +51,10 @@ fn fake_driver() {
     let size = (!installed).then_some(1000);
     json!({ "installed": installed, "api": 34, "abis": ["arm64-v8a"], "download_size": size })
   };
+  if arguments.iter().any(|a| a == "prepare") {
+    std::fs::write(data.join("prepared"), arguments.last().expect("file")).expect("prepared");
+    return;
+  }
   let mut sessions = 0;
   let mut setup = None;
   for line in std::io::stdin().lock().lines() {
@@ -114,6 +118,7 @@ fn fake_driver() {
         }
         good(json!({ "id": app, "package": "x" }));
       }
+      "forget" => good(json!({ "forgotten": true })),
       "stop" => {
         let app = params["app"].as_str().expect("app");
         event(app, json!({ "event": "ended", "reason": "stopped" }));
@@ -124,6 +129,13 @@ fn fake_driver() {
         match params["action"].as_str().expect("action") {
           "fake" => event(app, arguments.clone()),
           "die" => std::process::exit(3),
+          "show_window" if plan("no focus") => {
+            bad(
+              "unsupported",
+              "the system did not give the window the focus",
+            );
+            continue;
+          }
           "screenshot" | "icon" => {
             good(json!({ "png": png() }));
             continue;
@@ -365,6 +377,35 @@ async fn an_app_opens_closes_and_opens_again() {
   assert_eq!(starts.len(), 2);
   assert_eq!(starts[0]["profile"], starts[1]["profile"]);
   assert_eq!(starts[0]["window"], true);
+  assert_eq!(starts[0]["title"], "Label Probe");
+}
+
+#[tokio::test]
+async fn a_window_that_may_not_come_to_the_front_is_no_failure() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  bench.plan("no focus");
+  bench.engine.open(&app.id).await.expect("it runs");
+  let app = bench.engine.app(&app.id).expect("app");
+  assert_eq!((app.state, app.failure), (AppState::Running, None));
+}
+
+#[tokio::test]
+async fn a_new_app_is_prepared_when_there_are_android_files() {
+  let bench = Bench::new();
+  let prepared = bench.folder.path().join("compat").join("prepared");
+  bench.plan("no platform");
+  bench.added().await;
+  bench.engine.start_setup(true, None).expect("setup");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  let deadline = std::time::Instant::now() + WAIT;
+  while !exists(&prepared) {
+    assert!(std::time::Instant::now() < deadline, "not prepared");
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  let file = std::fs::read_to_string(&prepared).expect("prepared");
+  assert!(file.ends_with("base.apk"), "{file}");
 }
 
 #[tokio::test]
@@ -694,6 +735,13 @@ async fn versions_go_forward_and_keep_the_entries() {
     .join("apps")
     .join(&app.package);
   assert!(!exists(&versions.join(app.version_code.to_string())));
+  let forgotten = bench.seen("forget");
+  assert_eq!(forgotten.len(), 1);
+  assert!(
+    forgotten[0]["apk"]
+      .as_str()
+      .is_some_and(|apk| apk.ends_with("base.apk"))
+  );
 
   bench.plan("");
   let older = bench

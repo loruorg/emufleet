@@ -78,9 +78,7 @@ impl Engine {
     });
     if let Err(failure) = saved {
       let keep = known.map(|known| known.version_code);
-      if let Err(error) = self.folders.discard_versions(&package, keep) {
-        log::warn!("could not remove the files of {package}: {error}");
-      }
+      self.discard_versions(&package, keep).await;
       return Err(failure);
     }
     self.forget_icon(&package);
@@ -99,6 +97,7 @@ impl Engine {
     if !is_new {
       self.discard_old_versions(&package).await;
     }
+    self.prepare(&package);
     self.added(
       &package,
       if is_new {
@@ -207,11 +206,32 @@ impl Engine {
     if is_open {
       return;
     }
-    let folders = self.folders.clone();
-    let discarded =
-      blocking(move || folders.discard_versions(&known.package, Some(known.version_code))).await;
-    if let Err(error) | Ok(Err(error)) = discarded {
-      log::warn!("could not remove old versions of {package}: {error}");
+    self
+      .discard_versions(&known.package, Some(known.version_code))
+      .await;
+  }
+
+  /// Remove the files of versions, and what BareAPK made out of them. What
+  /// stays costs only space.
+  async fn discard_versions(&self, package: &str, keep: Option<i64>) {
+    let (folders, name) = (self.folders.clone(), package.to_string());
+    let gone = match blocking(move || folders.discard_versions(&name, keep)).await {
+      Ok(Ok(gone)) => gone,
+      Err(error) | Ok(Err(error)) => {
+        log::warn!("could not remove old files of {package}: {error}");
+        return;
+      }
+    };
+    if gone.is_empty() || self.programs.find().is_none() {
+      return;
+    }
+    let Ok(driver) = self.driver().await else {
+      return;
+    };
+    for apk in gone {
+      if let Err(error) = calls::forget(&driver, &apk).await {
+        log::warn!("bareapk keeps what it made of {package}: {error}");
+      }
     }
   }
 
@@ -256,14 +276,7 @@ impl Engine {
     }
     if self.library.package(&package).is_none() {
       self.forget_icon(&package);
-      let folders = self.folders.clone();
-      let name = package.clone();
-      // Its entry is gone. Files that stay cost only space, and the next
-      // version of the app replaces them.
-      let discarded = blocking(move || folders.discard_versions(&name, None)).await;
-      if let Err(error) | Ok(Err(error)) = discarded {
-        log::warn!("could not remove the files of {package}: {error}");
-      }
+      self.discard_versions(&package, None).await;
     }
     if let Some(host) = self.host() {
       host.tell(Change::Removed(id.to_string()));

@@ -29,6 +29,8 @@ pub struct Start {
   pub splits: Vec<PathBuf>,
   pub profile: String,
   pub window: bool,
+  /// The title of the window: the name that a person gave.
+  pub title: String,
   pub dark: bool,
   pub follow_theme: bool,
   pub host_notifications: bool,
@@ -101,6 +103,11 @@ pub enum SetupEvent {
   /// Another setup on this computer runs first.
   Waiting,
   Prepare,
+  Finished {
+    /// Apps start, but slower than they could.
+    #[serde(default)]
+    warning: Option<String>,
+  },
   #[serde(other)]
   Other,
 }
@@ -298,10 +305,22 @@ pub async fn icon(driver: &Driver, session: &str) -> Result<Vec<u8>, Failure> {
   picture(driver, session, "icon", json!({ "size": ICON_PIXELS })).await
 }
 
-pub async fn show_window(driver: &Driver, session: &str) -> Result<(), Failure> {
-  act(driver, session, "show_window", json!({}))
-    .await
-    .map(drop)
+/// Bring the window of an app to the front. False when the system did not
+/// allow it. `token` is the permission of a Wayland compositor.
+pub async fn show_window(
+  driver: &Driver,
+  session: &str,
+  token: Option<String>,
+) -> Result<bool, Failure> {
+  let mut arguments = json!({});
+  if let Some(token) = token {
+    arguments["activation_token"] = json!(token);
+  }
+  match act(driver, session, "show_window", arguments).await {
+    Ok(_) => Ok(true),
+    Err(failure) if failure.kind == FailureKind::Unsupported => Ok(false),
+    Err(failure) => Err(failure),
+  }
 }
 
 pub async fn set_theme(driver: &Driver, session: &str, dark: bool) -> Result<(), Failure> {
@@ -353,6 +372,14 @@ pub async fn inspect(driver: &Driver, files: &[PathBuf]) -> Result<Inspected, Fa
     .detail(failure.message),
     _ => failure,
   })
+}
+
+/// Remove what BareAPK made out of the files of an app for faster starts.
+/// `apk` is the base as [`start`] got it. It can be gone already.
+pub async fn forget(driver: &Driver, apk: &Path) -> Result<(), Failure> {
+  call::<Value>(driver, "forget", json!({ "apk": apk }), QUICK)
+    .await
+    .map(drop)
 }
 
 pub async fn platform(driver: &Driver, abi: Option<&str>) -> Result<Platform, Failure> {

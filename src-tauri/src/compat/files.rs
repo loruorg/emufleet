@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const ICON: &str = "icon.png";
+const BASE: &str = "base";
 const ENTRY_ID_CHARS: usize = 12;
 /// Kept from the name of a file, because an install on an emulator goes by it.
 const KINDS: [&str; 5] = ["apk", "apks", "xapk", "apkm", "zip"];
@@ -167,25 +168,38 @@ impl Folders {
     Ok(())
   }
 
-  /// Delete the files of an app, all versions or all but one.
-  pub fn discard_versions(&self, package: &str, keep: Option<i64>) -> Result<(), Failure> {
+  /// Delete the files of an app, all versions or all but one. Answers the
+  /// base APK of each version that is gone.
+  pub fn discard_versions(
+    &self,
+    package: &str,
+    keep: Option<i64>,
+  ) -> Result<Vec<PathBuf>, Failure> {
     if !is_package_name(package) {
       return Err(Failure::other(
         "This app has a name that cannot be a folder.",
       ));
     }
     let folder = self.apps(package);
-    let Some(keep) = keep else {
-      return self.discard(&folder);
-    };
-    let keep = keep.to_string();
-    for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
-      let name = entry.file_name().to_string_lossy().into_owned();
-      if name != keep && name.parse::<i64>().is_ok() {
-        self.discard(&entry.path())?;
+    let entries = fs::read_dir(&folder).into_iter().flatten().flatten();
+    let mut gone = Vec::new();
+    for version in entries {
+      let code = version.file_name().to_string_lossy().parse::<i64>();
+      if code.is_err() || code.ok() == keep {
+        continue;
       }
+      let version = version.path();
+      let files = fs::read_dir(&version).into_iter().flatten().flatten();
+      let base = files
+        .map(|file| file.path())
+        .find(|file| file.file_stem().is_some_and(|stem| stem == BASE));
+      self.discard(&version)?;
+      gone.extend(base);
     }
-    Ok(())
+    if keep.is_none() {
+      self.discard(&folder)?;
+    }
+    Ok(gone)
   }
 
   /// Delete the copies that an app made of another one, to hand it over. Only
@@ -308,7 +322,7 @@ fn copy_all(files: &[PathBuf], folder: &Path) -> Result<Vec<String>, Failure> {
       .filter(|kind| KINDS.contains(&kind.as_str()))
       .unwrap_or_else(|| "apk".to_string());
     let name = match index {
-      0 => format!("base.{kind}"),
+      0 => format!("{BASE}.{kind}"),
       _ => format!("split-{index}.{kind}"),
     };
     fs::copy(file, folder.join(&name))
@@ -412,7 +426,9 @@ mod tests {
     assert!(folders.profile("org.a", Y).exists());
     folders.discard_data("org.a", X).expect("twice is fine");
 
-    folders.discard_versions("org.a", Some(2)).expect("old");
+    fs::write(folders.version("org.a", 1).join("base.apks"), "x").expect("base");
+    let gone = folders.discard_versions("org.a", Some(2)).expect("old");
+    assert_eq!(gone, [folders.version("org.a", 1).join("base.apks")]);
     assert!(folders.version("org.a", 2).exists());
     assert!(!folders.version("org.a", 1).exists() && !folders.version("org.a", 3).exists());
     folders.discard_versions("org.a", None).expect("all");

@@ -14,6 +14,8 @@ use super::engine::Engine;
 use super::files::Folders;
 use super::model::{App, AppState, Failure, FailureKind, Network, Options, Outcome};
 use super::program::{Program, Programs};
+use crate::egress::model::ProxyInput;
+use crate::egress::{service, testing};
 use futures_util::StreamExt;
 use futures_util::future::{join_all, try_join_all};
 use serde_json::{Value, json};
@@ -22,7 +24,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Apps that are tested at the same time.
-const LANES: usize = 5;
+const LANES: usize = 4;
 /// In the shared storage, which belongs to the data of an entry too. The
 /// shell may not write to the private folder of an app.
 const MARK: &str = "/sdcard/emufleet-mark";
@@ -232,7 +234,7 @@ async fn every_app_can_be_added_opened_kept_doubled_and_removed() {
 }
 
 /// Sessions that were started from this folder and still run.
-fn sessions() -> usize {
+fn sessions() -> Vec<u32> {
   let here = std::env::current_dir().ok();
   std::fs::read_dir("/proc")
     .expect("proc")
@@ -244,7 +246,8 @@ fn sessions() -> usize {
         .any(|part| part == b"session");
       is_session && std::fs::read_link(entry.path().join("cwd")).ok() == here
     })
-    .count()
+    .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+    .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -272,7 +275,7 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
   {
     result.expect("picture");
   }
-  let before = sessions();
+  let before = sessions().len();
   assert!(before >= 8, "{before} sessions");
 
   let killed = Instant::now();
@@ -295,11 +298,11 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
     assert_eq!(app.state, AppState::Stopped);
     assert_eq!(app.failure.expect("failure").kind, FailureKind::Other);
   }
-  while sessions() + 8 > before {
+  while sessions().len() + 8 > before {
     assert!(
       Instant::now() < deadline,
       "{} sessions outlive the driver",
-      sessions()
+      sessions().len()
     );
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
@@ -348,8 +351,12 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   let same = engine.add(vec![file]).await.expect("the plain APK");
   assert_eq!(same.outcome, Outcome::Exists);
 
-  let crash = format!("am crash {}", app.package);
-  println!("am crash: {:?}", shell(&engine, &app, &crash).await);
+  for session in sessions() {
+    let killed = std::process::Command::new("kill")
+      .args(["-SEGV", &session.to_string()])
+      .status();
+    assert!(killed.is_ok_and(|status| status.success()));
+  }
   let deadline = Instant::now() + Duration::from_secs(10);
   while engine.app(&app.id).expect("app").state != AppState::Stopped {
     assert!(Instant::now() < deadline, "the app goes on after a crash");
@@ -361,5 +368,86 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   assert!(failure.detail.is_some());
   engine.open(&app.id).await.expect("open after a crash");
   assert_eq!(engine.app(&app.id).expect("app").failure, None);
+  engine.shut_down();
+}
+
+/// The browser among the test apps: it opens any address.
+fn browser() -> PathBuf {
+  apks()
+    .into_iter()
+    .find(|file| apk::file_name(file).contains("jquarks"))
+    .expect("the browser app")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, apps and a display"]
+async fn a_route_carries_an_app_and_nothing_goes_around_it() {
+  let (engine, out) = engine("route");
+  // Every server is on this computer. Only the proxy knows the name.
+  let origin = testing::origin("hello").await;
+  let proxy = testing::socks5(Some(testing::Login::new("user", "secret"))).await;
+  let save = |name: &str, addr: std::net::SocketAddr| {
+    let input = ProxyInput {
+      name: Some(name.to_string()),
+      link: Some(format!("socks5://user:secret@{addr}")),
+      ..ProxyInput::default()
+    };
+    async move { service::save_proxy(input).await.expect("save the route").id }
+  };
+  let good = save("good", proxy.addr).await;
+  let dead = save("dead", testing::closed_port()).await;
+  let port = origin.addr.port();
+  let has = |path: &str| {
+    let seen = origin.seen.lock().expect("seen");
+    seen.iter().any(|request| request.path == path)
+  };
+  let route = |id: &str| Network::Route {
+    route_id: id.to_string(),
+  };
+  let network = async |id: &str, network: Network| {
+    let options = Options {
+      network,
+      ..engine.app(id).expect("app").options
+    };
+    engine.set_options(id, options).await.expect("options")
+  };
+  let visit = async |id: &str, path: &str| {
+    let url = format!("http://hello.test:{port}{path}");
+    let arguments = json!({ "url": url });
+    engine
+      .act(id, "open_url", arguments)
+      .await
+      .expect("open_url");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !has(path) && Instant::now() < deadline {
+      tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+  };
+
+  let app = add_offline(&engine, &browser()).await.expect("add");
+  network(&app.id, route(&good)).await;
+  engine.open(&app.id).await.expect("open");
+  visit(&app.id, "/first").await;
+  picture(&engine, &app, &out.join("route.png"))
+    .await
+    .expect("picture");
+  assert!(has("/first"), "the page did not come through the route");
+  let target = proxy.last_target().expect("target");
+  assert!(
+    target.starts_with("hello.test"),
+    "the name was looked up here: {target}"
+  );
+
+  // A running app changes at once, and each change closes the way before it.
+  assert!(!network(&app.id, Network::Off).await.needs_restart);
+  visit(&app.id, "/offline").await;
+  assert!(!has("/offline"), "an app that is offline reached a server");
+  assert!(!network(&app.id, route(&dead)).await.needs_restart);
+  visit(&app.id, "/dead").await;
+  assert!(!has("/dead"), "a dead route became a direct connection");
+  assert!(!network(&app.id, route(&good)).await.needs_restart);
+  visit(&app.id, "/again").await;
+  assert!(has("/again"), "the route did not come back");
+  engine.close(&app.id).await.expect("close");
   engine.shut_down();
 }

@@ -74,7 +74,14 @@ impl Engine {
         Opening::Under => return Ok(()),
         Opening::Front(session) => {
           let driver = self.running_driver().ok_or_else(calls::gone)?;
-          return calls::show_window(&driver, &session).await;
+          let token = match self.host() {
+            Some(host) => host.activation_token().await,
+            None => None,
+          };
+          if !calls::show_window(&driver, &session, token).await? {
+            log::info!("the system did not let the window of an open app come to the front");
+          }
+          return Ok(());
         }
         Opening::Closing => {
           if !self.live.gone(id, CLOSE_LIMIT).await {
@@ -168,6 +175,7 @@ impl Engine {
       splits: files,
       profile: entry.id.clone(),
       window: true,
+      title: found.name().to_string(),
       host_notifications: options.notifications,
       sound: options.sound,
       microphone: options.microphone,
