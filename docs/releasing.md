@@ -18,6 +18,7 @@ the rest.
    file and publishes the release. Last, it points `flake.nix` on main at the
    new AppImage.
 4. Within 3 hours the tap and the bucket pick up the release.
+5. The website copies `docs/` of the new tag at its next deploy.
 
 A failed run leaves the draft. Run the failed jobs again; the build jobs
 replace their files in the draft. Delete the draft and the tag to start over.
