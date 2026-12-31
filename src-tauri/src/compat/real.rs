@@ -160,7 +160,7 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
   check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
 
   // A second copy beside the first, with data of its own.
-  let copy = engine.duplicate(&app.id).map_err(said("duplicate"))?;
+  let copy = engine.duplicate(&app.id).await.map_err(said("duplicate"))?;
   engine.open(&copy.id).await.map_err(said("open the copy"))?;
   let empty = shell(engine, &copy, &format!("cat {MARK}")).await?;
   check(

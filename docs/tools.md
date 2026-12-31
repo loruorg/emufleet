@@ -54,7 +54,7 @@ Do one action in an open app. Read the screen: view_tree, find {selector}, wait_
 |---|---|
 | `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
 | `action` | string, required. Name of the action, such as tap. |
-| `arguments` | object with . Arguments of the action, such as {"selector": "text=Save"}. |
+| `arguments` | object. Arguments of the action, such as {"selector": "text=Save"}. |
 
 ### screenshot_computer_app
 
@@ -66,7 +66,7 @@ Take a picture of an open app. For an agent, max_width 720 and format jpeg make 
 | `format` | `png`, `jpeg`. Default png. |
 | `max_width` | integer, 64 or more. Scale the picture down to this width in pixels. |
 | `quality` | integer, 1 to 100. JPEG quality. Default 80. |
-| `save` | boolean. Also save the full-size PNG in the EmuFleet folder of Pictures. Default false. |
+| `save_to_directory` | string. Also save the full-size PNG into this absolute host folder. Never overwrites a file. |
 
 ### update_computer_app
 

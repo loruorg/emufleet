@@ -60,12 +60,12 @@ pub async fn compat_remove(id: String) -> Result<(), Failure> {
 
 #[tauri::command]
 pub async fn compat_duplicate(id: String) -> Result<App, Failure> {
-  engine().duplicate(&id)
+  engine().duplicate(&id).await
 }
 
 #[tauri::command]
 pub async fn compat_rename(id: String, name: String) -> Result<App, Failure> {
-  engine().rename(&id, &name)
+  engine().rename(&id, &name).await
 }
 
 #[tauri::command]

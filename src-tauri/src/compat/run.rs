@@ -391,9 +391,10 @@ impl Engine {
     if options.network != before.network {
       route::check(&options.network)?;
     }
+    let (entry, chosen) = (id.to_string(), options.clone());
     self
-      .library
-      .edit(id, |entry| entry.options = options.clone())?;
+      .save(move |library| library.edit(&entry, |entry| entry.options = chosen.clone()))
+      .await?;
     self.change_running(id, &options).await;
     self.tell(id);
     self.app(id)

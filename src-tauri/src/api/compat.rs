@@ -469,6 +469,7 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
       if let Some(name) = &a.name {
         engine
           .rename(&app.id, name)
+          .await
           .map_err(ApiError::from_command)?;
       }
       let options = a.apply(app.options.clone());
@@ -483,7 +484,10 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
     CompatOp::Duplicate(a) => {
       let id = app(&a.app_id).await?.id;
       to_json(plain(
-        engine.duplicate(&id).map_err(ApiError::from_command)?,
+        engine
+          .duplicate(&id)
+          .await
+          .map_err(ApiError::from_command)?,
       ))
     }
     CompatOp::Close(a) => {
