@@ -18,6 +18,7 @@ mod emulator;
 mod extras;
 mod fingerprint;
 mod fleet;
+mod folder;
 mod grpc;
 mod hostcheck;
 mod integrations;
@@ -583,6 +584,8 @@ pub fn run() {
       commands::list_webcams,
       commands::plan_media_import,
       commands::import_media,
+      // The folder of an emulator.
+      commands::dropped_folder,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application");

@@ -20,6 +20,7 @@ import {
   PRESETS,
   SDK_PATH,
 } from "@/dev/fixtures";
+import { folderHandlers } from "@/dev/folder";
 import { extraHandlers } from "@/dev/handlers";
 import { keymapHandlers } from "@/dev/keymap";
 import { macroHandlers } from "@/dev/macros";
@@ -118,6 +119,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
   const handlers: Record<string, Handler> = {
     ...extraHandlers(backend),
     ...keymapHandlers(),
+    ...folderHandlers(),
     ...macroHandlers(backend),
     ...deviceExtraHandlers(backend, params),
     sdk_status: sdk,
