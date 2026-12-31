@@ -76,6 +76,21 @@ export function newFailure(
   return next.failure;
 }
 
+/** A tap that waits for the first event of the backend. */
+export type CompatIntent = "open" | "close";
+
+/** The apps that are open, or will be because of a tap a moment ago. */
+export function openApps(
+  apps: readonly CompatApp[],
+  intents: Readonly<Record<string, CompatIntent>>,
+): CompatApp[] {
+  return apps.filter((app) => {
+    const intent = intents[app.id];
+    if (intent) return intent === "open";
+    return app.state === "running" || app.state === "starting";
+  });
+}
+
 const KINDS: ReadonlySet<string> = new Set<CompatFailureKind>([
   "setup_needed",
   "missing_abi",
