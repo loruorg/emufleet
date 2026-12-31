@@ -121,7 +121,7 @@ jobs:
           gh run download "$RUN" --repo loruorg/bareapk --name "release-$TARGET" --dir archive
           mkdir -p "$RUNNER_TEMP/program" unpacked
           ls -l archive
-          if [ "$RUNNER_OS" = Windows ]; then unzip -q archive/*.zip -d unpacked; else tar -xzf archive/*.tar.gz -C unpacked; fi
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 -ounpacked archive/*.zip; else tar -xzf archive/*.tar.gz -C unpacked; fi
           cp unpacked/*/* "$RUNNER_TEMP/program/"
           rm -rf archive unpacked
 
