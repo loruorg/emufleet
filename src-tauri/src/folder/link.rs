@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::{AppHandle, Manager};
 
 /// How others ask a worker to close its connections to the emulator, and how
-/// it answers. An emulator that saves its state with an open file connection
-/// hangs and ends.
+/// it answers. A state that is saved with them holds a copy and a watch that
+/// nobody ever ends after it is loaded.
 #[derive(Debug, Default)]
 pub struct Rest {
   asked: AtomicUsize,

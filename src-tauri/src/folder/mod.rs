@@ -16,8 +16,8 @@
 //! - Android goes back in time, with a snapshot or a wipe, and its missing
 //!   files count as deleted. Android holds a mark of the last common state, and
 //!   the record holds the same mark. When they differ, nothing is deleted.
-//! - The emulator hangs. It cannot save its state while a file connection is
-//!   open, so the worker closes all of them first ([`hold_still`], [`end`]).
+//! - A snapshot holds half of a copy. The worker closes its connections before
+//!   the emulator saves or loads its state ([`hold_still`], [`end`]).
 //! - Half a file is seen. On both sides a file has a hidden name until it is
 //!   whole, and a rename gives it its own.
 
