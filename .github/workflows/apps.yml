@@ -15,6 +15,10 @@ on:
         description: "Commit of loruorg/bareapk to build the program from. Empty: the pinned release"
         required: false
         type: string
+      program_run:
+        description: "Or a run of its release workflow, to take the finished archives from"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -108,11 +112,25 @@ jobs:
           )
           rm -rf bareapk
 
-      # A release build wants a pinned file, so this pins the archive of the program that was made here.
-      - name: Pin the program
-        if: inputs.program_ref != ''
+      - name: Take the program of a release run
+        if: inputs.program_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.program_run }}
         run: |
-          "$(find "$RUNNER_TEMP/program" -name 'bareapk*' | head -1)" --version
+          gh run download "$RUN" --repo loruorg/bareapk --name "release-$TARGET" --dir archive
+          mkdir -p "$RUNNER_TEMP/program" unpacked
+          ls -l archive
+          if [ "$RUNNER_OS" = Windows ]; then unzip -q archive/*.zip -d unpacked; else tar -xzf archive/*.tar.gz -C unpacked; fi
+          cp unpacked/*/* "$RUNNER_TEMP/program/"
+          rm -rf archive unpacked
+
+      # A release build wants a pinned file, so this pins the program that is tested here.
+      - name: Pin the program
+        if: inputs.program_ref != '' || inputs.program_run != ''
+        run: |
+          exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          "$RUNNER_TEMP/program/bareapk$exe" --version
           # Without a drive letter, which tar on Windows takes for the name of a computer.
           (cd "$RUNNER_TEMP" && tar -czf program.tar.gz program)
           node -e '
@@ -140,9 +158,10 @@ jobs:
 
       # Beside EmuFleet's own program it comes before the pinned release.
       - name: Put the program beside EmuFleet
-        if: inputs.program_ref != ''
+        if: inputs.program_ref != '' || inputs.program_run != ''
         run: |
-          cp "$RUNNER_TEMP/program/"bareapk* "$PROGRAMS/"
+          exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          cp "$RUNNER_TEMP/program/bareapk$exe" "$PROGRAMS/"
           if [ "$RUNNER_OS" = macOS ]; then
             app=${PROGRAMS%/Contents/MacOS}
             codesign --force --sign - "$app"
