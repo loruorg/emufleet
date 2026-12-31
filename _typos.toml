@@ -27,5 +27,7 @@ extend-ignore-re = [
 [default.extend-words]
 # three.js material property.
 metalness = "metalness"
+# Appium's name for the address of a device.
+udid = "udid"
 Helo = "Helo"
 Immortalis = "Immortalis"
