@@ -19,6 +19,7 @@
 
 use crate::device::{Device, DeviceStatus, DeviceStore};
 use crate::emulator::{EmulatorBootStatus, EmulatorStore, Exited};
+use crate::lifecycle::resume;
 use crate::runtime::adb_server::{self, Transport};
 use crate::runtime::supervisor::{self, BOOT_DEADLINE, Observation};
 use crate::runtime::{output, port_pool};
@@ -609,8 +610,15 @@ fn settle_one(app: &AppHandle, observed: Observed) -> Option<DeviceStatusEvent> 
     reachable,
     misses,
     age: supervisor::boot_age(device.boot_started_at.as_deref(), Utc::now()),
+    resumed_for: match device.status {
+      DeviceStatus::Booting => resume::loaded_for(&device.id),
+      _ => None,
+    },
   };
   let transition = supervisor::decide(&observation, BOOT_DEADLINE);
+  if transition == supervisor::Transition::ToColdStart {
+    tauri::async_runtime::spawn(resume::start_cold(app.clone(), device.clone()));
+  }
   // Every write is conditional on the record still being the one this decision
   // was made from: a stop, a start or a delete may have landed in between.
   let applied = supervisor::apply(&devices, supervisor::Snapshot::of(&device), &transition);
@@ -620,6 +628,7 @@ fn settle_one(app: &AppHandle, observed: Observed) -> Option<DeviceStatusEvent> 
   if applied.is_some() {
     match transition {
       supervisor::Transition::ToRunning => {
+        resume::end(&device.id);
         if let Some(ready) = devices.get(&device.id) {
           if let Some(settings) = app.try_state::<crate::devsettings::SettingsStore>() {
             crate::devsettings::boot::device_ready(ready.clone(), settings.get(&ready.id).boot);
@@ -715,6 +724,7 @@ fn settle_without_sdk(app: &AppHandle, devices: &[Device]) -> Vec<DeviceStatusEv
 /// failure run left over from a previous session cannot combine with the first
 /// failure of the next one.
 pub fn forget_probe_history(app: &AppHandle, id: &str) {
+  resume::end(id);
   if let Some(state) = app.try_state::<WatcherState>() {
     state.forget(id);
   }
@@ -722,6 +732,8 @@ pub fn forget_probe_history(app: &AppHandle, id: &str) {
 
 /// Mark a device as restarting its guest. See [`WatcherState::begin_restart`].
 pub fn begin_restart(app: &AppHandle, id: &str) {
+  // The new boot is a full one, whatever the last one was.
+  resume::end(id);
   if let Some(state) = app.try_state::<WatcherState>() {
     state.begin_restart(id);
   }

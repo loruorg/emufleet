@@ -10,6 +10,7 @@
 
 use crate::device::{self, Device, DeviceStatus, DeviceStore};
 use crate::emulator::{self, EmulatorBootStatus, EmulatorStore, LiveConsole};
+use crate::lifecycle::resume::ANSWER_DEADLINE;
 use crate::runtime::teardown;
 use chrono::{DateTime, Utc};
 use std::path::Path;
@@ -56,6 +57,9 @@ pub enum Transition {
   /// A running device's guest restarts: back to `Booting` with a new clock.
   ToBooting,
   ToNotResponding(String),
+  /// The guest does not wake up from its saved state: start the device again
+  /// without it ([`crate::lifecycle::resume::start_cold`]). Writes nothing.
+  ToColdStart,
   ToStopped,
   ToError(String),
 }
@@ -74,6 +78,9 @@ pub struct Observation {
   pub misses: u32,
   /// How long the current boot has gone on. `None` with no boot clock.
   pub age: Option<Duration>,
+  /// How long the guest has been up since its saved state was loaded. `None`
+  /// for a cold boot.
+  pub resumed_for: Option<Duration>,
 }
 
 /// How long the current boot attempt has been going, or `None` when the record
@@ -112,7 +119,8 @@ pub fn not_responding_message(boot: &EmulatorBootStatus) -> String {
 
 /// The whole status machine, as one pure function.
 ///
-/// It never asks for a kill. An emulator that is alive or answers is never
+/// It asks for a new start only when a guest did not wake up from its saved
+/// state. Any other emulator that is alive or answers is never killed, nor
 /// demoted to `Stopped` or `Error`: at the boot deadline it becomes
 /// `NotResponding` and keeps running, and it moves to `Running` when its
 /// checks pass. An emulator that exits is settled by the watcher from its exit
@@ -140,6 +148,13 @@ pub fn decide(observation: &Observation, deadline: Duration) -> Transition {
     DeviceStatus::Booting => {
       if ready {
         return Transition::ToRunning;
+      }
+      if observation.reachable
+        && observation
+          .resumed_for
+          .is_some_and(|up| up >= ANSWER_DEADLINE)
+      {
+        return Transition::ToColdStart;
       }
       match observation.age {
         Some(age) if age < deadline => Transition::Hold,
@@ -215,7 +230,7 @@ pub fn apply(
 ) -> Option<Applied> {
   let guard = |stored: &Device| snapshot.still_current(stored);
   let (status, result) = match transition {
-    Transition::Hold => return None,
+    Transition::Hold | Transition::ToColdStart => return None,
     Transition::ToRunning => (
       DeviceStatus::Running,
       devices.mutate_if(snapshot.id, guard, device::set_running),
@@ -472,7 +487,7 @@ pub fn shutdown_all(
 #[cfg(test)]
 mod tests {
   use super::{
-    Applied, BOOT_CLOCK_UNKNOWN_MESSAGE, BOOT_DEADLINE, BOOT_DEADLINE_MESSAGE,
+    ANSWER_DEADLINE, Applied, BOOT_CLOCK_UNKNOWN_MESSAGE, BOOT_DEADLINE, BOOT_DEADLINE_MESSAGE,
     MISSES_BEFORE_RESTART, MISSES_BEFORE_STOPPED, Observation, ReconcileAction, Snapshot,
     Transition, apply, boot_age, decide, plan_reconcile, ports_to_keep,
   };
@@ -508,6 +523,7 @@ mod tests {
       reachable,
       misses: 0,
       age: Some(Duration::from_secs(5)),
+      resumed_for: None,
     }
   }
 
@@ -569,6 +585,38 @@ mod tests {
       Transition::ToNotResponding(message) => assert!(message.contains("adb key"), "{message}"),
       other => panic!("expected not responding, got {other:?}"),
     }
+  }
+
+  /// The emulator shows the last picture and nothing in the guest answers. A
+  /// wait of three minutes, and the same again at each later start, is what a
+  /// user would see.
+  #[test]
+  fn a_guest_that_does_not_wake_up_starts_cold() {
+    let resumed = |up, boot, reachable| {
+      let mut seen = observe(DeviceStatus::Booting, boot, reachable);
+      seen.resumed_for = Some(up);
+      decide(&seen, BOOT_DEADLINE)
+    };
+    let short = ANSWER_DEADLINE - Duration::from_secs(1);
+    assert_eq!(resumed(short, offline(), true), Transition::Hold);
+    assert_eq!(
+      resumed(ANSWER_DEADLINE, offline(), true),
+      Transition::ToColdStart
+    );
+    assert_eq!(
+      resumed(ANSWER_DEADLINE, half_booted(), true),
+      Transition::ToColdStart
+    );
+    assert_eq!(
+      resumed(ANSWER_DEADLINE, ready(), true),
+      Transition::ToRunning
+    );
+    // An emulator that is gone is settled by its exit.
+    assert_eq!(resumed(ANSWER_DEADLINE, offline(), false), Transition::Hold);
+    // A cold boot takes as long as it takes.
+    let mut cold = observe(DeviceStatus::Booting, offline(), true);
+    cold.age = Some(ANSWER_DEADLINE * 4);
+    assert_eq!(decide(&cold, BOOT_DEADLINE), Transition::Hold);
   }
 
   #[test]

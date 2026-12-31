@@ -5,7 +5,7 @@
 //! settings, the network settings, the route, the sound setting and, for a
 //! fan-out sibling, its own MAC address.
 
-use super::{Fleet, preflight};
+use super::{Fleet, preflight, resume};
 use crate::device::Device;
 use crate::emulator::{LaunchSpec, Launched};
 use crate::fleet::instances::InstancePlan;
@@ -123,11 +123,19 @@ pub async fn launch(fleet: &Fleet<'_>, request: Launch<'_>) -> Result<Started, S
     Role::SharedPrimary | Role::Sibling(_) => (true, false),
   };
   let boot = crate::snapshot::LaunchPlan::new(&current.boot_policy, read_only, wipe);
-  let extra_flags = flags(fleet, &current, request.role, &instance_id, wipe).await?;
+  let mut extra_flags = flags(fleet, &current, request.role, &instance_id, wipe).await?;
   let log_path = match request.role {
     Role::Primary | Role::SharedPrimary => output::device_log(&device.id),
     Role::Sibling(plan) => output::instance_log(&device.id, plan.index),
   };
+  let start = resume::Start::of(&boot, &avd_dir, &log_path);
+  if start == resume::Start::Cold {
+    log::warn!(
+      "the saved state of {} is not whole, so it starts without it",
+      device.id
+    );
+  }
+  extra_flags.extend(start.flags().iter().map(ToString::to_string));
 
   let launched = fleet
     .emulator
@@ -147,6 +155,9 @@ pub async fn launch(fleet: &Fleet<'_>, request: Launch<'_>) -> Result<Started, S
   if primary {
     if let Some(app) = fleet.app {
       crate::runtime::watcher::forget_probe_history(app, &device.id);
+    }
+    if start == resume::Start::Resumes {
+      resume::begin(&device.id, request.headless, log_path.clone());
     }
     // One write, carrying status, port, instance and boot clock together. The
     // wipe flag stays set until adb first answers: the emulator has taken

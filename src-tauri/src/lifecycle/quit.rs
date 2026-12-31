@@ -14,7 +14,7 @@
 //! A restart into an update asks the same question in its own words
 //! ([`ask_before_restart`]) and gets ready the same way ([`wind_down`]).
 
-use super::Fleet;
+use super::{Fleet, resume};
 use crate::device::DeviceStore;
 use crate::emulator::{EmulatorStore, STOP_GRACE};
 use crate::runtime::{adb_server, supervisor, teardown};
@@ -290,6 +290,7 @@ pub fn quit(app: &AppHandle) {
 }
 
 async fn stop_gracefully(app: &AppHandle) {
+  resume::cancel_all();
   let Some(fleet) = Fleet::of(app) else {
     return;
   };
@@ -304,6 +305,18 @@ async fn stop_gracefully(app: &AppHandle) {
       fleet.announce(&device.id);
     }
   }
+  let sdk = crate::sdk::detect_sdk();
+  let dead = match &sdk {
+    Some(sdk) => {
+      futures_util::future::join_all(
+        live
+          .iter()
+          .map(|device| resume::saves_a_dead_guest(sdk, device)),
+      )
+      .await
+    }
+    None => Vec::new(),
+  };
   futures_util::future::join_all(live.iter().map(crate::capture::record::finish_for_device)).await;
   let stopped = tauri::async_runtime::spawn_blocking(teardown::everything)
     .await
@@ -311,9 +324,12 @@ async fn stop_gracefully(app: &AppHandle) {
   if !stopped.is_empty() {
     log::info!("stopped on quit: {stopped}");
   }
-  if let Some(sdk) = crate::sdk::detect_sdk() {
+  if let Some(sdk) = sdk {
     let killed = fleet.emulator.shutdown_gracefully(&sdk, STOP_GRACE).await;
     log::info!("stopped {killed} emulator process(es) on quit");
+  }
+  for (device, _) in live.iter().zip(dead).filter(|(_, dead)| *dead) {
+    resume::drop_state(&fleet.devices.devices_dir, device);
   }
 }
 

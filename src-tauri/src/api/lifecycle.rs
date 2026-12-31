@@ -10,6 +10,7 @@ use super::tools::{
 use crate::capture::record::{RecordingEngine, RecordingOptions};
 use crate::commands;
 use crate::device::DeviceStatus;
+use crate::lifecycle::resume;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -344,10 +345,16 @@ pub async fn run(app: &AppHandle, op: LifecycleOp) -> Result<Outcome, ApiError> 
 /// is complete.
 async fn wait_for_boot(app: &AppHandle, a: &BootArgs) -> Result<Outcome, ApiError> {
   let deadline = Instant::now() + a.timeout();
+  let id = device(app, &a.device_id)?.id;
   loop {
-    let current = device(app, &a.device_id)?;
+    // Read before and after the record, so that a restart which begins or
+    // ends in between is seen.
+    let before = resume::starts_again(&id);
+    let current = device(app, &id)?;
+    let starts_again = before || resume::starts_again(&id);
     match current.status {
       DeviceStatus::Running => return to_json(current),
+      DeviceStatus::Stopped | DeviceStatus::Stopping if starts_again => {}
       DeviceStatus::Stopped => {
         return Err(ApiError::conflict(format!(
           "{} is stopped. Call start_device first.",

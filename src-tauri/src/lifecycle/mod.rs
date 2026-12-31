@@ -11,6 +11,8 @@
 //! - [`preflight`] checks disk, memory, the adb server and the AVD locks
 //!   before a start, and says what is wrong.
 //! - [`launch`] builds the full set of launch flags and starts the emulator.
+//! - [`resume`] starts a device from its saved state, and without it when the
+//!   state is broken or the guest does not wake up.
 //! - [`stop`] finishes recordings, stops what the device owns, and lets the
 //!   emulator save before it exits.
 //! - [`restart`] reboots the guest and keeps the device record, streams and
@@ -22,6 +24,7 @@ pub mod launch;
 pub mod preflight;
 pub mod quit;
 pub mod restart;
+pub mod resume;
 pub mod stop;
 
 use crate::device::DeviceStore;

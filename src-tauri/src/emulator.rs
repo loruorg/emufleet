@@ -13,6 +13,8 @@ use std::time::Duration;
 /// server is wedged, and the watcher asks one each second for every booting
 /// device; unbounded, one stuck transport froze the whole poll.
 const ADB_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+/// How long a guest may take to answer before its stop.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 /// Deadline for `emu kill`, which has to reach the console and be acknowledged.
 const ADB_KILL_TIMEOUT: Duration = Duration::from_secs(15);
 /// Deadlines for a console identity question during a port scan, one for each
@@ -725,6 +727,17 @@ fn adb_stdout(sdk_path: &Path, serial: &str, args: &[&str]) -> Option<String> {
   let mut cmd = adb_command(sdk_path, serial);
   cmd.args(args);
   proc::stdout_of(cmd, ADB_PROBE_TIMEOUT)
+}
+
+/// True when the guest on a console port runs a command. The picture and the
+/// console of an emulator go on when its guest stands still, so they say
+/// nothing about it.
+pub async fn answers(sdk_path: &Path, console_port: u16) -> bool {
+  let mut cmd = adb_command(sdk_path, &port_pool::serial_for(console_port));
+  cmd.args(["shell", "echo", "up"]);
+  proc::stdout_of_async(cmd, ANSWER_TIMEOUT)
+    .await
+    .is_some_and(|reply| reply.trim() == "up")
 }
 
 /// Tell one console to quit, with an explicit deadline. `true` when `adb`
