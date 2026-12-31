@@ -270,7 +270,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "add_computer_app",
       title: "Add app to this computer",
-      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app and keeps its data. outcome is added, updated or exists.",
+      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app and keeps its data. outcome is added, updated or exists. The app runs only when it is opened. While ready is false, call set_up_computer_apps after the user has accepted the license.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(
@@ -441,7 +441,7 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
     }
     CompatOp::Add(a) => {
       let Added { app, outcome } = engine
-        .add(a.paths.into_iter().map(PathBuf::from).collect())
+        .add(a.paths.into_iter().map(PathBuf::from).collect(), false)
         .await
         .map_err(ApiError::from_command)?;
       to_json(json!({ "app": plain(app), "outcome": outcome }))
@@ -645,6 +645,7 @@ mod tests {
       added_at: 0,
       last_opened_at: None,
       state: AppState::Stopped,
+      setting_up: false,
       options: Options::default(),
       needs_restart: false,
       size_bytes: None,

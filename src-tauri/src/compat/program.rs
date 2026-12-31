@@ -212,9 +212,7 @@ impl Programs {
       verify_checksum_async(&partial, ChecksumKind::Sha256, &archive.checksum).await
     {
       let _ = fs::remove_file(&partial);
-      return Err(
-        Failure::new(FailureKind::Network, "The download was damaged. Try again.").detail(error),
-      );
+      return Err(Failure::other("The download was damaged. Try again.").detail(error));
     }
     let installed = folder.join(version);
     tauri::async_runtime::spawn_blocking(move || {

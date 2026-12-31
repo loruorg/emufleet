@@ -1,17 +1,21 @@
 //! Setup: the program, and the Android files that BareAPK gets from Google.
 
+use super::abi;
 use super::calls::{self, Platform, SetupEvent};
+use super::driver::Driver;
 use super::engine::{Engine, blocking, lock};
 use super::host::Change;
 use super::model::{Failure, FailureKind, Licence, Setup, Stage, Status};
 use super::program::{self, Programs, pins};
+use super::work::Work;
 use crate::sdk::installer::{CancellationToken, format_bytes, free_space_bytes};
 use crate::sdk::repository::fetch_main_manifest;
 use crate::sdk::throttle::Throttle;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 const LICENSE_ID: &str = "android-sdk-license";
 /// Left free on the disk after setup.
@@ -24,9 +28,15 @@ const RATE_OVER: Duration = Duration::from_secs(1);
 #[derive(Debug, Default)]
 pub struct Job {
   state: Mutex<Setup>,
-  cancel: Mutex<Option<CancellationToken>>,
+  /// The task that runs. Held while it begins and ends, so nobody asks a task
+  /// that is about to go.
+  pub(super) work: Mutex<Option<Work>>,
+  /// Entries that the windows show as "setting up".
+  pub(super) told: Mutex<HashSet<String>>,
+  /// Counts the changes of what apps wait for.
+  pub(super) changes: watch::Sender<u64>,
   /// Kept once they are installed.
-  platform: Mutex<Option<Platform>>,
+  pub(super) platform: Mutex<Option<Platform>>,
   /// Held during a download of the program.
   installing: tokio::sync::Mutex<()>,
 }
@@ -98,6 +108,24 @@ impl Meter {
   }
 }
 
+/// How far the work is, for the windows.
+#[derive(Debug, Default)]
+pub struct Steps(Mutex<(Meter, Throttle)>);
+
+impl Steps {
+  /// The step to tell, or `None` when the last one was a moment ago.
+  fn at(&self, stage: Stage, done: u64, total: u64) -> Option<Setup> {
+    let mut steps = lock(&self.0);
+    let is_new = steps.0.stage != Some(stage);
+    let step = steps.0.at(Instant::now(), stage, done, total);
+    (steps.1.due() || is_new || done == total).then_some(step)
+  }
+
+  pub fn interrupt(&self) -> Setup {
+    lock(&self.0).0.interrupt()
+  }
+}
+
 impl Engine {
   pub async fn status(self: &Arc<Self>) -> Status {
     let obstacle = program::obstacle();
@@ -162,7 +190,7 @@ impl Engine {
   }
 
   /// The Android files, as BareAPK sees them.
-  async fn platform(&self) -> Result<Platform, Failure> {
+  pub(super) async fn platform(&self) -> Result<Platform, Failure> {
     if let Some(platform) = lock(&self.setup.platform).clone() {
       return Ok(platform);
     }
@@ -199,106 +227,94 @@ impl Engine {
     })
   }
 
-  fn report(&self, setup: Setup) {
+  pub(super) fn report(&self, setup: Setup) {
     *lock(&self.setup.state) = setup.clone();
     if let Some(host) = self.host() {
       host.tell(Change::Setup(setup));
     }
   }
 
-  /// Get what is missing. It answers at once, and events tell the rest.
-  pub fn start_setup(
+  /// One round of the work: get everything that is missing now.
+  pub(super) async fn set_up(
     self: &Arc<Self>,
-    accept_licence: bool,
-    abi: Option<String>,
-  ) -> Result<(), Failure> {
-    if let Some(obstacle) = program::obstacle() {
-      return Err(obstacle);
-    }
-    if !accept_licence {
-      return Err(Failure::other(
-        "Accept Google's license first. The Android files come with it.",
-      ));
-    }
-    let cancel = CancellationToken::new();
-    {
-      let mut state = lock(&self.setup.state);
-      if matches!(*state, Setup::Running { .. }) {
-        return Ok(());
-      }
-      *state = Setup::Running {
-        stage: Stage::Program,
-        done: 0,
-        total: 0,
-        rate: None,
-        offline: false,
-      };
-      *lock(&self.setup.cancel) = Some(cancel.clone());
-    }
-    self.report(self.setup.state());
-    let engine = self.clone();
-    tauri::async_runtime::spawn(async move {
-      let result = engine.set_up(&cancel, abi.as_deref()).await;
-      lock(&engine.setup.cancel).take();
-      match result {
-        Ok(platform) => {
-          engine.keep_platform(&platform);
-          engine.clear_failures(&platform);
-          engine.report(Setup::Done);
-          engine.fill_in().await;
-        }
-        Err(failure) if failure.kind == FailureKind::Cancelled => engine.report(Setup::Idle),
-        Err(failure) => {
-          log::warn!("setup has failed: {failure} ({:?})", failure.detail);
-          engine.report(Setup::Failed { failure });
-        }
-      }
-    });
-    Ok(())
-  }
-
-  /// Stop setup. The next one goes on where this one stopped.
-  pub fn cancel_setup(&self) {
-    if let Some(cancel) = lock(&self.setup.cancel).as_ref() {
-      cancel.cancel();
-    }
-  }
-
-  async fn set_up(
-    &self,
     cancel: &CancellationToken,
-    abi: Option<&str>,
-  ) -> Result<Platform, Failure> {
-    let meter = Mutex::new((Meter::default(), Throttle::default()));
-    let progress = |stage: Stage, done: u64, total: u64| {
-      let step = {
-        let mut meter = lock(&meter);
-        let is_new = meter.0.stage != Some(stage);
-        let step = meter.0.at(Instant::now(), stage, done, total);
-        (meter.1.due() || is_new || done == total).then_some(step)
-      };
-      if let Some(step) = step {
-        self.report(step);
-      }
-    };
+    steps: &Steps,
+  ) -> Result<(), Failure> {
+    let is_stopped = || cancel.is_cancelled() || self.library.wish().is_none();
+    let stopped = || Failure::cancelled("The download was stopped.");
+    if is_stopped() {
+      return Err(stopped());
+    }
     self
-      .install_program(cancel, |done, total| progress(Stage::Program, done, total))
+      .install_program(cancel, |done, total| {
+        self.step(steps, Stage::Program, done, total);
+      })
       .await?;
     let driver = self.driver().await?;
-    let platform = calls::platform(&driver, abi).await?;
-    if platform.installed {
-      return Ok(platform);
+    // Names and pictures need no download, and the processor types of the
+    // apps count for it.
+    self.fill_in().await;
+    let mut platform = calls::platform(&driver, None).await?;
+    let mut asked: Vec<&'static str> = Vec::new();
+    let mut is_first = true;
+    loop {
+      let mut there = platform.abis.clone();
+      if platform.installed {
+        self.has(&platform);
+      } else {
+        // It comes with the files.
+        there.push(abi::FIRST.to_string());
+      }
+      let abi = self.next_abi(&there, &asked);
+      if platform.installed && abi.is_none() {
+        return Ok(());
+      }
+      if !platform.installed && !is_first {
+        return Err(Failure::other(
+          "The Android files are not complete after the download. Try again.",
+        ));
+      }
+      // A cancel until here has nothing to stop at BareAPK.
+      if is_stopped() {
+        return Err(stopped());
+      }
+      asked.extend(abi);
+      platform = self.download(&driver, abi, cancel, steps).await?;
+      is_first = false;
     }
+  }
+
+  /// Apps can start with these files.
+  fn has(&self, platform: &Platform) {
+    self.keep_platform(platform);
+    self.clear_failures(platform);
+    self.tell_setting_up();
+  }
+
+  fn step(&self, steps: &Steps, stage: Stage, done: u64, total: u64) {
+    if let Some(step) = steps.at(stage, done, total) {
+      self.report(step);
+    }
+  }
+
+  /// Get the Android files, or the libraries for one more processor type.
+  async fn download(
+    &self,
+    driver: &Driver,
+    abi: Option<&str>,
+    cancel: &CancellationToken,
+    steps: &Steps,
+  ) -> Result<Platform, Failure> {
     let android = pins().android;
-    let download = platform.download_size.unwrap_or(android.download);
-    self.check_space(download + android.installed).await?;
-    // A cancel until here has nothing to stop at BareAPK.
+    let size = calls::platform(driver, abi).await?.download_size;
+    self
+      .check_space(size.unwrap_or(android.download) + android.installed)
+      .await?;
     if cancel.is_cancelled() {
       return Err(Failure::cancelled("The download was stopped."));
     }
-
     let (sender, mut events) = mpsc::unbounded_channel::<Value>();
-    let setup = calls::setup(&driver, abi, sender);
+    let setup = calls::setup(driver, abi, sender);
     tokio::pin!(setup);
     let mut is_stopped = false;
     loop {
@@ -307,13 +323,10 @@ impl Engine {
         biased;
         result = &mut setup => return result,
         Some(event) = events.recv() => match serde_json::from_value(event) {
-          Ok(SetupEvent::Download { done, total }) => progress(Stage::Download, done, total),
-          Ok(SetupEvent::Verify { done, total }) => progress(Stage::Verify, done, total),
-          Ok(SetupEvent::Unpack { done, total }) => progress(Stage::Unpack, done, total),
-          Ok(SetupEvent::Interrupted) => {
-            let step = lock(&meter).0.interrupt();
-            self.report(step);
-          }
+          Ok(SetupEvent::Download { done, total }) => self.step(steps, Stage::Download, done, total),
+          Ok(SetupEvent::Verify { done, total }) => self.step(steps, Stage::Verify, done, total),
+          Ok(SetupEvent::Unpack { done, total }) => self.step(steps, Stage::Unpack, done, total),
+          Ok(SetupEvent::Interrupted) => self.report(steps.interrupt()),
           // The other setup downloads the same files. Its steps are not ours,
           // so they stay out of the meter.
           Ok(SetupEvent::Waiting) => self.report(Setup::Running {
@@ -323,7 +336,7 @@ impl Engine {
             rate: None,
             offline: false,
           }),
-          Ok(SetupEvent::Prepare) => progress(Stage::Prepare, 0, 0),
+          Ok(SetupEvent::Prepare) => self.step(steps, Stage::Prepare, 0, 0),
           Ok(SetupEvent::Finished { warning }) => {
             if let Some(warning) = warning {
               log::warn!("setup: {warning}");
@@ -333,7 +346,7 @@ impl Engine {
           Err(error) => log::warn!("a step of setup cannot be read: {error}"),
         },
         () = cancel.cancelled(), if !is_stopped => {
-          is_stopped = calls::cancel_setup(&driver).await?;
+          is_stopped = calls::cancel_setup(driver).await?;
           if !is_stopped {
             // BareAPK has not begun yet. Ask again.
             tokio::time::sleep(ASK_AGAIN).await;

@@ -71,6 +71,9 @@ pub struct Inspected {
   signers: Option<Vec<String>>,
   #[serde(default)]
   lineage: Vec<String>,
+  /// The processor types that it has machine code for.
+  #[serde(default)]
+  pub abis: Option<Vec<String>>,
 }
 
 impl Inspected {
