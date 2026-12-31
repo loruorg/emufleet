@@ -61,7 +61,7 @@ export function ProblemSheet() {
 
 function Problem({ problem }: { problem: CompatProblem }) {
   const { t } = useTranslation();
-  const { openDevice, show } = useShell();
+  const { openDevice, show, sdk } = useShell();
   const app = useCompatApp(problem.appId);
   const devices = useDevices();
   const [picking, setPicking] = useState(false);
@@ -89,7 +89,8 @@ function Problem({ problem }: { problem: CompatProblem }) {
     }
     done();
     if (devices.length === 1) void openOnDevice(app, devices[0].id, openDevice);
-    else show("create", STEP_SCREEN.form);
+    else if (sdk?.ready) show("create", STEP_SCREEN.form);
+    else openSetup({ for: "emulator" });
   };
   const emulator = (tone: "solid" | "soft") => (
     <Pill
