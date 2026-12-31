@@ -39,8 +39,8 @@ It sends no telemetry.
 - Price: free, under the MIT license. There is no paid plan, trial, ad or
   account.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
-  Scoop or Nix. Then drop an APK on the window. One button gets the Android
-  files, and the app opens.
+  Scoop or Nix. Then drop an APK on the window. EmuFleet gets the
+  Android files and opens the app.
 - Main difference: an app starts without an emulator, Android Studio, Java or
   SDK setup. Scripts and AI agents get a local HTTP API and an MCP server with
   71 tools.
@@ -66,8 +66,8 @@ EmuFleet then offers to open the app in an emulator.
 Web pages with scripts inside an app need Chrome, Chromium, Edge or Brave on the
 computer.
 
-The first app needs the Android files from Google once, about 700 MB. You can
-choose the app before the download, and it opens when setup is done.
+The first app needs the Android files from Google once, about 700 MB. The
+download starts when you drop the app, and the app opens when they are here.
 
 ## One click to a running emulator
 

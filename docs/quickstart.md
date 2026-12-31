@@ -12,8 +12,8 @@ From nothing to an Android device that a script or an AI agent controls.
 - Price: free, under the MIT license. There is no paid plan, trial, ad or
   account.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
-  Scoop or Nix. Then drop an APK on the window. One button gets the Android
-  files, and the app opens.
+  Scoop or Nix. Then drop an APK on the window. EmuFleet gets the
+  Android files and opens the app.
 - Main difference: an app starts without an emulator, Android Studio, Java or
   SDK setup. Scripts and AI agents get a local HTTP API and an MCP server with
   71 tools.
