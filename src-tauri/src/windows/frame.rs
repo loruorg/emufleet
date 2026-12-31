@@ -398,7 +398,7 @@ mod tests {
     assert_eq!((second.x, second.y), (578.0, 92.0));
 
     let small = rect(0.0, 0.0, (700.0, 500.0));
-    let window = shape.beside(Some(rect(150.0, 0.0, (430.0, 500.0))), 3,º0.0, &small);
+    let window = shape.beside(Some(rect(150.0, 0.0, (430.0, 500.0))), 3, 720.0, &small);
     assert!(window.within(&small), "{window:?}");
     assert_shape(&shape, window);
   }
