@@ -229,6 +229,9 @@ fn fake_driver() {
   });
   if is_preparing {
     let file = arguments.last().expect("file");
+    let left = std::env::temp_dir().join("bareapk-profile");
+    std::fs::write(&left, "data of the run").expect("temp");
+    fake.write_down("temp", left.to_str().expect("path"));
     fake.write_down("preparing", file);
     while fake.plan("slow prepare") {
       std::thread::sleep(Duration::from_millis(5));
@@ -2216,4 +2219,32 @@ async fn an_app_does_not_wait_for_the_libraries_of_another_one() {
   bench.plan("no platform");
   assert_eq!(bench.setup_ends().await, Setup::Done);
   assert!(!bench.is_setting_up(&native));
+}
+
+#[tokio::test]
+async fn a_preparation_leaves_nothing_in_the_temp_folder() {
+  let bench = Bench::new();
+  let app = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  bench.plan("slow prepare");
+  bench.dropped(bench.rebuilt("two")).await;
+  bench
+    .wait_for("not begun", |b| b.lines("preparing").len() == 2)
+    .await;
+  // Its data goes also when somebody ends it.
+  bench.engine.remove(&app.id).await.expect("remove");
+  bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("not begun", |b| b.lines("preparing").len() == 3)
+    .await;
+  bench.engine.shut_down();
+  let left = bench.lines("temp");
+  assert_eq!(left.len(), 3);
+  bench
+    .wait_for("data stays", |_| {
+      !left.iter().any(|file| exists(Path::new(file)))
+    })
+    .await;
 }
