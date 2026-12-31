@@ -182,11 +182,6 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
     "the first one went with its copy",
   )?;
   engine.remove(&app.id).await.map_err(said("remove"))?;
-  // A browser of the app can write once more, and is looked after.
-  let deadline = Instant::now() + Duration::from_secs(8);
-  while root.join("profiles").join(&app.package).exists() && Instant::now() < deadline {
-    tokio::time::sleep(Duration::from_millis(100)).await;
-  }
   for area in ["apps", "profiles"] {
     check(
       !root.join(area).join(&app.package).exists(),
@@ -233,7 +228,16 @@ async fn every_app_can_be_added_opened_kept_doubled_and_removed() {
     out.display()
   );
   let library = engine.apps().await.expect("apps");
+  // Nothing of an app may write its data once more.
+  tokio::time::sleep(Duration::from_secs(10)).await;
+  let profiles = std::fs::read_dir(out.join("compat").join("profiles"));
+  let left: Vec<_> = profiles
+    .expect("profiles")
+    .flatten()
+    .map(|entry| entry.file_name())
+    .collect();
   engine.shut_down();
+  assert!(left.is_empty(), "data came back: {left:?}");
   assert_eq!(faults, 0);
   assert_eq!(library, []);
 }
