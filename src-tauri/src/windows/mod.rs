@@ -137,6 +137,10 @@ pub fn open_device(app: &AppHandle, device: &Device, start: bool) -> Result<(), 
   }
   let built = build_device(app, &label, device);
   if let Err(error) = built {
+    // It can exist and be hidden still.
+    if let Some(window) = app.get_webview_window(&label) {
+      let _ = window.destroy();
+    }
     pending_starts().remove(&label);
     place::forget(&label);
     return Err(format!(
