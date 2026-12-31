@@ -33,7 +33,7 @@ Download what Android apps need to run on this computer, about 700 MB from Googl
 
 ### add_computer_app
 
-Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version updates the app and keeps its data. outcome is added, updated or exists.
+Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app and keeps its data. outcome is added, updated or exists.
 
 | Argument | Type and meaning |
 |---|---|
