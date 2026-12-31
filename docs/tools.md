@@ -431,6 +431,7 @@ Give a device a folder of this computer. In Android it is /sdcard/Computer, and 
 |---|---|
 | `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
 | `confirm` | boolean. Yes to what the message asks: copy a very large folder, or copy the files back after the folder became empty. |
+| `delete_in_android` | boolean. The folder is empty on purpose: delete its files in Android too. |
 | `path` | string or null. Absolute path of a folder, or null for no folder. |
 
 ## Shell and logs
