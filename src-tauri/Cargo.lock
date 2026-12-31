@@ -1349,6 +1349,7 @@ dependencies = [
  "dirs",
  "futures-util",
  "getrandom 0.4.4",
+ "gtk",
  "http-body-util",
  "hyper",
  "hyper-util",

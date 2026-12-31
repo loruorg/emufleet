@@ -78,6 +78,8 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
   };
 
   const streams = new Map<string, { channel: Channel<unknown>; seq: number }>();
+  /** The devices that lie on their side. */
+  const turned = new Set<string>();
 
   backend.emitStatus = (device: Device) => {
     const event: DeviceStatusEvent = {
@@ -319,10 +321,6 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
       backend.emitStatus(device);
       return null;
     },
-    device_window_target: () => ({
-      deviceId: params.get("device") ?? "checkout",
-      start: false,
-    }),
     start_device_stream: (args) => {
       const id = String(args?.deviceId);
       const channel = args?.channel as Channel<unknown>;
@@ -339,6 +337,11 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
       return null;
     },
     set_stream_rate: () => null,
+    rotate_device: (args) => {
+      const id = String(args?.deviceId);
+      if (!turned.delete(id)) turned.add(id);
+      return null;
+    },
   };
 
   /** Send the device's screen, then keep the stream alive. */
@@ -349,22 +352,31 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
     const preset =
       PRESETS.find((p) => p.id === device?.preset_id) ?? PRESETS[0];
     const scale = Math.min(1, 640 / preset.width);
-    const width = Math.round(preset.width * scale);
-    const height = Math.round(preset.height * scale);
+    const upright = {
+      width: Math.round(preset.width * scale),
+      height: Math.round(preset.height * scale),
+    };
     const kinds = ART[id] ?? ["home"];
     let turn = 0;
     while (streams.get(id) === stream) {
       const kind: ArtKind = kinds[turn % kinds.length];
+      const sideways = turned.has(id);
+      const width = sideways ? upright.height : upright.width;
+      const height = sideways ? upright.width : upright.height;
+      const source = sideways
+        ? { width: preset.height, height: preset.width }
+        : preset;
       const png = await drawScreen(kind, width, height);
       if (streams.get(id) !== stream) return;
       stream.seq += 1;
-      send(stream, frame(stream.seq, "png", width, height, preset, png));
+      send(stream, frame(stream.seq, "png", width, height, source, png));
       // Unchanged frames, so the picture is not marked stale.
       for (let i = 0; i < 12; i += 1) {
         await sleep(500);
         if (streams.get(id) !== stream) return;
+        if (turned.has(id) !== sideways) break;
         stream.seq += 1;
-        send(stream, frame(stream.seq, "unchanged", 0, 0, preset));
+        send(stream, frame(stream.seq, "unchanged", 0, 0, source));
       }
       turn += 1;
     }

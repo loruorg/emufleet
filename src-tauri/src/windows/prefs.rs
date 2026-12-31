@@ -1,6 +1,7 @@
-//! What each device window keeps between runs: pinned on top, and full
-//! screen. In `device-windows.json` beside `config.json`, by device id.
+//! What each device window keeps between runs: pinned on top, full screen, and
+//! its place. In `device-windows.json` beside `config.json`, by device id.
 
+use super::frame::Place;
 use crate::store::atomic_json;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -18,9 +19,32 @@ pub struct WindowPrefs {
   pub full_screen: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+struct Kept {
+  #[serde(flatten)]
+  prefs: WindowPrefs,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  place: Option<Place>,
+}
+
 struct Store {
   path: PathBuf,
-  prefs: BTreeMap<String, WindowPrefs>,
+  windows: BTreeMap<String, Kept>,
+}
+
+impl Store {
+  /// Change what one window keeps, and write the file. A window with the
+  /// defaults is not stored.
+  fn change(&mut self, device_id: &str, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
+    let mut kept = self.windows.get(device_id).copied().unwrap_or_default();
+    change(&mut kept);
+    if kept == Kept::default() {
+      self.windows.remove(device_id);
+    } else {
+      self.windows.insert(device_id.to_string(), kept);
+    }
+    atomic_json::write_json(&self.path, &self.windows)
+  }
 }
 
 fn store() -> MutexGuard<'static, Store> {
@@ -28,15 +52,15 @@ fn store() -> MutexGuard<'static, Store> {
   STORE
     .get_or_init(|| {
       let path = crate::paths::config_dir().join("device-windows.json");
-      let (prefs, warning) =
-        atomic_json::load_json::<BTreeMap<String, WindowPrefs>>(&path, &atomic_json::now_stamp())
+      let (windows, warning) =
+        atomic_json::load_json::<BTreeMap<String, Kept>>(&path, &atomic_json::now_stamp())
           .into_parts();
       if let Some(warning) = warning {
         log::error!("device-windows.json {warning}");
       }
       Mutex::new(Store {
         path,
-        prefs: prefs.unwrap_or_default(),
+        windows: windows.unwrap_or_default(),
       })
     })
     .lock()
@@ -52,18 +76,30 @@ pub fn device_of_label(label: &str) -> Result<&str, String> {
 
 /// What a device's window keeps.
 pub fn get(device_id: &str) -> WindowPrefs {
-  store().prefs.get(device_id).copied().unwrap_or_default()
+  store()
+    .windows
+    .get(device_id)
+    .map(|kept| kept.prefs)
+    .unwrap_or_default()
 }
 
-/// Keep a device window's choices. A window with the defaults is not stored.
+/// Keep a device window's choices.
 pub fn put(device_id: &str, prefs: WindowPrefs) -> Result<(), String> {
+  store().change(device_id, |kept| kept.prefs = prefs)
+}
+
+/// Where a device's window was, and how large.
+pub fn place(device_id: &str) -> Option<Place> {
+  store().windows.get(device_id).and_then(|kept| kept.place)
+}
+
+/// Keep where a device's window is.
+pub fn put_place(device_id: &str, place: Place) -> Result<(), String> {
   let mut store = store();
-  if prefs == WindowPrefs::default() {
-    store.prefs.remove(device_id);
-  } else {
-    store.prefs.insert(device_id.to_string(), prefs);
+  if store.windows.get(device_id).and_then(|kept| kept.place) == Some(place) {
+    return Ok(());
   }
-  atomic_json::write_json(&store.path, &store.prefs)
+  store.change(device_id, |kept| kept.place = Some(place))
 }
 
 /// Give a window the choices. Full screen first: on macOS a window that
@@ -118,6 +154,30 @@ mod tests {
     put(id, pinned).expect("put");
     assert_eq!(get(id), pinned);
     put(id, WindowPrefs::default()).expect("reset");
-    assert!(!store().prefs.contains_key(id));
+    assert!(!store().windows.contains_key(id));
+  }
+
+  #[test]
+  fn a_choice_and_a_place_do_not_replace_each_other() {
+    let id = "prefs-test-place";
+    let spot = Place {
+      x: 400.0,
+      y: 300.0,
+      long: 720.0,
+    };
+    put_place(id, spot).expect("place");
+    put(
+      id,
+      WindowPrefs {
+        pinned: true,
+        full_screen: false,
+      },
+    )
+    .expect("put");
+    assert_eq!(place(id), Some(spot));
+    assert!(get(id).pinned);
+
+    let old: Kept = serde_json::from_str(r#"{"pinned":true,"fullScreen":false}"#).expect("old");
+    assert!(old.prefs.pinned && old.place.is_none());
   }
 }

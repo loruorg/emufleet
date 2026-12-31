@@ -12,7 +12,11 @@ import { EditorPanel } from "@/components/keymap/editor-panel";
 import { useKeymapEditor } from "@/components/keymap/editor-state";
 import { GameBar } from "@/components/keymap/game-bar";
 import { KeyHints } from "@/components/keymap/hints";
-import { useEditing, useKeymaps } from "@/components/keymap/store";
+import {
+  useEditing,
+  useGameControls,
+  useKeymaps,
+} from "@/components/keymap/store";
 import { useKeymap } from "@/components/keymap/use-keymap";
 import { MacroGlass } from "@/components/macros/glass";
 import { PendingMark } from "@/components/motion/pending-mark";
@@ -62,11 +66,25 @@ interface LiveDeviceProps {
   busy: boolean;
   onStart: () => void;
   /**
-   * Fill the parent in both directions: the screen takes the largest size
-   * that fits, at any window size and turn. The parent must give a height.
-   * Default: the width of the column, at the height the setting asks for.
+   * The screen alone, for a window that is only the screen: it fills its
+   * parent, which has the shape and the corners. Without a frame, and with
+   * only the notes that need an answer, on the glass. The screen takes the
+   * keyboard by itself.
    */
-  fill?: boolean;
+  bare?: boolean;
+}
+
+/**
+ * Width over height of the device's screen: of the picture, else of the
+ * model. `null` while neither is known.
+ */
+export function useScreenRatio(
+  deviceId: string,
+  preset: DevicePreset | undefined,
+): number | null {
+  const { width, height } = useTileStream(deviceId);
+  if (width > 0 && height > 0) return width / height;
+  return preset ? preset.width / preset.height : null;
 }
 
 export function LiveDevice({
@@ -75,7 +93,7 @@ export function LiveDevice({
   ladder,
   busy,
   onStart,
-  fill = false,
+  bare = false,
 }: LiveDeviceProps) {
   const { t } = useTranslation();
   const settings = useAppSettings();
@@ -104,33 +122,34 @@ export function LiveDevice({
     keymap.package,
     keymap.profile,
   );
-  const { settings: keymapSettings, profiles: keymapProfiles } = useKeymaps();
-  // The bar shows once game controls are in use here: on now, or a profile
-  // that can apply to this device.
-  const gameBar =
-    keymap.on ||
-    keymapProfiles.some(
-      (profile) => profile.deviceId === null || profile.deviceId === device.id,
-    );
+  const { settings: keymapSettings } = useKeymaps();
+  const gameBar = useGameControls(device.id);
   const landscape = ratio > 1;
   const frameHeight = settings.deviceFullHeight ? FULL_HEIGHT : FRAME_HEIGHT;
 
   useLivePicture(device.id, live, stream.hasPicture, reduced);
   const hasPoster = usePoster(device, stream.hasPicture, poster);
-  useTurn(frame, landscape, reduced);
+  useTurn(frame, landscape, reduced || bare);
+  useKeyboard(glass, bare && armed);
   useFollowScreen(device.id, armed && stream.streaming);
 
   const held = (
     <div
       ref={frame}
       data-device-frame={device.id}
-      className="device-arrive dark bg-panel relative rounded-[2.25rem] p-2 shadow-[0_30px_60px_-30px_var(--cast-far)]"
-      style={{
-        // The frame adds 1rem around the glass in each direction.
-        width: fill
-          ? `min(100cqw, calc((100cqh - 1rem) * ${ratio} + 1rem))`
-          : `min(100%, calc(${frameHeight} * ${ratio} + 1rem))`,
-      }}
+      className={
+        bare
+          ? "relative h-full rounded-[inherit]"
+          : "device-arrive dark bg-panel relative rounded-[2.25rem] p-2 shadow-[0_30px_60px_-30px_var(--cast-far)]"
+      }
+      style={
+        bare
+          ? undefined
+          : {
+              // The frame adds 1rem around the glass in each direction.
+              width: `min(100%, calc(${frameHeight} * ${ratio} + 1rem))`,
+            }
+      }
     >
       <div
         ref={glass}
@@ -142,6 +161,8 @@ export function LiveDevice({
             : t("phone.device.screen", { name: device.display_name })
         }
         aria-describedby={captured ? `${device.id}-captured` : undefined}
+        // In its own window the screen has the keyboard all the time.
+        data-focus-ring={bare ? "none" : undefined}
         onFocus={() => setCaptured(armed)}
         onBlur={() => {
           setCaptured(false);
@@ -167,10 +188,11 @@ export function LiveDevice({
           if (keymap.onKeyUp(event)) event.stopPropagation();
         }}
         className={cn(
-          "bg-ground relative w-full touch-none overflow-hidden rounded-[1.75rem] outline-none select-none",
-          armed && "cursor-crosshair",
+          "bg-ground relative w-full touch-none overflow-hidden outline-none select-none",
+          bare ? "h-full rounded-[inherit]" : "rounded-[1.75rem]",
+          armed && !bare && "cursor-crosshair",
         )}
-        style={{ aspectRatio: `${width} / ${height}` }}
+        style={bare ? undefined : { aspectRatio: `${width} / ${height}` }}
       >
         <canvas ref={poster} className="absolute inset-0 h-full w-full" />
         <canvas ref={live} className="absolute inset-0 h-full w-full" />
@@ -190,9 +212,15 @@ export function LiveDevice({
                 <Power className="size-8" weight={2} />
               )}
             </button>
-            <p className="text-muted text-sm">
-              {busy ? t("phone.fleet.starting") : t("phone.device.tapToStart")}
-            </p>
+            {bare ? (
+              <DeviceError device={device} />
+            ) : (
+              <p className="text-muted text-sm">
+                {busy
+                  ? t("phone.fleet.starting")
+                  : t("phone.device.tapToStart")}
+              </p>
+            )}
           </div>
         ) : null}
 
@@ -229,20 +257,32 @@ export function LiveDevice({
         {editing && armed ? <EditorOverlay editor={editor} /> : null}
         <PausedVeil device={device} />
 
-        {captured ? <CaptureRing reduced={reduced} /> : null}
+        {captured && !bare ? <CaptureRing reduced={reduced} /> : null}
         {armed ? <MacroGlass deviceId={device.id} /> : null}
+        {bare && armed ? (
+          <BareNotes
+            stale={stale}
+            noControls={keymap.on && !keymap.profile && keymap.package !== null}
+          />
+        ) : null}
       </div>
     </div>
   );
 
+  if (bare) {
+    return (
+      <>
+        {held}
+        <p id={`${device.id}-captured`} aria-live="polite" className="sr-only">
+          {captured ? t("phone.device.captured") : ""}
+        </p>
+      </>
+    );
+  }
+
   const game = armed ? (
     editing ? (
-      <div
-        className={cn(
-          "flex w-full justify-center",
-          fill && "max-h-[45dvh] shrink-0 overflow-y-auto",
-        )}
-      >
+      <div className="flex w-full justify-center">
         <EditorPanel
           deviceId={device.id}
           pkg={keymap.package}
@@ -269,22 +309,37 @@ export function LiveDevice({
     </>
   );
 
-  if (fill) {
-    return (
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 px-4 pt-1">
-        <div className="grid min-h-0 w-full flex-1 place-items-center [container-type:size]">
-          {held}
-        </div>
-        {below}
-      </div>
-    );
-  }
   return (
     <div className="flex flex-col items-center gap-3 px-5 pb-5">
       {held}
       {below}
     </div>
   );
+}
+
+/** Give the screen the keyboard, unless another control has it. */
+function useKeyboard(
+  glass: React.RefObject<HTMLDivElement | null>,
+  active: boolean,
+) {
+  useEffect(() => {
+    if (!active) return;
+    const take = () => {
+      const focused = document.activeElement;
+      if (!focused || focused === document.body) {
+        glass.current?.focus({ preventScroll: true });
+      }
+    };
+    take();
+    // A control that goes away (a menu) leaves the focus on the page.
+    const onOut = () => window.setTimeout(take);
+    window.addEventListener("focus", take);
+    document.addEventListener("focusout", onOut);
+    return () => {
+      window.removeEventListener("focus", take);
+      document.removeEventListener("focusout", onOut);
+    };
+  }, [glass, active]);
 }
 
 /** How often the view asks which way the guest screen draws. */
@@ -538,6 +593,33 @@ function GlassNote({
     >
       <p className="text-muted flex flex-col items-center gap-3 text-sm text-pretty">
         {children}
+      </p>
+    </div>
+  );
+}
+
+/** On a bare screen: what is wrong with the picture or with the controls. */
+function BareNotes({
+  stale,
+  noControls,
+}: {
+  stale: boolean;
+  noControls: boolean;
+}) {
+  const { t } = useTranslation();
+  const note = stale
+    ? t("phone.device.stale")
+    : noControls
+      ? t("keymap.bar.noProfile")
+      : null;
+  if (!note) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3">
+      <p
+        role="status"
+        className="bg-ground text-ink rounded-lg px-3 py-2 text-center text-xs text-pretty"
+      >
+        {note}
       </p>
     </div>
   );

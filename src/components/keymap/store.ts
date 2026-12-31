@@ -83,6 +83,21 @@ export function useEditing(deviceId: string): boolean {
   );
 }
 
+/**
+ * True once game controls are in use on a device: on now, or a profile that
+ * can apply to it.
+ */
+export function useGameControls(deviceId: string): boolean {
+  const on = useControlsOn(deviceId);
+  const { profiles } = useKeymaps();
+  return (
+    on ||
+    profiles.some(
+      (profile) => profile.deviceId === null || profile.deviceId === deviceId,
+    )
+  );
+}
+
 export function controlsOn(deviceId: string): boolean {
   return state.on.has(deviceId);
 }

@@ -38,6 +38,8 @@ export {
   ExitFullScreen,
   FullScreen,
   Link,
+  Minimize,
+  More,
   Pause,
   Pin,
   Shake,

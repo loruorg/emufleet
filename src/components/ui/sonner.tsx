@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { useTheme } from "@/components/theme-provider";
@@ -7,6 +8,8 @@ import { useTheme } from "@/components/theme-provider";
 /** Over the 68px tab bar, with a 12px gap. */
 const BOTTOM = 80;
 const SIDE = 12;
+/** In a device window: over the screen, left of the strip of buttons. */
+const DEVICE_WINDOW = { bottom: 16, left: 16, right: 72 };
 
 /**
  * Toasts rise from the bottom, over the tab bar, as rounded slabs on the
@@ -26,13 +29,16 @@ const SIDE = 12;
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedTheme = "dark" } = useTheme();
+  const offset = usePathname().startsWith("/device")
+    ? DEVICE_WINDOW
+    : { bottom: BOTTOM, left: SIDE, right: SIDE };
 
   return (
     <Sonner
       theme={resolvedTheme as ToasterProps["theme"]}
       position="bottom-center"
-      offset={{ bottom: BOTTOM, left: SIDE, right: SIDE }}
-      mobileOffset={{ bottom: BOTTOM, left: SIDE, right: SIDE }}
+      offset={offset}
+      mobileOffset={offset}
       gap={8}
       visibleToasts={3}
       swipeDirections={["bottom", "left", "right"]}
