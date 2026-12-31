@@ -82,7 +82,7 @@
       "dismiss": "Dismiss",
       "installed": "Installed on this computer",
       "unsupported": "Google publishes no download of this image for this computer.",
-      "licenceFirst": "Accept the licence to download"
+      "licenceFirst": "Accept the license to download"
     },
     "version": {
       "subtitle_one": "{{count}} image · {{installed}} installed",
@@ -155,13 +155,13 @@
       "reset": "Show all images"
     },
     "licences": {
-      "title": "Licences",
+      "title": "Licenses",
       "count": "{{accepted}} of {{total}} accepted",
       "unread": "Not read",
-      "pendingNote": "Gradle and Android Studio refuse an SDK with licences that are not accepted.",
-      "loading": "Reading the licences",
-      "error": "The licences could not be read",
-      "empty": "The repository declared no licences.",
+      "pendingNote": "Gradle and Android Studio refuse an SDK with licenses that are not accepted.",
+      "loading": "Reading the licenses",
+      "error": "The licenses could not be read",
+      "empty": "The repository declared no licenses.",
       "lead": "EmuFleet records an acceptance as a file in the SDK, as the Android tools read it.",
       "accepted": "Accepted",
       "notAccepted": "Not accepted",
@@ -169,12 +169,12 @@
       "packages_other": "Used by {{count}} packages"
     },
     "licence": {
-      "title": "Licence",
-      "gone": "This licence is not in the repository.",
+      "title": "License",
+      "gone": "This license is not in the repository.",
       "acceptedLine": "Accepted. The SDK records this hash:",
-      "pendingLine": "Not accepted. Read the licence, then accept it at the end.",
-      "text": "Licence text",
-      "confirm": "I have read this licence and accept it",
+      "pendingLine": "Not accepted. Read the license, then accept it at the end.",
+      "text": "License text",
+      "confirm": "I have read this license and accept it",
       "accept": "Accept",
       "accepting": "Recording",
       "revoke": "Withdraw acceptance",
@@ -236,7 +236,7 @@
       "installed": "Show installed system images",
       "updates": "Show system images with updates",
       "reread": "Reread the image catalogue",
-      "licences": "Review the SDK licences",
+      "licences": "Review the SDK licenses",
       "cancelAll": "Cancel every download"
     },
     "tools": {

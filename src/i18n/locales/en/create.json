@@ -136,8 +136,8 @@
         "minor": "Minor release",
         "extension": "SDK extension"
       },
-      "licenceFirst": "Accept its licence first. It opens in the library.",
-      "licenceFor": "Read the licence for {{name}}"
+      "licenceFirst": "Accept its license first. It opens in the library.",
+      "licenceFor": "Read the license for {{name}}"
     },
     "details": {
       "name": "Name",

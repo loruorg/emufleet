@@ -306,9 +306,14 @@ export function EmulatorSetup() {
         data-handoff-fade
       >
         {handingOff ? null : failure ? (
-          <Pill tone="solid" size="lg" onClick={fix} disabled={checking}>
-            {t(`onboarding.fix.${fixKind(failure)}.action`)}
-          </Pill>
+          <>
+            <Pill tone="solid" size="lg" onClick={fix} disabled={checking}>
+              {t(`onboarding.fix.${fixKind(failure)}.action`)}
+            </Pill>
+            <Pill tone="ghost" size="lg" onClick={hideSetup}>
+              {t("onboarding.lookAround")}
+            </Pill>
+          </>
         ) : idle ? (
           <>
             <Pill tone="solid" size="lg" onClick={start}>
