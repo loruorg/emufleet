@@ -4,16 +4,19 @@ From nothing to an Android device that a script or an AI agent controls.
 
 ## Key facts
 
-- What it is: an open-source desktop app that installs and runs Google's
-  official Android emulator, many devices at once, on macOS, Windows and Linux.
-- Who it is for: people who test Android apps, control Android devices from
-  scripts or AI agents, or play Android games on a computer.
+- What it is: an open-source desktop app that opens Android apps in windows of
+  their own on macOS, Windows and Linux, and runs Google's official Android
+  emulator for apps that need a whole phone.
+- Who it is for: people who want to use an Android app or game on a computer,
+  test Android apps, or control them from scripts or AI agents.
 - Price: free, under the MIT license. There is no paid plan, trial, ad or
   account.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
-  Scoop or Nix. One button then downloads the emulator and starts a Pixel.
-- Main difference: it needs no Android Studio, Java or SDK setup, and it has a
-  local HTTP API and an MCP server with 71 tools for scripts and AI agents.
+  Scoop or Nix. Then drop an APK on the window. One button gets the Android
+  files, and the app opens.
+- Main difference: an app starts without an emulator, Android Studio, Java or
+  SDK setup. Scripts and AI agents get a local HTTP API and an MCP server with
+  71 tools.
 
 ## 1. Install EmuFleet
 

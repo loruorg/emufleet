@@ -2,7 +2,7 @@
   <img src="public/brand/emufleet-app.svg" width="96" height="96" alt="EmuFleet icon">
   <h1>EmuFleet</h1>
   <p><strong>The free, open-source BlueStacks alternative.</strong><br>
-  Android apps and games on macOS, Windows and Linux, in Google's own emulator.</p>
+  Android apps in windows of their own on macOS, Windows and Linux.</p>
   <p>
     <a href="https://emufleet.com/download"><strong>Download</strong></a>
     &nbsp;·&nbsp; <a href="https://emufleet.com">Website</a>
@@ -24,32 +24,56 @@
   <img alt="A fleet at work: three synced phones replay a macro, a racing game runs on game controls, a tablet follows a GPS route and an AI client calls the MCP server" src="docs/assets/hero-light.gif">
 </picture>
 
-EmuFleet gets the official Android emulator and system images from Google,
-creates devices, and runs them from one phone-sized window. Map keys and a
-gamepad to touches, record macros, and run many devices at once. It sends no
-telemetry.
+Drop an APK on EmuFleet and the app opens like any other program, with no
+emulator to start. When an app needs a whole Android phone, EmuFleet runs
+Google's own emulator too, with game controls, macros and many devices at once.
+It sends no telemetry.
 
 ## Key facts
 
-- What it is: an open-source desktop app that installs and runs Google's
-  official Android emulator, many devices at once, on macOS, Windows and Linux.
-- Who it is for: people who test Android apps, control Android devices from
-  scripts or AI agents, or play Android games on a computer.
+- What it is: an open-source desktop app that opens Android apps in windows of
+  their own on macOS, Windows and Linux, and runs Google's official Android
+  emulator for apps that need a whole phone.
+- Who it is for: people who want to use an Android app or game on a computer,
+  test Android apps, or control them from scripts or AI agents.
 - Price: free, under the MIT license. There is no paid plan, trial, ad or
   account.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
-  Scoop or Nix. One button then downloads the emulator and starts a Pixel.
-- Main difference: it needs no Android Studio, Java or SDK setup, and it has a
-  local HTTP API and an MCP server with 71 tools for scripts and AI agents.
+  Scoop or Nix. Then drop an APK on the window. One button gets the Android
+  files, and the app opens.
+- Main difference: an app starts without an emulator, Android Studio, Java or
+  SDK setup. Scripts and AI agents get a local HTTP API and an MCP server with
+  71 tools.
 
-## One click to a running device
+## Android apps without an emulator
+
+[BareAPK](https://bareapk.com) runs the app as a normal program of your
+computer. There is no phone to boot.
+
+- The first tab is a home screen. One click opens an app, or brings its window
+  to the front.
+- Add an app by dropping an APK, its split APKs or an `.apks`, `.xapk` or
+  `.apkm` file anywhere on the window.
+- Give an app a folder of your computer. Android sees it as `Computer`.
+- "Make a copy" gives you the same app a second time with data of its own, for
+  a second account.
+- Each app has its own theme, sound, notifications, microphone and internet
+  access, which can go through one of your proxies or VPNs.
+
+Apps that need Google Play services or Play Integrity do not run this way.
+EmuFleet then offers to open the app in an emulator.
+
+The first app needs the Android files from Google once, about 700 MB. You can
+choose the app before the download, and it opens when setup is done.
+
+## One click to a running emulator
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/onboarding-dark.gif">
   <img align="right" width="300" alt="First run: one button downloads 1.93 GB, then a Pixel boots" src="docs/assets/onboarding-light.gif">
 </picture>
 
-The first launch shows what will download and how big it is. One button gets
+The Emulators tab shows what will download and how big it is. One button gets
 the emulator and a system image, creates a Pixel and boots it. You can look
 around while it downloads.
 
@@ -57,7 +81,8 @@ If your computer needs a fix first, EmuFleet tells you what to do: turn on
 virtualization, free some disk space, reconnect, or resume a download that
 stopped.
 
-After that, EmuFleet opens straight to your fleet.
+An emulator window is the bare Android screen with a strip of buttons beside
+it.
 
 <br clear="right">
 
@@ -91,8 +116,10 @@ After that, EmuFleet opens straight to your fleet.
 - Device controls: battery, network, cellular, calls and SMS, sensors, shake,
   rotation, fold posture, GPS position and routes, the webcam as a camera,
   snapshots, screenshots, screen recording, files, logcat and a shell.
-- Drop an APK to install it. Drop photos and videos to put them in the
-  gallery. Open a link or deep link on the device.
+- One folder of your computer for each emulator. It is `Computer` in Android,
+  and changes on either side are on the other side within seconds.
+- Drop an APK on an emulator to install it there. Drop photos and videos to
+  put them in the gallery. Open a link or deep link on the device.
 - Per-device routes through HTTP, HTTPS, SOCKS, Shadowsocks, VLESS, VMess,
   Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
 - A local API and MCP server with 71 tools for scripts and AI agents. One tap
