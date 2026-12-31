@@ -312,6 +312,7 @@ impl Engine {
         log::warn!("could not save why an app ended: {failure}");
       }
     }
+    self.live.over(id, attempt);
     self.tell(id);
     if let End::AtStart(told) = end {
       let _ = told.send(failure.map_or(Ok(()), Err));
@@ -353,6 +354,8 @@ impl Engine {
       _ => _ = self.live.gone(id, CLOSE_LIMIT).await,
     }
     self.end(&found, attempt, None);
+    // Somebody else can be at the end of it right now.
+    self.live.gone(id, Duration::from_secs(2)).await;
     Ok(())
   }
 

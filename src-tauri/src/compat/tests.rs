@@ -344,6 +344,12 @@ async fn an_app_opens_closes_and_opens_again() {
   bench.engine.close(&app.id).await.expect("close");
   let closed = bench.engine.app(&app.id).expect("app");
   assert_eq!((closed.state, closed.failure), (AppState::Stopped, None));
+  // The last event can come right after the answer.
+  let deadline = std::time::Instant::now() + WAIT;
+  while bench.states(&app.id).last() != Some(&AppState::Stopped) {
+    assert!(std::time::Instant::now() < deadline, "no last event");
+    tokio::time::sleep(Duration::from_millis(5)).await;
+  }
   assert_eq!(
     bench.states(&app.id),
     [

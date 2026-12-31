@@ -29,6 +29,8 @@ enum Phase {
   Starting(Told),
   Running,
   Closing,
+  /// It is gone, and what happened is being saved.
+  Ending,
 }
 
 /// What a request to open an app has to do.
@@ -97,7 +99,7 @@ impl Table {
       None => AppState::Stopped,
       Some(Phase::Starting(_)) => AppState::Starting,
       Some(Phase::Running) => AppState::Running,
-      Some(Phase::Closing) => AppState::Closing,
+      Some(Phase::Closing | Phase::Ending) => AppState::Closing,
     }
   }
 
@@ -124,7 +126,7 @@ impl Table {
     if let Some(live) = apps.get(id) {
       return match (&live.phase, &live.session) {
         (Phase::Running, Some(session)) => Opening::Front(session.clone()),
-        (Phase::Closing, _) => Opening::Closing,
+        (Phase::Closing | Phase::Ending, _) => Opening::Closing,
         _ => Opening::Under,
       };
     }
@@ -162,7 +164,7 @@ impl Table {
     }
     match std::mem::replace(&mut live.phase, Phase::Running) {
       Phase::Starting(told) => Some(told),
-      Phase::Running | Phase::Closing => None,
+      Phase::Running | Phase::Closing | Phase::Ending => None,
     }
   }
 
@@ -171,7 +173,9 @@ impl Table {
     let Some(live) = apps.get_mut(id) else {
       return Closing::Nothing;
     };
-    if let Phase::Starting(told) = std::mem::replace(&mut live.phase, Phase::Closing) {
+    if !matches!(live.phase, Phase::Ending)
+      && let Phase::Starting(told) = std::mem::replace(&mut live.phase, Phase::Closing)
+    {
       let _ = told.send(Err(Failure::cancelled(
         "The app was closed while it started.",
       )));
@@ -182,21 +186,30 @@ impl Table {
     }
   }
 
-  /// The app is gone. `None` when this start is already over.
+  /// The app is gone. It counts as closing until [`Table::over`], so nobody
+  /// sees it stopped without the reason. `None` when this start has ended
+  /// already.
   pub fn ended(&self, id: &str, attempt: u64) -> Option<End> {
-    let live = {
+    let mut apps = self.apps();
+    let live = apps.get_mut(id).filter(|live| live.attempt == attempt)?;
+    match std::mem::replace(&mut live.phase, Phase::Ending) {
+      Phase::Starting(told) => Some(End::AtStart(told)),
+      Phase::Running => Some(End::ByItself),
+      Phase::Closing => Some(End::Closed),
+      Phase::Ending => None,
+    }
+  }
+
+  /// What happened is saved: the app is stopped now.
+  pub fn over(&self, id: &str, attempt: u64) {
+    {
       let mut apps = self.apps();
       if apps.get(id).is_none_or(|live| live.attempt != attempt) {
-        return None;
+        return;
       }
-      apps.remove(id)?
-    };
+      apps.remove(id);
+    }
     self.ends.send_modify(|count| *count += 1);
-    Some(match live.phase {
-      Phase::Starting(told) => End::AtStart(told),
-      Phase::Running => End::ByItself,
-      Phase::Closing => End::Closed,
-    })
   }
 
   /// A running app got new options without a new start.
@@ -250,6 +263,14 @@ mod tests {
     assert_eq!(table.session("x"), Some((attempt, "1".to_string())));
     assert!(matches!(table.open("x", Options::default()), Opening::Front(s) if s == "1"));
     assert!(matches!(table.ended("x", attempt), Some(End::ByItself)));
+    assert!(table.ended("x", attempt).is_none());
+    // Its failure is not saved yet, so it does not count as stopped.
+    assert_eq!(table.state("x"), AppState::Closing);
+    assert!(matches!(
+      table.open("x", Options::default()),
+      Opening::Closing
+    ));
+    table.over("x", attempt);
     assert_eq!(table.state("x"), AppState::Stopped);
   }
 
@@ -258,13 +279,16 @@ mod tests {
     let table = Table::default();
     let (first, _outcome) = start(&table);
     assert!(matches!(table.ended("x", first), Some(End::AtStart(_))));
+    table.over("x", first);
     let (second, _outcome) = start(&table);
     assert!(table.shown("x", first).is_none());
     assert!(!table.has_session("x", first, "1"));
     assert!(table.ended("x", first).is_none());
+    table.over("x", first);
     assert_eq!(table.state("x"), AppState::Starting);
     assert!(table.shown("x", second).is_some());
     assert!(table.ended("x", second).is_some());
+    table.over("x", second);
     // The last picture of an app that is gone.
     assert!(table.shown("x", second).is_none());
     assert_eq!(table.state("x"), AppState::Stopped);
@@ -284,6 +308,7 @@ mod tests {
     assert!(!table.has_session("x", attempt, "1"));
     assert!(table.shown("x", attempt).is_none());
     assert!(matches!(table.ended("x", attempt), Some(End::Closed)));
+    table.over("x", attempt);
     assert_eq!(table.close("x"), Closing::Nothing);
   }
 
@@ -297,7 +322,7 @@ mod tests {
       tokio::spawn(async move { table.gone("x", Duration::from_secs(5)).await })
     };
     tokio::task::yield_now().await;
-    table.ended("x", attempt);
+    table.over("x", attempt);
     assert!(waiting.await.expect("join"));
     assert!(table.gone("y", Duration::ZERO).await);
   }
