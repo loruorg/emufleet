@@ -39,6 +39,8 @@ const SAFETY: Duration = Duration::from_secs(60);
 const UNWATCHED: Duration = Duration::from_secs(10);
 /// After this many watches that ended at once, there is no watch.
 const MAX_STILLBORN: usize = 3;
+const AGAIN: Duration = Duration::from_millis(700);
+const LONGEST_AGAIN: Duration = Duration::from_secs(12);
 const RETRY: Duration = Duration::from_secs(30);
 const LONGEST_RETRY: Duration = Duration::from_secs(600);
 
@@ -686,14 +688,25 @@ impl Worker {
     }
   }
 
+  /// A file that cannot be copied. It gets its next try much later.
   pub(super) fn failed(&mut self, key: &str) {
+    self.postpone(key, RETRY, LONGEST_RETRY);
+  }
+
+  /// A file that changed while it was copied. It gets its next try soon.
+  pub(super) fn changed(&mut self, key: &str) {
+    self.postpone(key, AGAIN, LONGEST_AGAIN);
+  }
+
+  fn postpone(&mut self, key: &str, first: Duration, longest: Duration) {
     let wait = self
       .later
       .get(key)
-      .map_or(RETRY, |(_, wait)| (*wait * 2).min(LONGEST_RETRY));
+      .map_or(first, |(_, wait)| (*wait * 2).clamp(first, longest));
     self
       .later
       .insert(key.to_string(), (Instant::now() + wait, wait));
+    self.look_again(wait);
   }
 
   /// Compare contents, for files that only differ in their time.
