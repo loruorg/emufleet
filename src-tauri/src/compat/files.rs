@@ -14,7 +14,6 @@ use super::apk;
 use super::model::Failure;
 use crate::sdk::installer::{format_bytes, free_space_bytes};
 use crate::sdk::unpack::{swap_into_place, sweep_dir, unique_sibling};
-use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -265,19 +264,15 @@ impl Folders {
     Ok(())
   }
 
-  /// Finish what a crash or a kill cut off: the trash, copies that were not
-  /// complete, and data that belongs to no entry. `known` has the ids of all
-  /// entries. Without a library that can be trusted it is `None`, and no data
-  /// goes.
-  pub fn sweep(&self, known: Option<&HashSet<String>>) {
+  /// Finish what a crash or a kill cut off: the trash, and copies that were
+  /// not complete. Data that no entry has stays: it can be of an entry that a
+  /// damaged list has lost.
+  pub fn sweep(&self) {
     let trash = self.trash();
     if trash.is_dir()
       && let Err(error) = fs::remove_dir_all(&trash)
     {
       log::warn!("could not empty {}: {error}", trash.display());
-    }
-    if let Some(known) = known {
-      self.discard_strays(known);
     }
     for package in fs::read_dir(self.root.join("apps"))
       .into_iter()
@@ -289,26 +284,54 @@ impl Folders {
   }
 }
 
+/// An app as its folders show it, for a list that is lost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leftover {
+  pub package: String,
+  pub version_code: i64,
+  /// Names in the folder of the version, the base first.
+  pub files: Vec<String>,
+  /// The entries that have data.
+  pub ids: Vec<String>,
+}
+
 impl Folders {
-  fn discard_strays(&self, known: &HashSet<String>) {
-    let names = |folder: &Path| -> Vec<String> {
-      let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-      entries
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect()
-    };
-    let profiles = self.root.join("profiles");
-    for package in names(&profiles) {
-      for id in names(&profiles.join(&package)) {
-        if known.contains(&id) || !is_entry_id(&id) {
-          continue;
-        }
-        if let Err(error) = self.discard_data(&package, &id) {
-          log::warn!("could not remove the data of a removed app: {error}");
-        }
-      }
-    }
+  /// The apps that are on the disk, whatever the list says.
+  pub fn leftovers(&self) -> Vec<Leftover> {
+    names(&self.root.join("apps"))
+      .into_iter()
+      .filter(|package| is_package_name(package))
+      .filter_map(|package| {
+        let versions = names(&self.apps(&package)).into_iter();
+        let version_code = versions.filter_map(|name| name.parse::<i64>().ok()).max()?;
+        let mut files = names(&self.version(&package, version_code));
+        files.retain(|name| name != ICON);
+        files.sort_by_key(|name| (!name.starts_with(BASE), name.len(), name.clone()));
+        let mut ids = names(&self.root.join("profiles").join(&package));
+        ids.retain(|id| is_entry_id(id));
+        ids.sort();
+        files.first().filter(|name| name.starts_with(BASE))?;
+        Some(Leftover {
+          package,
+          version_code,
+          files,
+          ids,
+        })
+      })
+      .collect()
   }
+
+  /// BareAPK has Android files here, of whatever version.
+  pub fn has_android_files(&self) -> bool {
+    !names(&self.root.join("platforms")).is_empty()
+  }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+  let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+  entries
+    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+    .collect()
 }
 
 fn copy_all(files: &[PathBuf], folder: &Path) -> Result<Vec<String>, Failure> {
@@ -436,17 +459,32 @@ mod tests {
   }
 
   #[test]
-  fn data_without_an_entry_goes_only_when_the_library_is_known() {
-    let (_root, folders) = folders();
-    for id in [X, Y, "default"] {
+  fn a_cleanup_leaves_data_and_the_folders_show_the_apps() {
+    let (root, folders) = folders();
+    let file = root.path().join("a.apk");
+    fs::write(&file, "x").expect("write");
+    let names = folders
+      .store("org.a", 7, &[file.clone(), file.clone()])
+      .expect("store");
+    folders.store("org.a", 3, &[file]).expect("older");
+    folders.save_icon("org.a", 7, b"png").expect("icon");
+    for id in [Y, X, "default"] {
       fs::create_dir_all(folders.profile("org.a", id)).expect("profile");
     }
-    folders.sweep(None);
-    assert!(folders.profile("org.a", X).exists());
-    folders.sweep(Some(&HashSet::from([Y.to_string()])));
-    assert!(!folders.profile("org.a", X).exists());
-    assert!(folders.profile("org.a", Y).exists());
-    assert!(folders.profile("org.a", "default").exists());
+    fs::create_dir_all(folders.root().join("apps").join("0123456789abcdef")).expect("made");
+    folders.sweep();
+    assert_eq!(
+      folders.leftovers(),
+      [Leftover {
+        package: "org.a".into(),
+        version_code: 7,
+        files: names,
+        ids: vec![X.into(), Y.into()],
+      }]
+    );
+    assert!(!folders.has_android_files());
+    fs::create_dir_all(folders.root().join("platforms").join("android-34")).expect("platform");
+    assert!(folders.has_android_files());
   }
 
   #[cfg(unix)]

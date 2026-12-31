@@ -40,7 +40,15 @@ pub struct FakeProxy {
 impl FakeProxy {
   /// The target of the last request, as the client wrote it.
   pub fn last_target(&self) -> Option<String> {
-    self.targets.lock().ok()?.last().cloned()
+    self.targets().pop()
+  }
+
+  /// The targets of all requests, the oldest first.
+  pub fn targets(&self) -> Vec<String> {
+    self
+      .targets
+      .lock()
+      .map_or_else(|_| Vec::new(), |all| all.clone())
   }
 
   pub fn accepted(&self) -> usize {

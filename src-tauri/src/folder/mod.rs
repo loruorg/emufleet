@@ -26,6 +26,7 @@
 //! - Half a file is seen. On both sides a file has a hidden name until it is
 //!   whole, and a rename gives it its own.
 
+mod allowed;
 mod guest;
 mod host;
 mod link;
@@ -41,6 +42,7 @@ mod watch;
 mod wire;
 mod worker;
 
+pub use allowed::check;
 use link::Link;
 pub use manager::{
   changed, confirm, device_ready, end, forget, get, hold_still, resume, set, stop_all,

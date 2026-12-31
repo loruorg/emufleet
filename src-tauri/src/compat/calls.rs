@@ -1,6 +1,7 @@
 //! What BareAPK can do, as typed calls. This file is the only one that knows
 //! the names and the JSON of `bareapk driver`.
 
+use super::apk::Maker;
 use super::driver::{CallError, Driver};
 use super::model::{Failure, FailureKind, Theme};
 use base64::Engine as _;
@@ -19,8 +20,6 @@ pub const ICON_PIXELS: u32 = 192;
 const QUICK: Duration = Duration::from_secs(30);
 /// For an action on an app. `wait_for` has a time limit of its own.
 const ACTION: Duration = Duration::from_secs(90);
-/// The first start of an app also prepares its code.
-const START: Duration = Duration::from_secs(180);
 
 /// The options of a start.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -67,11 +66,23 @@ pub struct Inspected {
   /// Base64 of a PNG, when it can be drawn from the file alone.
   #[serde(default)]
   icon: Option<String>,
+  /// SHA-256 of the certificates.
+  #[serde(default)]
+  signers: Option<Vec<String>>,
+  #[serde(default)]
+  lineage: Vec<String>,
 }
 
 impl Inspected {
   pub fn icon(&self) -> Option<Vec<u8>> {
     STANDARD.decode(self.icon.as_ref()?).ok()
+  }
+
+  pub fn maker(&self) -> Option<Maker> {
+    Some(Maker {
+      signers: self.signers.clone()?,
+      lineage: self.lineage.clone(),
+    })
   }
 }
 
@@ -243,9 +254,10 @@ pub async fn version(driver: &Driver) -> Result<String, Failure> {
   call(driver, "version", json!({}), QUICK).await
 }
 
-/// Start an app. Answers the number of its session.
+/// Start an app. Answers the number of its session. It has no time limit:
+/// while there is no answer, the app can still come, and its data is in use.
 pub async fn start(driver: &Driver, start: &Start) -> Result<String, Failure> {
-  match ask(driver, "start", json!(start), START).await? {
+  match driver.call("start", json!(start), None).await {
     Ok(answer) => read::<Started>("start", answer).map(|started| started.id),
     // The app was there and ended. The message has the stack trace.
     Err(CallError::Refused(refusal)) if refusal.kind == "ended" => {
@@ -418,10 +430,14 @@ fn is_network(message: &str) -> bool {
     .any(|words| message.contains(words))
 }
 
-pub async fn cancel_setup(driver: &Driver) -> Result<(), Failure> {
-  call::<Value>(driver, "cancel_setup", json!({}), QUICK)
-    .await
-    .map(drop)
+/// Stop a setup. False when there was none to stop yet.
+pub async fn cancel_setup(driver: &Driver) -> Result<bool, Failure> {
+  #[derive(Deserialize)]
+  struct Answer {
+    cancelled: bool,
+  }
+  let answer: Answer = call(driver, "cancel_setup", json!({}), QUICK).await?;
+  Ok(answer.cancelled)
 }
 
 fn with_abi(mut params: Value, abi: Option<&str>) -> Value {

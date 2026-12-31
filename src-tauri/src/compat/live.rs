@@ -20,8 +20,14 @@ struct Live {
   phase: Phase,
   /// The number of its session, when BareAPK has given one.
   session: Option<String>,
-  /// What the app runs with.
-  options: Options,
+  runs_with: RunsWith,
+}
+
+/// What an app was started with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunsWith {
+  pub options: Options,
+  pub version_code: i64,
 }
 
 #[derive(Debug)]
@@ -103,9 +109,9 @@ impl Table {
     }
   }
 
-  /// The options that a running app has.
-  pub fn options(&self, id: &str) -> Option<Options> {
-    self.apps().get(id).map(|live| live.options.clone())
+  /// What an app was started with, and what it has changed since.
+  pub fn runs_with(&self, id: &str) -> Option<RunsWith> {
+    self.apps().get(id).map(|live| live.runs_with.clone())
   }
 
   /// The number of the start and the session of a running app.
@@ -121,7 +127,7 @@ impl Table {
     self.apps().len()
   }
 
-  pub fn open(&self, id: &str, options: Options) -> Opening {
+  pub fn open(&self, id: &str, runs_with: RunsWith) -> Opening {
     let mut apps = self.apps();
     if let Some(live) = apps.get(id) {
       return match (&live.phase, &live.session) {
@@ -138,7 +144,7 @@ impl Table {
         attempt,
         phase: Phase::Starting(told),
         session: None,
-        options,
+        runs_with,
       },
     );
     Opening::Start { attempt, outcome }
@@ -215,7 +221,7 @@ impl Table {
   /// A running app got new options without a new start.
   pub fn applied(&self, id: &str, change: impl FnOnce(&mut Options)) {
     if let Some(live) = self.apps().get_mut(id) {
-      change(&mut live.options);
+      change(&mut live.runs_with.options);
     }
   }
 
@@ -238,10 +244,17 @@ mod tests {
   use super::*;
   use crate::compat::model::FailureKind;
 
+  fn plain() -> RunsWith {
+    RunsWith {
+      options: Options::default(),
+      version_code: 1,
+    }
+  }
+
   type Outcome = oneshot::Receiver<Result<(), Failure>>;
 
   fn start(table: &Table) -> (u64, Outcome) {
-    match table.open("x", Options::default()) {
+    match table.open("x", plain()) {
       Opening::Start { attempt, outcome } => (attempt, outcome),
       other => panic!("not a start: {other:?}"),
     }
@@ -252,24 +265,18 @@ mod tests {
     let table = Table::default();
     let (attempt, _outcome) = start(&table);
     assert_eq!(table.state("x"), AppState::Starting);
-    assert!(matches!(
-      table.open("x", Options::default()),
-      Opening::Under
-    ));
+    assert!(matches!(table.open("x", plain()), Opening::Under));
     assert!(table.has_session("x", attempt, "1"));
     assert_eq!(table.session("x"), None);
     assert!(table.shown("x", attempt).is_some());
     assert!(table.shown("x", attempt).is_none());
     assert_eq!(table.session("x"), Some((attempt, "1".to_string())));
-    assert!(matches!(table.open("x", Options::default()), Opening::Front(s) if s == "1"));
+    assert!(matches!(table.open("x", plain()), Opening::Front(s) if s == "1"));
     assert!(matches!(table.ended("x", attempt), Some(End::ByItself)));
     assert!(table.ended("x", attempt).is_none());
     // Its failure is not saved yet, so it does not count as stopped.
     assert_eq!(table.state("x"), AppState::Closing);
-    assert!(matches!(
-      table.open("x", Options::default()),
-      Opening::Closing
-    ));
+    assert!(matches!(table.open("x", plain()), Opening::Closing));
     table.over("x", attempt);
     assert_eq!(table.state("x"), AppState::Stopped);
   }

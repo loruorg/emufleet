@@ -4,7 +4,7 @@ use super::calls::{self, Platform, SetupEvent};
 use super::engine::{Engine, blocking, lock};
 use super::host::Change;
 use super::model::{Failure, FailureKind, Licence, Setup, Stage, Status};
-use super::program::{Programs, pins, target};
+use super::program::{Programs, pins};
 use crate::sdk::installer::{CancellationToken, format_bytes, free_space_bytes};
 use crate::sdk::repository::fetch_main_manifest;
 use crate::sdk::throttle::Throttle;
@@ -16,6 +16,7 @@ use tokio::sync::mpsc;
 const LICENCE_ID: &str = "android-sdk-license";
 /// Left free on the disk after setup.
 const SPARE_BYTES: u64 = 500 * 1024 * 1024;
+const ASK_AGAIN: Duration = Duration::from_millis(100);
 /// A rate over less time jumps too much to read.
 const RATE_OVER: Duration = Duration::from_secs(1);
 
@@ -26,6 +27,8 @@ pub struct Job {
   cancel: Mutex<Option<CancellationToken>>,
   /// Kept once they are installed.
   platform: Mutex<Option<Platform>>,
+  /// Held during a download of the program.
+  installing: tokio::sync::Mutex<()>,
 }
 
 impl Job {
@@ -80,7 +83,8 @@ impl Meter {
 
 impl Engine {
   pub async fn status(self: &Arc<Self>) -> Status {
-    let has_program = self.programs.find().is_some();
+    let program = self.programs.find();
+    let has_program = program.is_some();
     let mut setup = self.setup.state();
     let platform = if has_program {
       self.platform().await.unwrap_or_else(|failure| {
@@ -98,14 +102,20 @@ impl Engine {
       _ => 0,
     };
     let android = pins().android;
+    // Without the program nobody can ask, but the files say it.
+    let android_bytes = if !has_program && self.folders.has_android_files() {
+      0
+    } else {
+      platform.download_size.unwrap_or(android.download)
+    };
     let root = self.folders.root().to_path_buf();
     Status {
       ready: platform.installed,
-      supported: has_program || target().is_some(),
+      supported: has_program || Programs::pin().is_some(),
       download_bytes: Some(if platform.installed {
         0
       } else {
-        program_bytes + platform.download_size.unwrap_or(android.download)
+        program_bytes + android_bytes
       }),
       installed_bytes: Some(android.installed),
       free_bytes: blocking(move || free_space_bytes(&root))
@@ -113,7 +123,7 @@ impl Engine {
         .ok()
         .flatten(),
       abis: platform.abis,
-      version: has_program.then(|| pins().version.clone()),
+      version: program.map(|program| program.version),
       setup,
     }
   }
@@ -149,7 +159,7 @@ impl Engine {
     let offline = |detail: String| {
       Failure::new(
         FailureKind::Network,
-        "The licence could not be loaded. Check the internet connection and try again.",
+        "The license could not be loaded. Check the internet connection and try again.",
       )
       .detail(detail)
     };
@@ -180,7 +190,7 @@ impl Engine {
   ) -> Result<(), Failure> {
     if !accept_licence {
       return Err(Failure::other(
-        "Accept Google's licence first. The Android files come with it.",
+        "Accept Google's license first. The Android files come with it.",
       ));
     }
     let cancel = CancellationToken::new();
@@ -208,9 +218,6 @@ impl Engine {
           engine.clear_failures(&platform);
           engine.report(Setup::Done);
           engine.fill_in().await;
-          for package in engine.library.packages() {
-            engine.prepare(&package.package);
-          }
         }
         Err(failure) if failure.kind == FailureKind::Cancelled => engine.report(Setup::Idle),
         Err(failure) => {
@@ -246,17 +253,9 @@ impl Engine {
         self.report(step);
       }
     };
-    if self.programs.find().is_none() {
-      let size = Programs::pin().map_or(0, |pin| pin.size);
-      let android = pins().android;
-      self
-        .check_space(size * 3 + android.download + android.installed)
-        .await?;
-      self
-        .programs
-        .install(cancel, |done, total| progress(Stage::Program, done, total))
-        .await?;
-    }
+    self
+      .install_program(cancel, |done, total| progress(Stage::Program, done, total))
+      .await?;
     let driver = self.driver().await?;
     let platform = calls::platform(&driver, abi).await?;
     if platform.installed {
@@ -265,13 +264,19 @@ impl Engine {
     let android = pins().android;
     let download = platform.download_size.unwrap_or(android.download);
     self.check_space(download + android.installed).await?;
+    // A cancel until here has nothing to stop at BareAPK.
+    if cancel.is_cancelled() {
+      return Err(Failure::cancelled("The download was stopped."));
+    }
 
     let (sender, mut events) = mpsc::unbounded_channel::<Value>();
     let setup = calls::setup(&driver, abi, sender);
     tokio::pin!(setup);
-    let mut asked_to_stop = false;
+    let mut is_stopped = false;
     loop {
       tokio::select! {
+        // The request goes out before anything can cancel it.
+        biased;
         result = &mut setup => return result,
         Some(event) = events.recv() => match serde_json::from_value(event) {
           Ok(SetupEvent::Download { done, total }) => progress(Stage::Download, done, total),
@@ -286,11 +291,51 @@ impl Engine {
           Ok(SetupEvent::Other) => {}
           Err(error) => log::warn!("a step of setup cannot be read: {error}"),
         },
-        () = cancel.cancelled(), if !asked_to_stop => {
-          asked_to_stop = true;
-          calls::cancel_setup(&driver).await?;
+        () = cancel.cancelled(), if !is_stopped => {
+          is_stopped = calls::cancel_setup(&driver).await?;
+          if !is_stopped {
+            // BareAPK has not begun yet. Ask again.
+            tokio::time::sleep(ASK_AGAIN).await;
+          }
         }
       }
+    }
+  }
+
+  /// Get the pinned program, when it is not here.
+  async fn install_program(
+    &self,
+    cancel: &CancellationToken,
+    progress: impl Fn(u64, u64),
+  ) -> Result<(), Failure> {
+    let _one_download = self.setup.installing.lock().await;
+    if self.programs.is_current() || (Programs::pin().is_none() && self.programs.find().is_some()) {
+      return Ok(());
+    }
+    let size = Programs::pin().map_or(0, |pin| pin.size);
+    self.check_space(size * 3).await?;
+    self.programs.install(cancel, progress).await?;
+    self.renew_driver().await;
+    Ok(())
+  }
+
+  /// After an update of EmuFleet: get the program that belongs to it, without
+  /// a question. The one from before runs until the next start.
+  pub(super) async fn update_program(&self) {
+    if self.programs.is_current() {
+      let programs = self.programs.clone();
+      if let Err(failure) = blocking(move || programs.discard_old()).await {
+        log::warn!("could not remove an old program: {failure}");
+      }
+      return;
+    }
+    if self.programs.find().is_none() || !self.folders.has_android_files() {
+      return;
+    }
+    let never = CancellationToken::new();
+    match self.install_program(&never, |_, _| {}).await {
+      Ok(()) => log::info!("the program for Android apps is {} now", pins().version),
+      Err(failure) => log::warn!("the program for Android apps was not updated: {failure}"),
     }
   }
 
