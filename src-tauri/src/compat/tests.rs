@@ -44,24 +44,74 @@ struct Fake {
   setup: Mutex<Option<Value>>,
 }
 
+/// The processor types that an APK has libraries for.
+fn processors_of(apk: &str) -> Vec<String> {
+  let archive = zip::ZipArchive::new(std::fs::File::open(apk).expect("apk")).expect("zip");
+  let names = archive.file_names().filter_map(Result::ok);
+  let mut all: Vec<String> = names
+    .filter_map(|name| Some(name.strip_prefix("lib/")?.split_once('/')?.0.to_string()))
+    .collect();
+  all.sort();
+  all.dedup();
+  all
+}
+
 impl Fake {
+  /// Add a line to a file of the data folder.
+  fn write_down(&self, name: &str, line: &str) {
+    let file = std::fs::OpenOptions::new()
+      .create(true)
+      .append(true)
+      .open(self.data.join(name));
+    writeln!(file.expect("file"), "{line}").expect("write");
+  }
+
   fn plan(&self, word: &str) -> bool {
     std::fs::read_to_string(self.data.join("plan")).is_ok_and(|plan| plan.contains(word))
   }
 
-  fn platform(&self, installed: bool) -> Value {
-    let size = (!installed).then_some(1000);
-    json!({ "installed": installed, "api": 34, "abis": ["arm64-v8a"], "download_size": size })
+  /// The processor types that a setup has brought.
+  fn got(&self) -> Option<Vec<String>> {
+    let text = std::fs::read(self.data.join("got")).ok()?;
+    serde_json::from_slice(&text).ok()
   }
 
-  /// `hold <method>` keeps an answer back until the word is gone.
+  fn platform(&self, abi: Option<&str>) -> Value {
+    let abis = match self.got() {
+      Some(abis) => abis,
+      None if self.plan("no platform") => Vec::new(),
+      None => vec!["arm64-v8a".to_string()],
+    };
+    let installed = !abis.is_empty() && abi.is_none_or(|abi| abis.iter().any(|a| a == abi));
+    let size = (!installed).then_some(1000);
+    json!({ "installed": installed, "api": 34, "abis": abis, "download_size": size })
+  }
+
+  fn set_up(&self, abi: Option<&str>) -> Value {
+    let mut abis = self.got().unwrap_or_else(|| vec!["arm64-v8a".to_string()]);
+    let news = abi.filter(|abi| !self.plan("only arm") && !abis.iter().any(|a| a == abi));
+    abis.extend(news.map(str::to_string));
+    std::fs::write(self.data.join("got"), json!(abis).to_string()).expect("got");
+    json!({ "installed": true, "api": 34, "abis": abis })
+  }
+
+  /// `hold <method>` keeps an answer back until the word is gone, and `hold
+  /// libraries` that of a setup for one more processor type.
+  fn is_held(&self, request: &Value) -> bool {
+    let method = request["method"].as_str().expect("method");
+    let is_libraries = method == "setup" && request["params"]["abi"].is_string();
+    self.plan(&format!("hold {method}")) || is_libraries && self.plan("hold libraries")
+  }
+
   fn answer(&self, request: &Value) {
     let (id, params) = (&request["id"], &request["params"]);
     let method = request["method"].as_str().expect("method");
     // A program reads the file when it is asked, not when it answers.
     let apk = params["apk"].as_str().filter(|_| method == "inspect");
     let facts = apk.map(|apk| super::apk::read(&[apk.into()]));
-    while self.plan(&format!("hold {method}")) {
+    let code = apk.map(processors_of);
+    let abi = params["abi"].as_str();
+    while self.is_held(request) {
       std::thread::sleep(Duration::from_millis(5));
     }
     let good = |result: Value| say(&json!({ "id": id, "result": result }));
@@ -77,6 +127,7 @@ impl Fake {
           "package": facts.package,
           "label": if self.plan("real name") { "Real Name".to_string() } else { facts.label },
           "version_name": "1.5",
+          "abis": code,
           "version_code": if self.plan("newer") { 99 } else { facts.version_code },
           "icon": self.plan("icon").then(png),
           "signers": [if self.plan("other maker") { "bb" } else { "aa" }],
@@ -84,7 +135,17 @@ impl Fake {
         })),
         Err(failure) => bad("invalid_request", &failure.message),
       },
-      "platform" => good(self.platform(!self.plan("no platform"))),
+      "platform" => good(self.platform(abi)),
+      "setup" if self.plan("no network") => bad(
+        "internal",
+        "cannot download https://dl.google.com/list.xml: no route to host",
+      ),
+      "setup" if self.plan("refused") => {
+        bad(
+          "internal",
+          "Google answered 404 for https://dl.google.com/list.xml",
+        );
+      }
       "setup" => {
         for step in [
           json!({ "event": "waiting" }),
@@ -96,7 +157,7 @@ impl Fake {
         if self.plan("slow setup") {
           *self.setup.lock().expect("setup") = Some(id.clone());
         } else {
-          good(self.platform(true));
+          good(self.set_up(abi));
         }
       }
       "cancel_setup" => {
@@ -160,26 +221,26 @@ fn fake_driver() {
     return;
   };
   let data = PathBuf::from(&arguments[at + 1]);
-  if arguments.iter().any(|a| a == "prepare") {
-    std::fs::write(data.join("prepared"), arguments.last().expect("file")).expect("prepared");
-    return;
-  }
+  let is_preparing = arguments.iter().any(|a| a == "prepare");
   let fake = Arc::new(Fake {
     data,
     sessions: AtomicU64::new(0),
     setup: Mutex::default(),
   });
+  if is_preparing {
+    let file = arguments.last().expect("file");
+    fake.write_down("preparing", file);
+    while fake.plan("slow prepare") {
+      std::thread::sleep(Duration::from_millis(5));
+    }
+    fake.write_down("prepared", file);
+    return;
+  }
   for line in std::io::stdin().lock().lines() {
     let request: Value = serde_json::from_str(&line.expect("line")).expect("request");
-    let mut seen = std::fs::OpenOptions::new()
-      .create(true)
-      .append(true)
-      .open(fake.data.join("seen"))
-      .expect("seen");
-    writeln!(seen, "{request}").expect("write");
-    let method = request["method"].as_str().expect("method");
+    fake.write_down("seen", &request.to_string());
     // Only a held answer needs a thread. The others keep their order.
-    if fake.plan(&format!("hold {method}")) {
+    if fake.is_held(&request) {
       let fake = fake.clone();
       std::thread::spawn(move || fake.answer(&request));
     } else {
@@ -328,7 +389,7 @@ impl Bench {
   }
 
   async fn added(&self) -> App {
-    let added = self.engine.add(vec![self.apk()]).await.expect("add");
+    let added = self.engine.add(vec![self.apk()], false).await.expect("add");
     assert_eq!(added.outcome, Outcome::Added);
     added.app
   }
@@ -753,11 +814,11 @@ async fn a_missing_processor_type_is_named_and_cleared_by_setup() {
   assert_eq!(failure.kind, FailureKind::MissingAbi);
   assert_eq!(failure.abi.as_deref(), Some("x86_64"));
 
-  // The fake only gets arm64, so the failure stays.
-  bench.plan("no platform");
+  // The fake only gets arm64 here, so the failure stays.
+  bench.plan("no platform, only arm");
   bench.engine.start_setup(true, failure.abi).expect("setup");
   assert_eq!(bench.setup_ends().await, Setup::Done);
-  assert_eq!(bench.seen("setup")[0]["abi"], "x86_64");
+  assert_eq!(bench.downloads(), [None, abi("x86_64")]);
   assert!(bench.engine.app(&app.id).expect("app").failure.is_some());
 
   let entry = Failure::new(FailureKind::SetupNeeded, "setup");
@@ -838,14 +899,22 @@ async fn an_app_can_be_added_before_setup() {
 async fn versions_go_forward_and_keep_the_entries() {
   let bench = Bench::new();
   let app = bench.added().await;
-  let same = bench.engine.add(vec![bench.apk()]).await.expect("same");
+  let same = bench
+    .engine
+    .add(vec![bench.apk()], false)
+    .await
+    .expect("same");
   assert_eq!(
     (same.outcome, same.app.id.as_str()),
     (Outcome::Exists, app.id.as_str())
   );
 
   bench.plan("newer, icon");
-  let newer = bench.engine.add(vec![bench.apk()]).await.expect("newer");
+  let newer = bench
+    .engine
+    .add(vec![bench.apk()], false)
+    .await
+    .expect("newer");
   assert_eq!(newer.outcome, Outcome::Updated);
   assert_eq!(
     (newer.app.version_code, newer.app.id.as_str()),
@@ -870,7 +939,7 @@ async fn versions_go_forward_and_keep_the_entries() {
   bench.plan("");
   let older = bench
     .engine
-    .add(vec![bench.apk()])
+    .add(vec![bench.apk()], false)
     .await
     .expect_err("older");
   assert!(older.message.contains("older"), "{older}");
@@ -881,9 +950,9 @@ async fn a_file_that_is_no_app_and_a_missing_one_are_told_apart() {
   let bench = Bench::new();
   let text = bench.folder.path().join("letter.apk");
   std::fs::write(&text, "Dear all").expect("write");
-  let refused = bench.engine.add(vec![text]).await.expect_err("text");
+  let refused = bench.engine.add(vec![text], false).await.expect_err("text");
   assert_eq!(refused.kind, FailureKind::NotAnApp);
-  let gone = bench.engine.add(vec!["/gone.apk".into()]).await;
+  let gone = bench.engine.add(vec!["/gone.apk".into()], false).await;
   assert_eq!(gone.expect_err("gone").kind, FailureKind::NotFound);
   assert_eq!(bench.engine.apps().await.expect("apps"), []);
 }
@@ -1079,7 +1148,11 @@ async fn a_damaged_list_costs_nobody_their_data() {
     .expect_err("a word about the list");
   assert!(told.message.contains("list of apps"), "{told}");
   // The person goes on, and the next start finds a list that is whole.
-  bench.engine.add(vec![bench.apk()]).await.expect("add");
+  bench
+    .engine
+    .add(vec![bench.apk()], false)
+    .await
+    .expect("add");
   let bench = bench.again();
   bench.wait_a_moment().await;
   assert!(exists(&messages), "the data went with the list");
@@ -1126,21 +1199,18 @@ async fn an_app_added_during_the_cleanup_stays() {
 }
 
 #[tokio::test]
-async fn an_app_removed_after_setup_does_not_come_back() {
+async fn an_app_removed_during_setup_does_not_come_back() {
   let bench = Bench::new();
   bench.plan("no platform, no inspect");
   let app = bench.added().await;
   bench.plan("no platform, real name, hold inspect");
   bench.engine.start_setup(true, None).expect("setup");
-  assert_eq!(bench.setup_ends().await, Setup::Done);
-  let deadline = std::time::Instant::now() + WAIT;
-  while bench.seen("inspect").len() < 2 {
-    assert!(std::time::Instant::now() < deadline, "setup reads the app");
-    tokio::time::sleep(Duration::from_millis(5)).await;
-  }
+  bench
+    .wait_for("setup reads the app", |b| b.seen("inspect").len() == 2)
+    .await;
   bench.engine.remove(&app.id).await.expect("remove");
-  bench.plan("real name");
-  bench.wait_a_moment().await;
+  bench.plan("no platform, real name");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
   assert_eq!(bench.engine.apps().await.expect("apps"), []);
 }
 
@@ -1226,7 +1296,7 @@ async fn an_update_from_another_maker_is_refused() {
   bench.plan("newer, other maker");
   let refused = bench
     .engine
-    .add(vec![bench.apk()])
+    .add(vec![bench.apk()], false)
     .await
     .expect_err("refused");
   assert!(refused.message.contains("another maker"), "{refused}");
@@ -1236,7 +1306,11 @@ async fn an_update_from_another_maker_is_refused() {
   );
   // A maker can change the key and says so.
   bench.plan("newer, other maker, new key of the maker");
-  let updated = bench.engine.add(vec![bench.apk()]).await.expect("update");
+  let updated = bench
+    .engine
+    .add(vec![bench.apk()], false)
+    .await
+    .expect("update");
   assert_eq!(updated.outcome, Outcome::Updated);
 }
 
@@ -1295,7 +1369,11 @@ async fn an_update_of_an_open_app_waits_for_its_next_start() {
   let app = bench.added().await;
   bench.engine.open(&app.id).await.expect("open");
   bench.plan("newer");
-  let updated = bench.engine.add(vec![bench.apk()]).await.expect("update");
+  let updated = bench
+    .engine
+    .add(vec![bench.apk()], false)
+    .await
+    .expect("update");
   assert!(updated.app.needs_restart, "the window has the old version");
   bench.engine.close(&app.id).await.expect("close");
   bench.engine.open(&app.id).await.expect("open");
@@ -1491,7 +1569,11 @@ async fn another_build_of_the_same_version_replaces_the_files_and_keeps_the_data
   let old = bench.started_apk();
 
   let build = bench.rebuilt("two");
-  let updated = bench.engine.add(vec![build.clone()]).await.expect("update");
+  let updated = bench
+    .engine
+    .add(vec![build.clone()], false)
+    .await
+    .expect("update");
   assert_eq!(updated.outcome, Outcome::Updated);
   assert_eq!(updated.app.id, first.id);
   assert_eq!(updated.app.version_code, first.version_code);
@@ -1506,7 +1588,11 @@ async fn another_build_of_the_same_version_replaces_the_files_and_keeps_the_data
   let other = bench.engine.app(&second.id).expect("app");
   assert!(!other.needs_restart);
 
-  let same = bench.engine.add(vec![build.clone()]).await.expect("same");
+  let same = bench
+    .engine
+    .add(vec![build.clone()], false)
+    .await
+    .expect("same");
   assert_eq!(same.outcome, Outcome::Exists);
 
   for app in [&first, &second] {
@@ -1539,15 +1625,23 @@ async fn many_builds_while_the_app_is_open_leave_only_the_last() {
   let mut last = bench.apk();
   for contents in ["two", "three", "four"] {
     last = bench.rebuilt(contents);
-    let updated = bench.engine.add(vec![last.clone()]).await.expect("update");
+    let updated = bench
+      .engine
+      .add(vec![last.clone()], false)
+      .await
+      .expect("update");
     assert_eq!(updated.outcome, Outcome::Updated, "{contents}");
   }
   // Back to the first build is an update too.
-  let back = bench.engine.add(vec![bench.apk()]).await.expect("back");
+  let back = bench
+    .engine
+    .add(vec![bench.apk()], false)
+    .await
+    .expect("back");
   assert_eq!(back.outcome, Outcome::Updated);
   bench
     .engine
-    .add(vec![last.clone()])
+    .add(vec![last.clone()], false)
     .await
     .expect("the last");
   bench.engine.close(&app.id).await.expect("close");
@@ -1577,7 +1671,7 @@ async fn another_build_from_another_maker_is_refused() {
   bench.plan("other maker");
   let refused = bench
     .engine
-    .add(vec![bench.rebuilt("two")])
+    .add(vec![bench.rebuilt("two")], false)
     .await
     .expect_err("it would get the data of the app");
   assert!(refused.message.contains("another maker"), "{refused}");
@@ -1596,7 +1690,7 @@ async fn a_build_that_cannot_be_saved_leaves_the_old_one() {
   // A folder in place of the list: the write cannot work.
   std::fs::remove_file(&list).expect("remove");
   std::fs::create_dir_all(list.join("in")).expect("block");
-  let failed = bench.engine.add(vec![bench.rebuilt("two")]).await;
+  let failed = bench.engine.add(vec![bench.rebuilt("two")], false).await;
   assert!(failed.is_err());
   assert_eq!(bench.builds(&app).len(), 1);
   std::fs::remove_dir_all(&list).expect("unblock");
@@ -1626,7 +1720,11 @@ async fn an_emulator_gets_another_build_and_not_the_same_one_twice() {
   assert_eq!(sent().await.installed_at.as_deref(), Some("install 0"));
 
   let build = bench.rebuilt("two");
-  bench.engine.add(vec![build.clone()]).await.expect("update");
+  bench
+    .engine
+    .add(vec![build.clone()], false)
+    .await
+    .expect("update");
   let next = sent().await;
   assert_eq!(
     next.installed_at, None,
@@ -1644,7 +1742,11 @@ async fn a_list_that_is_lost_comes_back_with_the_newest_build() {
   // The app is open, so the first build is still on the disk.
   bench.engine.open(&app.id).await.expect("open");
   let build = bench.rebuilt("two");
-  bench.engine.add(vec![build.clone()]).await.expect("update");
+  bench
+    .engine
+    .add(vec![build.clone()], false)
+    .await
+    .expect("update");
   assert_eq!(bench.builds(&app).len(), 2);
   bench.engine.shut_down();
   for name in ["library.json", "library.json.bak"] {
@@ -1670,4 +1772,448 @@ async fn a_build_that_comes_while_the_app_ends_keeps_its_files() {
   bench.wait_a_moment().await;
   assert!(bench.builds(&app).contains(&build.to_string()));
   drop(adding);
+}
+
+// ---------------------------------------------------------------------------
+// A person drops an app
+// ---------------------------------------------------------------------------
+
+impl Bench {
+  /// An app with machine code for these processor types. `letter` tells its
+  /// package from others.
+  fn native(&self, letter: char, abis: &[&str]) -> PathBuf {
+    let path = self.folder.path().join(format!("native-{letter}.apk"));
+    let named = |bytes: &[u8]| {
+      let was = String::from("labelprobe");
+      let will = format!("labelprob{letter}");
+      let wide = |text: &str| -> Vec<u8> { text.bytes().flat_map(|byte| [byte, 0]).collect() };
+      replaced(
+        &replaced(bytes, was.as_bytes(), will.as_bytes()),
+        &wide(&was),
+        &wide(&will),
+      )
+    };
+    let manifest = named(testing::MANIFEST);
+    let libraries: Vec<String> = abis
+      .iter()
+      .map(|abi| format!("lib/{abi}/libmain.so"))
+      .collect();
+    let mut entries: Vec<(&str, &[u8])> = vec![
+      ("AndroidManifest.xml", &manifest),
+      ("resources.arsc", testing::TABLE),
+    ];
+    entries.extend(libraries.iter().map(|name| (name.as_str(), &b"code"[..])));
+    testing::zip(&path, &entries)
+  }
+
+  /// A person drops an app on the main window.
+  async fn dropped(&self, file: PathBuf) -> App {
+    let added = self.engine.add(vec![file], true).await.expect("drop");
+    added.app
+  }
+
+  /// Lines that the fake has written down.
+  fn lines(&self, name: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(self.data().join(name)).unwrap_or_default();
+    text.lines().map(str::to_string).collect()
+  }
+
+  /// Packages whose first start is prepared, each time that it was done.
+  fn prepared(&self) -> Vec<String> {
+    let apps = self.data().join("apps");
+    let packages = self.lines("prepared").into_iter().map(|file| {
+      let below = Path::new(&file)
+        .strip_prefix(&apps)
+        .expect("a file of ours");
+      below
+        .iter()
+        .next()
+        .expect("package")
+        .to_string_lossy()
+        .into()
+    });
+    let mut packages: Vec<String> = packages.collect();
+    packages.sort();
+    packages
+  }
+
+  async fn wait_for(&self, what: &str, is_it: impl Fn(&Self) -> bool) {
+    let deadline = std::time::Instant::now() + WAIT;
+    while !is_it(self) {
+      assert!(
+        std::time::Instant::now() < deadline,
+        "{what}: {:?}",
+        self.setups().last()
+      );
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  }
+
+  fn is_setting_up(&self, app: &App) -> bool {
+    self.engine.app(&app.id).expect("app").setting_up
+  }
+
+  /// What the windows heard about `setting_up` of an entry, without repeats.
+  fn told_setting_up(&self, id: &str) -> Vec<bool> {
+    let heard = self.ears.heard.lock().expect("ears");
+    let mut told: Vec<bool> = heard
+      .iter()
+      .filter_map(|change| match change {
+        Change::App(app) if app.id == id => Some(app.setting_up),
+        _ => None,
+      })
+      .collect();
+    told.dedup();
+    told
+  }
+
+  /// The processor type of each download.
+  fn downloads(&self) -> Vec<Option<String>> {
+    let all = self.seen("setup").into_iter();
+    all
+      .map(|request| request["abi"].as_str().map(str::to_string))
+      .collect()
+  }
+}
+
+fn replaced(bytes: &[u8], was: &[u8], will: &[u8]) -> Vec<u8> {
+  let mut out = bytes.to_vec();
+  for at in 0..=out.len().saturating_sub(was.len()) {
+    if out[at..].starts_with(was) {
+      out[at..at + will.len()].copy_from_slice(will);
+    }
+  }
+  out
+}
+
+fn abi(name: &str) -> Option<String> {
+  Some(name.to_string())
+}
+
+#[tokio::test]
+async fn a_dropped_app_is_set_up_without_another_press() {
+  let bench = Bench::new();
+  bench.plan("no platform, hold setup");
+  let app = bench.dropped(bench.apk()).await;
+  assert!(app.setting_up);
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  assert!(bench.is_setting_up(&app));
+  bench.plan("no platform");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  bench
+    .wait_for("not told", |b| b.told_setting_up(&app.id) == [true, false])
+    .await;
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  assert!(bench.seen("start").is_empty(), "nobody has opened it");
+  assert!(!bench.is_setting_up(&app));
+  bench.engine.open(&app.id).await.expect("open");
+}
+
+#[tokio::test]
+async fn a_dropped_app_gets_its_libraries_before_its_first_open() {
+  let bench = Bench::new();
+  // Everything is there for an app like this one.
+  let both = bench.native('a', &["arm64-v8a", "x86_64"]);
+  let app = bench.dropped(both).await;
+  assert!(!app.setting_up);
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  assert!(bench.downloads().is_empty());
+
+  let app = bench.dropped(bench.native('b', &["x86_64"])).await;
+  assert!(app.setting_up);
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert_eq!(bench.downloads(), [abi("x86_64")]);
+  assert!(!bench.is_setting_up(&app));
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 2)
+    .await;
+  // No processor of an emulator or of this computer runs this one, so there
+  // is nothing to get.
+  let app = bench.dropped(bench.native('c', &["mips"])).await;
+  assert!(!app.setting_up);
+  bench.wait_a_moment().await;
+  assert_eq!(bench.downloads().len(), 1);
+}
+
+#[tokio::test]
+async fn several_dropped_apps_get_what_they_need_and_nothing_twice() {
+  let bench = Bench::new();
+  bench.plan("no platform, hold setup");
+  let mut apps = vec![bench.dropped(bench.apk()).await];
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  // These come while the first download runs.
+  for (letter, abis) in [
+    ('a', &["x86_64"][..]),
+    ('b', &["x86_64"]),
+    ('c', &["armeabi"]),
+    ('d', &["arm64-v8a"]),
+  ] {
+    apps.push(bench.dropped(bench.native(letter, abis)).await);
+  }
+  assert!(apps.iter().all(|app| bench.is_setting_up(app)));
+  bench.plan("no platform");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  let mut downloads = bench.downloads();
+  downloads.sort();
+  assert_eq!(downloads, [None, abi("armeabi-v7a"), abi("x86_64")]);
+  assert!(!apps.iter().any(|app| bench.is_setting_up(app)));
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 5)
+    .await;
+  bench.wait_a_moment().await;
+  let mut packages: Vec<String> = apps.into_iter().map(|app| app.package).collect();
+  packages.sort();
+  assert_eq!(bench.prepared(), packages, "each one once");
+}
+
+#[tokio::test]
+async fn an_app_opens_at_once_while_it_is_prepared() {
+  let bench = Bench::new();
+  bench.plan("slow prepare");
+  let app = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("not begun", |b| b.lines("preparing").len() == 1)
+    .await;
+  assert!(!bench.is_setting_up(&app), "it can open");
+  bench.engine.open(&app.id).await.expect("open");
+  assert!(bench.prepared().is_empty());
+  bench.plan("");
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+}
+
+#[tokio::test]
+async fn a_setup_prepares_the_apps_from_before_but_not_those_of_an_agent() {
+  let bench = Bench::new();
+  let old = bench.added().await;
+  bench.engine.library.flush();
+  bench.engine.shut_down();
+  // The list of an EmuFleet that did not ask who had added an app.
+  let list = bench.data().join("library.json");
+  let mut contents: Value =
+    serde_json::from_slice(&std::fs::read(&list).expect("list")).expect("json");
+  let package = contents["packages"][0].as_object_mut().expect("package");
+  package.retain(|key, _| key != "waitsForOpen" && key != "abis");
+  std::fs::write(&list, contents.to_string()).expect("list");
+  let bench = bench.again();
+  let agent = bench.native('a', &[]);
+  bench.engine.add(vec![agent], false).await.expect("add");
+  bench.engine.start_setup(true, None).expect("setup");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  bench.wait_a_moment().await;
+  assert_eq!(bench.prepared(), [old.package]);
+}
+
+#[tokio::test]
+async fn a_setup_that_was_cut_off_goes_on_at_the_next_start() {
+  let bench = Bench::new();
+  bench.plan("no platform, hold setup");
+  let app = bench.dropped(bench.native('a', &["x86_64"])).await;
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  let bench = bench.again();
+  // No window has asked for anything yet.
+  bench
+    .wait_for("not again", |b| b.downloads().len() == 2)
+    .await;
+  assert!(bench.is_setting_up(&app));
+  bench.plan("no platform");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert!(!bench.is_setting_up(&app));
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  // It is done, so the next start has nothing to do.
+  let before = bench.downloads().len();
+  let bench = bench.again();
+  bench.wait_a_moment().await;
+  assert_eq!(bench.downloads().len(), before);
+  assert!(bench.setups().is_empty(), "{:?}", bench.setups());
+}
+
+#[tokio::test]
+async fn a_setup_that_a_person_stopped_stays_stopped_until_the_next_drop() {
+  let bench = Bench::new();
+  bench.plan("no platform, slow setup");
+  let app = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  bench.engine.cancel_setup();
+  assert_eq!(bench.setup_ends().await, Setup::Idle);
+  assert!(!bench.is_setting_up(&app));
+  bench
+    .wait_for("not told", |b| b.told_setting_up(&app.id) == [true, false])
+    .await;
+  bench.plan("no platform");
+  let bench = bench.again();
+  bench.wait_a_moment().await;
+  assert_eq!(bench.downloads().len(), 1);
+  assert!(!bench.is_setting_up(&app));
+
+  let other = bench.dropped(bench.native('a', &[])).await;
+  assert!(other.setting_up && bench.is_setting_up(&app));
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 2)
+    .await;
+}
+
+#[tokio::test]
+async fn a_drop_right_after_a_stop_counts() {
+  for _ in 0..4 {
+    let bench = Bench::new();
+    bench.plan("no platform, slow setup");
+    bench.dropped(bench.apk()).await;
+    bench
+      .wait_for("no download", |b| b.downloads().len() == 1)
+      .await;
+    bench.plan("no platform");
+    bench.engine.cancel_setup();
+    let app = bench.dropped(bench.native('a', &[])).await;
+    bench
+      .wait_for("the stop has won", |b| {
+        b.setups().last() == Some(&Setup::Done)
+      })
+      .await;
+    assert!(!bench.is_setting_up(&app));
+  }
+}
+
+#[tokio::test]
+async fn a_setup_without_a_network_goes_on_when_it_is_back() {
+  let bench = Bench::new();
+  bench.plan("no platform, no network");
+  let app = bench.dropped(bench.apk()).await;
+  let waits = |setup: &Setup| matches!(setup, Setup::Running { offline: true, .. });
+  bench
+    .wait_for("no word about the network", |b| {
+      b.setups().last().is_some_and(waits)
+    })
+    .await;
+  assert!(bench.is_setting_up(&app));
+  bench.plan("no platform");
+  bench
+    .wait_for("it does not go on", |b| {
+      b.setups().last() == Some(&Setup::Done)
+    })
+    .await;
+  assert!(!bench.is_setting_up(&app));
+
+  // A stop also ends the wait.
+  let bench = Bench::new();
+  bench.plan("no platform, no network");
+  bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("no word about the network", |b| {
+      b.setups().last().is_some_and(waits)
+    })
+    .await;
+  bench.engine.cancel_setup();
+  assert_eq!(bench.setup_ends().await, Setup::Idle);
+}
+
+#[tokio::test]
+async fn a_setup_that_was_refused_fails_and_the_next_start_tries_again() {
+  let bench = Bench::new();
+  bench.plan("no platform, refused");
+  let app = bench.dropped(bench.apk()).await;
+  let end = bench.setup_ends().await;
+  assert!(matches!(&end, Setup::Failed { .. }), "{end:?}");
+  assert!(!bench.is_setting_up(&app));
+  bench.wait_a_moment().await;
+  assert_eq!(bench.downloads().len(), 1);
+  bench.plan("no platform");
+  let bench = bench.again();
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert!(!bench.is_setting_up(&app));
+}
+
+#[tokio::test]
+async fn an_app_dropped_on_a_window_opens_when_its_libraries_are_there() {
+  let bench = Bench::new();
+  let first = bench.added().await;
+  bench.engine.open(&first.id).await.expect("open");
+  bench.plan("hold setup");
+  let file = bench.native('a', &["x86_64"]);
+  let event = json!({ "event": "open_app", "path": file });
+  bench.fake(&first.id, "fake", event).await;
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  assert_eq!(bench.seen("start").len(), 1);
+  bench.plan("");
+  bench
+    .wait_for("it does not open", |b| b.seen("start").len() == 2)
+    .await;
+}
+
+#[tokio::test]
+async fn a_removed_app_is_not_prepared_any_more() {
+  let bench = Bench::new();
+  bench.plan("slow prepare");
+  let app = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("not begun", |b| b.lines("preparing").len() == 1)
+    .await;
+  bench.engine.remove(&app.id).await.expect("remove");
+  assert!(!exists(&bench.data().join("apps").join(&app.package)));
+  bench.plan("");
+  bench.wait_a_moment().await;
+  assert!(bench.prepared().is_empty(), "it went on without the app");
+}
+
+#[tokio::test]
+async fn an_app_that_was_not_prepared_in_time_is_prepared_at_the_next_start() {
+  let bench = Bench::new();
+  bench.plan("slow prepare");
+  let app = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("not begun", |b| b.lines("preparing").len() == 1)
+    .await;
+  bench.engine.shut_down();
+  bench.plan("");
+  let bench = bench.again();
+  bench
+    .wait_for("not prepared", |b| b.prepared() == [app.package.clone()])
+    .await;
+}
+
+#[tokio::test]
+async fn an_app_does_not_wait_for_the_libraries_of_another_one() {
+  let bench = Bench::new();
+  bench.plan("no platform, slow setup");
+  let plain = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  bench.engine.cancel_setup();
+  assert_eq!(bench.setup_ends().await, Setup::Idle);
+  bench.plan("no platform, hold libraries");
+  let native = bench.dropped(bench.native('a', &["x86_64"])).await;
+  bench
+    .wait_for("no libraries", |b| b.downloads().len() == 3)
+    .await;
+  assert_eq!(bench.downloads(), [None, None, abi("x86_64")]);
+  assert!(!bench.is_setting_up(&plain) && bench.is_setting_up(&native));
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  bench.engine.open(&plain.id).await.expect("open");
+  bench.plan("no platform");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert!(!bench.is_setting_up(&native));
 }

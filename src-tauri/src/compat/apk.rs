@@ -34,6 +34,9 @@ pub struct Facts {
   pub icon: Option<Vec<u8>>,
   /// `None` when nobody could look at the signature.
   pub maker: Option<Maker>,
+  /// The processor types that it has machine code for. `None` when nobody
+  /// could look.
+  pub abis: Option<Vec<String>>,
 }
 
 /// Who signed an app: SHA-256 of the certificates.
@@ -211,6 +214,7 @@ pub fn read(files: &[PathBuf]) -> Result<Facts, Failure> {
         package: identity.package,
         icon: None,
         maker: None,
+        abis: None,
       });
     }
   }

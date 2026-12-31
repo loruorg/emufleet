@@ -143,6 +143,17 @@ impl Failure {
     self
   }
 
+  /// The connection did not work, so a later try can. An answer that says no
+  /// stays the same.
+  pub fn is_passing(&self) -> bool {
+    let says_no = |detail: &String| {
+      ["answered 4", "HTTP 4"]
+        .iter()
+        .any(|no| detail.contains(no))
+    };
+    self.kind == FailureKind::Network && !self.detail.as_ref().is_some_and(says_no)
+  }
+
   /// A file operation that failed. `doing` completes "Could not ...".
   pub fn io(doing: &str, path: &Path, error: &io::Error) -> Self {
     if is_disk_full(error) {
@@ -187,6 +198,8 @@ pub struct App {
   pub added_at: i64,
   pub last_opened_at: Option<i64>,
   pub state: AppState,
+  /// What the app needs is still on its way, so it cannot open yet.
+  pub setting_up: bool,
   pub options: Options,
   /// A changed option waits for the next start.
   pub needs_restart: bool,

@@ -1,12 +1,14 @@
 //! Makes the later starts of an app fast.
 //!
 //! `bareapk prepare` runs an app without a window and a network and keeps
-//! what a start needs. An app never runs before a person or an agent has
-//! opened it, so this comes after the first close of each build. It happens
-//! in the background, for one app at a time and with a low priority. Nothing
-//! waits for it: an app that is opened meanwhile starts at once.
+//! what a start needs. An app that a person adds gets it before its first
+//! open. One that an agent adds never runs before somebody opens it, so it
+//! gets it after its first close. It happens in the background, for one app
+//! at a time and with a low priority. Nothing waits for it: an app that is
+//! opened meanwhile starts at once.
 
 use super::engine::{Engine, blocking, lock};
+use super::files::Build;
 use super::model::AppState;
 use super::program::Program;
 use crate::runtime::proc::{kill_and_reap, user_command, wait_until};
@@ -24,16 +26,39 @@ const LOOK_EVERY: Duration = Duration::from_millis(200);
 pub struct Preparer {
   /// Held by the app that has its turn.
   turn: tokio::sync::Mutex<()>,
-  running: Mutex<Option<Child>>,
+  running: Mutex<Option<Run>>,
+}
+
+#[derive(Debug)]
+struct Run {
+  package: String,
+  build: Build,
+  child: Child,
 }
 
 impl Preparer {
   /// End the run that is under way, for the quit.
   pub fn stop(&self) {
-    if let Some(mut child) = lock(&self.running).take() {
-      let _ = child.kill();
-      let _ = wait_until(&mut child, STOP_LIMIT);
+    end(lock(&self.running).take());
+  }
+
+  /// End the run of an app whose files are about to go. The one of the build
+  /// that stays goes on.
+  pub fn leave(&self, package: &str, stays: Option<Build>) {
+    let mut running = lock(&self.running);
+    if running
+      .as_ref()
+      .is_some_and(|run| run.package == package && Some(run.build) != stays)
+    {
+      end(running.take());
     }
+  }
+}
+
+fn end(run: Option<Run>) {
+  if let Some(Run { mut child, .. }) = run {
+    let _ = child.kill();
+    let _ = wait_until(&mut child, STOP_LIMIT);
   }
 }
 
@@ -66,7 +91,7 @@ fn command(program: &Program, data: &Path, files: &[PathBuf]) -> Command {
 }
 
 impl Engine {
-  /// Prepare a build that was opened and has closed, once.
+  /// Prepare a build that may run and can, once.
   pub(super) async fn prepare_once(self: &Arc<Self>, name: &str) {
     let _turn = self.preparer.turn.lock().await;
     let Some(package) = self.library.package(name) else {
@@ -74,15 +99,19 @@ impl Engine {
     };
     let mut entries = package.copies.iter();
     let is_open = entries.any(|entry| self.live.state(&entry.id) != AppState::Stopped);
-    let was_opened = package.copies.iter().any(|e| e.last_opened_at.is_some());
-    if package.prepared || is_open || !was_opened || !self.is_ready().await {
+    if package.prepared || is_open || package.waits_for_open || !self.is_ready().await {
+      return;
+    }
+    // Without its libraries it cannot run. They come with the next setup.
+    if self.lacks_something(package.machine_code()).await {
       return;
     }
     let Ok(files) = self.folders.files(name, package.build(), &package.files) else {
       return;
     };
     let (engine, app) = (self.clone(), name.to_string());
-    match blocking(move || engine.run_prepare(&app, &files)).await {
+    let build = package.build();
+    match blocking(move || engine.run_prepare(&app, build, &files)).await {
       // A failure is no reason to try after each close.
       Ok(true) => self.library.is_prepared(name, package.build()),
       Ok(false) => {}
@@ -91,7 +120,7 @@ impl Engine {
   }
 
   /// True when it came to an end, good or bad.
-  fn run_prepare(&self, name: &str, files: &[PathBuf]) -> bool {
+  fn run_prepare(&self, name: &str, build: Build, files: &[PathBuf]) -> bool {
     let Some(program) = self.programs.find() else {
       return false;
     };
@@ -102,7 +131,13 @@ impl Engine {
         return false;
       }
       match command(&program, self.folders.root(), files).spawn() {
-        Ok(child) => *running = Some(child),
+        Ok(child) => {
+          *running = Some(Run {
+            package: name.to_string(),
+            build,
+            child,
+          });
+        }
         Err(error) => {
           log::warn!("could not prepare {name}: {error}");
           return true;
@@ -112,8 +147,8 @@ impl Engine {
     loop {
       std::thread::sleep(LOOK_EVERY);
       let mut running = lock(&self.preparer.running);
-      // The quit has taken it.
-      let Some(child) = running.as_mut() else {
+      // The quit has taken it, or the files of the app go.
+      let Some(Run { child, .. }) = running.as_mut() else {
         return false;
       };
       match child.try_wait() {

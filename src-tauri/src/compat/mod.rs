@@ -11,12 +11,14 @@
 //! - [`program`]: where the `bareapk` program is, and how it gets here.
 //! - [`driver`]: the process and its JSON lines. [`calls`]: what they mean.
 //! - [`live`]: which apps are starting, running or closing.
-//! - [`engine`]: ties these together. [`add`], [`run`] and [`setup`] hold
-//!   its longer parts.
+//! - [`engine`]: ties these together. [`add`], [`run`], [`work`] and
+//!   [`setup`] hold its longer parts.
+//! - [`abi`]: which libraries an app needs that are not there.
 //! - [`route`]: an app behind a proxy or VPN.
 //! - [`prepare`]: makes the first start of an app fast.
 //! - [`host`]: the windows and the emulators.
 
+pub mod abi;
 pub mod add;
 pub mod apk;
 pub mod calls;
@@ -32,6 +34,7 @@ pub mod program;
 pub mod route;
 pub mod run;
 pub mod setup;
+pub mod work;
 
 #[cfg(all(test, target_os = "linux"))]
 mod real;
