@@ -35,6 +35,10 @@ const DEFAULT_SYSTEM_IMAGE_API: u32 = 34;
 /// `google_apis` (it is what `create_avd` and the image list are tested
 /// against), so that stays the default family.
 pub const DEFAULT_SYSTEM_IMAGE_TAG: &str = "google_apis";
+/// Tags a phone preset can boot, best first. TV, Wear, Automotive, XR and the
+/// 16 KB page-size images are left out: a phone profile on any of them is not
+/// the device a first-run user expects.
+pub const PHONE_TAGS: &[&str] = &[DEFAULT_SYSTEM_IMAGE_TAG, "google_apis_playstore", "default"];
 
 /// The system-image ABI that runs natively on this host. The emulator does not
 /// translate between CPU architectures.
@@ -351,21 +355,49 @@ fn pick_system_image(sys_img: &[Package]) -> Result<Package, String> {
     .ok_or_else(|| format!("{target_path} not found in manifest"))
 }
 
-/// The image the user chose, if it is one setup offers, else the default.
+fn no_phone_image(image: &str) -> String {
+  format!(
+    "{image} is not a phone image for this computer. \
+     https://emufleet.com/android-emulator-system-images lists the images."
+  )
+}
+
+/// The tag whose manifest lists `image`, or the default tag. Pure.
+fn tag_to_read(image: Option<&str>) -> Result<String, String> {
+  let Some(image) = image else {
+    return Ok(DEFAULT_SYSTEM_IMAGE_TAG.to_string());
+  };
+  crate::sdk::manager::parse_system_image_package(image)
+    .map(|(_, tag, _)| tag)
+    .filter(|tag| PHONE_TAGS.contains(&tag.as_str()))
+    .ok_or_else(|| no_phone_image(image))
+}
+
+/// Whether the first device, a phone, can boot `package` on this host. Pure.
+fn boots_a_phone(package: &Package, abi: &str, host_os: HostOs, host_arch: HostArch) -> bool {
+  crate::sdk::manager::parse_system_image_package(&package.path).is_some_and(
+    |(level, tag, package_abi)| {
+      PHONE_TAGS.contains(&tag.as_str()) && package_abi == abi && level.major().is_some()
+    },
+  ) && package.archive_for_host(host_os, host_arch).is_some()
+}
+
+/// The image the user named, or the default. The setup screen offers fewer
+/// ([`image_choices`]); a command line can name each one that works.
 fn chosen_system_image(sys_img: &[Package], chosen: Option<&str>) -> Result<Package, String> {
   let Some(chosen) = chosen else {
     return pick_system_image(sys_img);
   };
-  let offered = image_choices(
-    sys_img,
-    pick_default_abi(),
-    HostOs::current(),
-    HostArch::current(),
-  );
-  if !offered.iter().any(|choice| choice.package == chosen) {
-    return Err(format!(
-      "{chosen} is not an Android version setup can install here."
-    ));
+  let fits = |package: &Package| {
+    boots_a_phone(
+      package,
+      pick_default_abi(),
+      HostOs::current(),
+      HostArch::current(),
+    )
+  };
+  if !sys_img.iter().any(|p| p.path == chosen && fits(p)) {
+    return Err(no_phone_image(chosen));
   }
   find_package(sys_img, chosen)
     .cloned()
@@ -396,6 +428,7 @@ fn combine_install_results(results: Vec<(String, Result<(), String>)>) -> Result
 /// reporting both errors if both fail.
 async fn fetch_bootstrap_manifests(
   selection: Selection,
+  image_tag: &str,
 ) -> Result<(Option<Manifest>, Option<Manifest>), String> {
   let main = async {
     if selection.needs_main_manifest() {
@@ -406,9 +439,7 @@ async fn fetch_bootstrap_manifests(
   };
   let sys_img = async {
     if selection.system_image {
-      fetch_manifest_for_tag(DEFAULT_SYSTEM_IMAGE_TAG)
-        .await
-        .map(Some)
+      fetch_manifest_for_tag(image_tag).await.map(Some)
     } else {
       Ok(None)
     }
@@ -554,11 +585,12 @@ pub async fn plan(
   if selection.is_empty() {
     return Ok(plan);
   }
+  let image_tag = tag_to_read(image)?;
   let (host_os, host_arch) = (HostOs::current(), HostArch::current());
   let (main_manifest, sys_img_manifest) = tokio::select! {
     biased;
     () = cancel.cancelled() => return Err(installer::CANCELLED.to_string()),
-    manifests = fetch_bootstrap_manifests(selection) => manifests?,
+    manifests = fetch_bootstrap_manifests(selection, &image_tag) => manifests?,
   };
 
   if let Some(main) = &main_manifest {
@@ -829,6 +861,36 @@ mod tests {
     .expect("an image");
     assert_eq!(api, 36);
     assert!(package.path.ends_with(";x86_64"));
+  }
+
+  #[test]
+  fn a_named_image_is_read_from_the_manifest_of_its_tag() {
+    assert_eq!(tag_to_read(None), Ok(DEFAULT_SYSTEM_IMAGE_TAG.to_string()));
+    assert_eq!(
+      tag_to_read(Some("system-images;android-36;default;x86_64")),
+      Ok("default".to_string())
+    );
+    for wrong in ["system-images;android-36;android-tv;x86_64", "android-36"] {
+      let error = tag_to_read(Some(wrong)).expect_err("no phone");
+      assert!(error.starts_with(wrong), "{error}");
+    }
+  }
+
+  #[test]
+  fn a_phone_boots_each_phone_tag_of_its_own_processor() {
+    let fits = |level: &str, tag: &str, abi: &str| {
+      boots_a_phone(
+        &image(level, tag, abi),
+        "x86_64",
+        HostOs::Macos,
+        HostArch::X64,
+      )
+    };
+    assert!(fits("36", "default", "x86_64"));
+    assert!(fits("36.1", "google_apis_playstore", "x86_64"));
+    assert!(!fits("36", "default", "arm64-v8a"));
+    assert!(!fits("36", "android-wear", "x86_64"));
+    assert!(!fits("CANARY", "google_apis", "x86_64"));
   }
 
   #[test]

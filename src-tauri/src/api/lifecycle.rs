@@ -163,7 +163,7 @@ pub fn tools() -> Vec<Tool> {
       input_schema: object(
         json!({
           "device_id": device_id(),
-          "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": BOOT_WAIT_MAX_SECS },
+          "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": BOOT_WAIT_MAX_SECS, "description": format!("Default {BOOT_WAIT_DEFAULT_SECS}. A computer with few cores needs more.") },
         }),
         &["device_id"],
       ),
@@ -271,10 +271,15 @@ pub async fn run(app: &AppHandle, op: LifecycleOp) -> Result<Outcome, ApiError> 
           log::warn!("the API install of {package} failed: {error}");
         }
       });
+      // The task above has not registered its install yet.
+      let mut installing = commands::installs_in_flight_cmd();
+      if !installing.contains(&a.package) {
+        installing.push(a.package.clone());
+      }
       to_json(json!({
         "package": a.package,
         "started": true,
-        "installing": commands::installs_in_flight_cmd(),
+        "installing": installing,
       }))
     }
     LifecycleOp::DeleteSnapshot(a) => {

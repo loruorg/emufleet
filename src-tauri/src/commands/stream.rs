@@ -92,6 +92,12 @@ fn source_for(driver: &Driver) -> AdbFrameSource {
   )
 }
 
+/// The size of a device's screen as it is turned now.
+pub async fn screen_size(device_id: &str, devices: &DeviceStore) -> Result<Geometry, StreamError> {
+  let driver = settle(device_id, driver(device_id, devices).await)?;
+  geometry_of(&driver).await
+}
+
 /// The device's screen size, measured recently enough to trust.
 ///
 /// A cache miss asks gRPC for the rotation, or costs one capture without it,
