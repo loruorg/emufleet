@@ -1,5 +1,33 @@
 {
   "version": "0.1.0",
-  "android": { "download": 705115396, "installed": 370000000 },
-  "files": {}
+  "android": {
+    "download": 705115396,
+    "installed": 370000000
+  },
+  "files": {
+    "aarch64-apple-darwin": {
+      "sha256": "1a76c925c3b4beeb2b6bb5afa5929a2c2d442629eb4f1e37f3278647e85864dc",
+      "size": 26401656
+    },
+    "x86_64-apple-darwin": {
+      "sha256": "03b269e77ba97473c277d8c4e3a928f1b76364d274d411a556953cc5912b5a98",
+      "size": 32183500
+    },
+    "aarch64-pc-windows-msvc": {
+      "sha256": "44154684486f2241797ed134b5a03e696e1a89d60cf93757bd2b7725e8fd257f",
+      "size": 27930233
+    },
+    "x86_64-pc-windows-msvc": {
+      "sha256": "b8dcc35817c92ebf24e467cabdeed66863d014ef81dd91f962c6e470b3a1f20e",
+      "size": 32604675
+    },
+    "aarch64-unknown-linux-gnu": {
+      "sha256": "79640278b3afd603a90d9f440846c463f6e55d0ee8ab5b5cb15ac00f3ca6d027",
+      "size": 28282210
+    },
+    "x86_64-unknown-linux-gnu": {
+      "sha256": "92bfe39685e63684521310e0c9e7703d2753a3f8bb6503b7ed740d512450a001",
+      "size": 33360626
+    }
+  }
 }
