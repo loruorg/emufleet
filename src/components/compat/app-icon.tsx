@@ -30,12 +30,20 @@ export function AppIcon({
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "app-icon app-icon-letter bg-float text-ink font-display lip grid place-items-center leading-none",
-        className,
-      )}
+      className={cn("app-icon bg-float lip block", className)}
     >
-      {firstLetter(name)}
+      <svg viewBox="0 0 60 60" aria-hidden="true" className="size-full">
+        <text
+          x="30"
+          y="40"
+          textAnchor="middle"
+          fontSize="28"
+          fill="currentColor"
+          className="font-display text-ink"
+        >
+          {firstLetter(name)}
+        </text>
+      </svg>
     </span>
   );
 }
@@ -51,9 +59,16 @@ export function EmptyIcon({
   return (
     <span
       aria-hidden="true"
-      className={cn("app-icon text-muted relative grid place-items-center", className)}
+      className={cn(
+        "app-icon text-muted relative grid place-items-center",
+        className,
+      )}
     >
-      <svg viewBox="0 0 60 60" className="absolute inset-0 size-full">
+      <svg
+        viewBox="0 0 60 60"
+        aria-hidden="true"
+        className="absolute inset-0 size-full"
+      >
         <rect
           x="1"
           y="1"

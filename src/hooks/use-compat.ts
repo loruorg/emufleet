@@ -126,7 +126,7 @@ function start() {
       forgetProblem(payload);
     }),
     listen<CompatSetup>(COMPAT_SETUP_EVENT, ({ payload }) => {
-      if (state.status) set({ status: { ...state.status, setup: payload } });
+      putSetup(payload);
       // The sizes and `ready` change only at the end of a run.
       if (payload.state !== "running") void reloadCompatStatus();
     }),
@@ -186,12 +186,23 @@ export async function reloadCompatStatus(): Promise<void> {
 export async function startCompatSetup(
   abi: string | null = null,
 ): Promise<void> {
+  // The end of an earlier run must not look like the end of this one.
+  putSetup({
+    state: "running",
+    stage: "program",
+    done: 0,
+    total: 0,
+    rate: null,
+  });
   try {
     await call("compat_setup", { acceptLicence: true, abi });
   } catch (cause) {
-    const setup: CompatSetup = { state: "failed", failure: asFailure(cause) };
-    if (state.status) set({ status: { ...state.status, setup } });
+    putSetup({ state: "failed", failure: asFailure(cause) });
   }
+}
+
+function putSetup(setup: CompatSetup) {
+  if (state.status) set({ status: { ...state.status, setup } });
 }
 
 export async function cancelCompatSetup(): Promise<void> {
@@ -403,8 +414,7 @@ const selectApps = (current: CompatState) => current.apps;
 const selectLoading = (current: CompatState) => current.loading;
 const selectError = (current: CompatState) => current.error;
 const selectArrivals = (current: CompatState) => current.arrivals;
-const selectProblem = (current: CompatState) =>
-  current.problems[0] ?? null;
+const selectProblem = (current: CompatState) => current.problems[0] ?? null;
 const selectLanded = (current: CompatState) => current.landed;
 
 /** Null until the first answer. */

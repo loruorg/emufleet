@@ -19,34 +19,40 @@ export function SetupLine() {
   if (setup?.state === "running") {
     const share = setupFraction(setup);
     return (
-      <button
-        type="button"
-        onClick={() => openSetup()}
-        className="group-row inset-group flex w-full flex-col gap-2.5 px-4 py-3 text-left"
-        data-pressable
-      >
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="text-ink text-base">{t("compat.setup.running")}</span>
-          <span className="font-data text-muted text-xs">
-            {formatPercent(share)}
+      <div className="px-4 pb-5">
+        <button
+          type="button"
+          onClick={() => openSetup()}
+          className="group-row inset-group flex w-full flex-col gap-2.5 px-4 py-3 text-left"
+          data-pressable
+        >
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="text-ink text-base">
+              {t("compat.setup.running")}
+            </span>
+            <span className="font-data text-muted text-xs">
+              {formatPercent(share)}
+            </span>
           </span>
-        </span>
-        <Meter value={share} label={t("compat.setup.running")} />
-      </button>
+          <Meter value={share} label={t("compat.setup.running")} />
+        </button>
+      </div>
     );
   }
   if (setup?.state === "failed" && setup.failure.kind !== "cancelled") {
     return (
-      <div
-        role="status"
-        className="inset-group flex items-center gap-3 py-2 pr-2 pl-4"
-      >
-        <span className="text-ink min-w-0 flex-1 text-base">
-          {t("compat.setup.failed")}
-        </span>
-        <Pill size="sm" onClick={() => openSetup()}>
-          {t("compat.setup.fix")}
-        </Pill>
+      <div className="px-4 pb-5">
+        <div
+          role="status"
+          className="inset-group flex items-center gap-3 py-2 pr-2 pl-4"
+        >
+          <span className="text-ink min-w-0 flex-1 text-base">
+            {t("compat.setup.failed")}
+          </span>
+          <Pill size="sm" onClick={() => openSetup()}>
+            {t("compat.setup.fix")}
+          </Pill>
+        </div>
       </div>
     );
   }

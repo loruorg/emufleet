@@ -1,9 +1,8 @@
 {
   "create": {
-    "pane": "New device",
-    "title": "New device",
+    "title": "New emulator",
     "subtitle": "Each step has a default. Create works from any step.",
-    "command": "Create a device",
+    "command": "Create an emulator",
     "commandKeywords": "new add avd preset catalog emulator device model android",
     "progress": "Step {{step}} of {{total}}",
     "next": "Next",

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { Component, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { STEP_SCREEN } from "@/components/create/flow";
 
 import { BatchDock } from "@/components/fleet/batch-dock";
 import { barrierScore } from "@/components/fleet-strip/barriers";
@@ -65,7 +66,7 @@ export function FleetHome() {
     select,
     setSelection,
     openDevice,
-    setTab,
+    show,
     tab,
     stack,
     push,
@@ -280,7 +281,10 @@ export function FleetHome() {
                 <Play className="size-5" />
                 {t("phone.fleet.startFirst")}
               </Pill>
-              <Pill tone="ghost" onClick={() => setTab("create")}>
+              <Pill
+                tone="ghost"
+                onClick={() => show("create", STEP_SCREEN.form)}
+              >
                 {t("phone.fleet.chooseModel")}
               </Pill>
             </div>

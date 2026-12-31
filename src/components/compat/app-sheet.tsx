@@ -3,12 +3,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  askRemove,
-  changeOptions,
-  launchApp,
-  makeCopy,
-} from "@/components/compat/actions";
+import { askRemove, launchApp, makeCopy } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
 import { APP_SCREEN } from "@/components/compat/app-screen";
 import { useAppPhase } from "@/components/compat/app-tile";
@@ -27,7 +22,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { closeApp, renameApp, useCompatApp } from "@/hooks/use-compat";
+import {
+  closeApp,
+  renameApp,
+  setAppOptions,
+  useCompatApp,
+} from "@/hooks/use-compat";
 import { messageOf } from "@/hooks/use-fleet";
 import { showErrorToast } from "@/lib/toast-utils";
 import type { CompatApp } from "@/types/compat";
@@ -127,9 +127,7 @@ function Menu({
         {app.options.target.kind === "computer" ? (
           <FolderField
             value={app.options.folder}
-            onChange={async (folder) => {
-              await changeOptions(app, { folder });
-            }}
+            onChange={(folder) => setAppOptions(app.id, { folder })}
           />
         ) : null}
         <Row
@@ -168,20 +166,27 @@ function RenameSheet({
   app: CompatApp | null;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
   const app = useLast(live);
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (live) setName(live.name);
-  }, [live]);
+  return (
+    <Dialog open={live !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        {app ? <RenameForm app={app} onClose={onClose} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
+/** Mounted with the sheet, so it starts with the name of today, selected. */
+function RenameForm({ app, onClose }: { app: CompatApp; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(app.name);
+  const [busy, setBusy] = useState(false);
   const trimmed = name.trim();
-  const valid = trimmed.length > 0 && trimmed !== app?.name;
+  const valid = trimmed.length > 0 && trimmed !== app.name;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!app || !valid || busy) return;
+    if (!valid || busy) return;
     setBusy(true);
     try {
       await renameApp(app.id, trimmed);
@@ -197,43 +202,39 @@ function RenameSheet({
   };
 
   return (
-    <Dialog open={live !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <form
-          onSubmit={(event) => void submit(event)}
-          className="flex flex-col gap-4"
+    <form
+      onSubmit={(event) => void submit(event)}
+      className="flex flex-col gap-4"
+    >
+      <DialogHeader>
+        <DialogTitle>{t("compat.rename.title")}</DialogTitle>
+        <DialogDescription className="sr-only">
+          {t("compat.rename.body")}
+        </DialogDescription>
+      </DialogHeader>
+      <Input
+        autoFocus
+        name="name"
+        value={name}
+        maxLength={MAX_NAME_CHARS}
+        aria-label={t("compat.rename.field")}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <DialogFooter className="flex-col-reverse items-stretch">
+        <Pill tone="ghost" className="h-11 w-full" onClick={onClose}>
+          {t("common.buttons.cancel")}
+        </Pill>
+        <Pill
+          type="submit"
+          tone="solid"
+          size="lg"
+          className="w-full"
+          disabled={!valid || busy}
         >
-          <DialogHeader>
-            <DialogTitle>{t("compat.rename.title")}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {t("compat.rename.body")}
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            autoFocus
-            name="name"
-            value={name}
-            maxLength={MAX_NAME_CHARS}
-            aria-label={t("compat.rename.field")}
-            onFocus={(event) => event.target.select()}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <DialogFooter className="flex-col-reverse items-stretch">
-            <Pill tone="ghost" className="h-11 w-full" onClick={onClose}>
-              {t("common.buttons.cancel")}
-            </Pill>
-            <Pill
-              type="submit"
-              tone="solid"
-              size="lg"
-              className="w-full"
-              disabled={!valid || busy}
-            >
-              {t("compat.rename.save")}
-            </Pill>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          {t("compat.rename.save")}
+        </Pill>
+      </DialogFooter>
+    </form>
   );
 }

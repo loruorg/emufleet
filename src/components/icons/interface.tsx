@@ -86,6 +86,15 @@ export function Trash(props: IconProps) {
   );
 }
 
+/** A pencil: change a name. */
+export function Rename(props: IconProps) {
+  return (
+    <Mark {...props}>
+      <path d="M12.6 4.4 15.6 7.4 7.4 15.6l-3.9.9.9-3.9ZM10.8 6.2l3 3" />
+    </Mark>
+  );
+}
+
 /** One aperture, with an empty, full or half fill to distinguish themes. */
 export function ThemeMark({
   state,

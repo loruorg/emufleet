@@ -37,7 +37,8 @@ export function AppsHome() {
   const error = useCompatError();
 
   return (
-    <Screen title={t("compat.title")} toolbar={<SetupLine />}>
+    <Screen title={t("compat.title")}>
+      <SetupLine />
       {error ? (
         <div className="px-5 pb-6">
           <p className="text-ink text-base">{t("compat.unread")}</p>
@@ -116,7 +117,6 @@ function AppGrid({ apps }: { apps: CompatApp[] }) {
     <>
       <ul
         ref={grid}
-        role="list"
         aria-label={t("compat.title")}
         onKeyDown={(event) => void onKeyDown(event)}
         className="app-grid px-4 pt-1"

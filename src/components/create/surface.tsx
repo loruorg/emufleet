@@ -8,35 +8,23 @@ import { DetailsStep } from "@/components/create/step-details";
 import { FormStep } from "@/components/create/step-form";
 import { ModelStep } from "@/components/create/step-model";
 import { VersionStep } from "@/components/create/step-version";
-import { panes, screens } from "@/components/shell/shell-context";
-
-/** The pane id the tab bar and the palette both address this surface by. */
-export const CREATE_PANE = "create";
+import { screens } from "@/components/shell/shell-context";
 
 /**
- * Everything device creation contributes to the shell: the create tab's root
- * (step 1), the three later steps as pushable screens, and one palette
- * command. Nothing here edits a shell file; the registries are the contract.
+ * Everything device creation contributes to the shell: its four steps as
+ * screens over the root of the Add tab, and one palette command. Nothing here
+ * edits a shell file; the registries are the contract.
  */
 export function CreateSurface() {
   const { t } = useTranslation();
 
-  panes.useRegister(
-    [
-      {
-        id: CREATE_PANE,
-        order: 15,
-        icon: "plus",
-        label: t("create.pane"),
-        screen: true,
-        render: () => <FormStep />,
-      },
-    ],
-    [t],
-  );
-
   screens.useRegister(
     [
+      {
+        id: STEP_SCREEN.form,
+        title: () => t("create.title"),
+        render: (params) => <FormStep serial={params.n ?? ""} />,
+      },
       {
         id: STEP_SCREEN.model,
         title: () => t("create.steps.model"),
@@ -66,7 +54,7 @@ export function CreateSurface() {
         title: t("create.command"),
         keywords: t("create.commandKeywords").split(" "),
         run: (ctx) => {
-          ctx.setPane(CREATE_PANE);
+          ctx.show("create", STEP_SCREEN.form);
           ctx.close();
         },
       },

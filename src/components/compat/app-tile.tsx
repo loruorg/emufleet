@@ -71,7 +71,10 @@ function useHold(onHold: () => void) {
   };
 }
 
-/** One app of the grid: its icon, and its name with the mark of its state. */
+/**
+ * One app of the grid: its icon, the mark of its state and its name. The mark
+ * has a line of its own, so a start never moves the name.
+ */
 export const AppTile = memo(function AppTile({
   app,
   focusable,
@@ -107,7 +110,6 @@ export const AppTile = memo(function AppTile({
       data-grid-item={app.id}
       data-app-id={app.id}
       data-busy={busy || undefined}
-      data-landed={landed || undefined}
       data-folder-over={folderOver || undefined}
       tabIndex={focusable ? 0 : -1}
       aria-label={
@@ -130,28 +132,24 @@ export const AppTile = memo(function AppTile({
       className="app-tile"
       {...hold}
     >
-      <span className="app-slot relative grid size-15 shrink-0 place-items-center">
+      <span
+        data-landed={landed || undefined}
+        className="app-slot relative grid size-15 shrink-0 place-items-center"
+      >
         {busy ? <BusyRing /> : null}
         <AppIcon name={app.name} icon={app.icon} className="size-15" />
+      </span>
+      <span className="grid h-3 place-items-center" aria-hidden="true">
+        {phase === "running" ? (
+          <span className="bg-ink block size-[5px] rounded-full" />
+        ) : phase === "failed" ? (
+          <StatusDot status="error" size={10} />
+        ) : null}
       </span>
       <span
         dir="auto"
         className="app-name text-ink line-clamp-2 w-full text-center text-xs"
       >
-        {phase === "running" ? (
-          <svg
-            viewBox="0 0 8 8"
-            aria-hidden="true"
-            className="mr-1 mb-px inline-block size-[7px]"
-          >
-            <circle cx="4" cy="4" r="4" fill="currentColor" />
-          </svg>
-        ) : null}
-        {phase === "failed" ? (
-          <span className="mr-1 inline-block translate-y-px">
-            <StatusDot status="error" size={10} />
-          </span>
-        ) : null}
         {app.name}
       </span>
     </button>
@@ -172,6 +170,7 @@ export function ArrivalTile({ name }: { name: string }) {
         <BusyRing />
         <EmptyIcon className="size-15" />
       </span>
+      <span className="h-3" aria-hidden="true" />
       <span className="app-name text-muted w-full text-center text-xs">
         {t("compat.state.adding")}
       </span>
@@ -205,6 +204,7 @@ export function AddTile({
           <Plus className="text-ink size-6" />
         </EmptyIcon>
       </span>
+      <span className="h-3" aria-hidden="true" />
       <span className="app-name text-muted w-full text-center text-xs">
         {t("compat.add.tile")}
       </span>

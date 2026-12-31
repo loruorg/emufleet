@@ -34,6 +34,8 @@ export interface ScreenProps {
   toolbar?: ReactNode;
   /** Show the title in the header from the start, with no large title. */
   compact?: boolean;
+  /** Drawn in place of the large title. It holds the `data-screen-title`. */
+  hero?: ReactNode;
   children: ReactNode;
   className?: string;
 }
@@ -43,7 +45,16 @@ export interface ScreenHandle {
 }
 
 export const Screen = forwardRef<ScreenHandle, ScreenProps>(function Screen(
-  { title, subtitle, actions, toolbar, compact = false, children, className },
+  {
+    title,
+    subtitle,
+    actions,
+    toolbar,
+    compact = false,
+    hero,
+    children,
+    className,
+  },
   ref,
 ) {
   const { t } = useTranslation();
@@ -60,8 +71,12 @@ export const Screen = forwardRef<ScreenHandle, ScreenProps>(function Screen(
   }));
 
   const onScroll = useCallback(() => {
-    const top = body.current?.scrollTop ?? 0;
-    setScrolled(top > 34);
+    const element = body.current;
+    if (!element) return;
+    const large = element.querySelector<HTMLElement>("[data-screen-title]");
+    // The title moves into the header when its last line has left the screen.
+    const end = large ? large.offsetTop + large.offsetHeight : 0;
+    setScrolled(element.scrollTop > end - 4);
   }, []);
 
   useEffect(() => {
@@ -102,10 +117,11 @@ export const Screen = forwardRef<ScreenHandle, ScreenProps>(function Screen(
       <div
         ref={body}
         onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
         style={{ paddingBottom: "calc(var(--bar-bottom) + 1.5rem)" }}
       >
-        {compact ? null : (
+        {hero}
+        {compact || hero ? null : (
           <div className="px-5 pt-1 pb-4">
             <h2
               tabIndex={-1}
