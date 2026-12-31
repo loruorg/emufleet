@@ -180,7 +180,7 @@ function DropOverlay({ drag }: { drag: Drag }) {
   }
   return (
     <p
-      className="drop-card bg-float text-ink lip cast pointer-events-none fixed inset-x-3 z-[80] mx-auto w-fit max-w-[calc(100vw-1.5rem)] rounded-full px-5 py-3 text-center text-sm font-medium break-words"
+      className="drop-card bg-float text-ink lip cast pointer-events-none fixed inset-x-3 z-[80] mx-auto w-fit max-w-[calc(100vw-1.5rem)] rounded-xl px-5 py-3 text-center text-sm font-medium wrap-anywhere text-balance"
       style={{ bottom: "calc(var(--bar-bottom) + 0.75rem)" }}
     >
       {drag.kind === "other"

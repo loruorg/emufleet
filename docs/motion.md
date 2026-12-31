@@ -21,6 +21,8 @@ outcome.
 | Device commands | Start, stop and capture show three work lanes while pending; a confirmed command holds its acknowledgement for 1200ms. | Lanes cycle every 1200ms. |
 | Downloads and installs | Measured fills use the shared 420ms transition; unknown totals use the sweep; queued work stays still. | 420ms. |
 | Captures | New thumbnails settle 8px into the strip; the preview dialog arrives readable. | 360ms. |
+| App icons | A press settles the icon to 0.92. While the app opens, closes or arrives, the icon stays at 0.74 inside a ring whose arc turns. A new app comes to rest in its place from 1.32 large. The icon under a dragged folder grows to 1.14. | Scale 220ms ease-out, press 120ms; ring 1.1s linear, only while busy; landing 460ms ease-out. |
+| App drop and reopen | The drop card settles from 0.96. The bar with Reopen rises 12px when a changed option waits for the next start. | 220ms ease-out; 300ms push-ease. |
 | Fleet stage | Cover flow with rubber band and flick; the front slab leans toward the pointer. With no devices a dashed ghost slab turns slowly. | Renders on demand; stops off screen. |
 
 ## Runtime contract

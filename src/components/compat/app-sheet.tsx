@@ -7,7 +7,7 @@ import { askRemove, launchApp, makeCopy } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
 import { APP_SCREEN } from "@/components/compat/app-screen";
 import { useAppPhase } from "@/components/compat/app-tile";
-import { problemTitle } from "@/components/compat/problem-copy";
+import { problemNote } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
 import { FolderField } from "@/components/folder/folder-field";
 import { Clone, Eye, Play, Rename, Stop, Trash } from "@/components/icons";
@@ -100,9 +100,11 @@ function Menu({
           <DialogTitle className="line-clamp-2 break-words" dir="auto">
             {app.name}
           </DialogTitle>
-          <DialogDescription className={app.failure ? undefined : "sr-only"}>
-            {app.failure
-              ? problemTitle(t, app.name, app.failure)
+          <DialogDescription
+            className={phase === "failed" ? "mt-0.5" : "sr-only"}
+          >
+            {phase === "failed" && app.failure
+              ? problemNote(t, app.failure)
               : t("compat.menu.label")}
           </DialogDescription>
         </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -10,7 +10,7 @@ import {
 } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
 import { useAppPhase } from "@/components/compat/app-tile";
-import { problemTitle } from "@/components/compat/problem-copy";
+import { problemNote } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
 import { FolderField } from "@/components/folder/folder-field";
 import { Play, Stop } from "@/components/icons";
@@ -131,7 +131,15 @@ function Details({ app }: { app: CompatApp }) {
 
       <Group>
         <Fact label={t("compat.facts.version")}>{app.version}</Fact>
-        <Fact label={t("compat.facts.package")}>{app.package}</Fact>
+        <Fact label={t("compat.facts.package")}>
+          {app.package.split(/(?<=\.)/).map((part, index) => (
+            // A package name breaks after a dot.
+            <Fragment key={index}>
+              {part}
+              <wbr />
+            </Fragment>
+          ))}
+        </Fact>
         {app.sizeBytes === null ? null : (
           <Fact label={t("compat.facts.size")}>
             {formatBytes(app.sizeBytes)}
@@ -176,7 +184,7 @@ function Hero({ app }: { app: CompatApp }) {
       <p className="text-muted mt-1 flex min-h-5 items-center gap-2 text-sm text-pretty">
         {phase === "running" ? <StatusDot status="running" /> : null}
         {app.failure && phase === "failed"
-          ? problemTitle(t, app.name, app.failure)
+          ? problemNote(t, app.failure)
           : phase === "stopped"
             ? null
             : t(`compat.state.${phase}`)}
@@ -346,7 +354,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 items-baseline justify-between gap-6 px-4 py-3">
       <span className="text-muted shrink-0 text-sm">{label}</span>
-      <span className="font-data text-muted min-w-0 text-right text-xs break-all select-text">
+      <span className="font-data text-muted min-w-0 text-right text-xs wrap-anywhere select-text">
         {children}
       </span>
     </div>
@@ -359,7 +367,7 @@ function ReopenBar({ app }: { app: CompatApp }) {
   return (
     <div
       role="status"
-      className="reopen-bar sticky z-10 px-4 pb-3"
+      className="reopen-bar sticky z-10 px-4 pt-3 pb-3"
       style={{ bottom: "-1.5rem" }}
     >
       <div className="bg-float lip cast flex items-center gap-3 rounded-full py-2 pr-2 pl-5">

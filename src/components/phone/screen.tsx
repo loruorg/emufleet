@@ -107,7 +107,7 @@ export const Screen = forwardRef<ScreenHandle, ScreenProps>(function Screen(
         <h1
           tabIndex={compact ? -1 : undefined}
           data-screen-title={compact ? "" : undefined}
-          className="screen-head-title font-display max-w-[14rem] truncate text-center text-sm tracking-wide uppercase"
+          className="screen-head-title font-display max-w-[min(14rem,calc(100vw-11rem))] truncate text-center text-sm tracking-wide uppercase"
         >
           {title}
         </h1>

@@ -68,12 +68,86 @@ const drop =
     );
   };
 
+/** The sheet of an app: a right click on its icon. */
+const appSheet = (name) => async (page) => {
+  await page.locator(`[data-app-id][aria-label^="${name}"]`).click({
+    button: "right",
+  });
+  await page.waitForTimeout(500);
+};
+
+/** Open an app from its icon, and wait for what comes of it. */
+const openApp = (name) => async (page) => {
+  await page.locator(`[data-app-id][aria-label^="${name}"]`).click();
+};
+
 /**
  * The scenes. `query` picks the fixture state (see `src/dev/backend.ts`),
  * `act` drives the page, `wait` lets motion settle before the shot.
  */
 const SCENES = [
-  { name: "apps", query: "scene=fleet", wait: 2400 },
+  { name: "apps", query: "scene=fleet", wait: 1600 },
+  {
+    name: "apps-small",
+    query: "scene=fleet&compat=long,starting",
+    viewport: { width: 360, height: 640 },
+    wait: 1600,
+  },
+  { name: "apps-empty", query: "scene=fleet&compat=empty", wait: 1200 },
+  {
+    name: "apps-setup",
+    query: "scene=fleet&compat=downloading&hold=0.4",
+    wait: 2600,
+  },
+  {
+    name: "apps-sheet",
+    query: "scene=fleet",
+    act: appSheet("Notes"),
+    wait: 900,
+  },
+  {
+    name: "apps-details",
+    query: "scene=fleet",
+    act: async (page) => {
+      await appSheet("Notes")(page);
+      await press("^Details$")(page);
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-reopen",
+    query: "scene=fleet",
+    act: async (page) => {
+      await appSheet("Notes")(page);
+      await press("^Details$")(page);
+      await page.getByRole("switch", { name: "Microphone" }).click();
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-crash",
+    query: "scene=fleet&compat=fails",
+    act: openApp("Maps"),
+    wait: 3200,
+  },
+  {
+    name: "apps-other-download",
+    query: "scene=fleet&compat=missing-abi",
+    act: openApp("Maps"),
+    wait: 3200,
+  },
+  {
+    name: "apps-emulator-only",
+    query: "scene=fleet&compat=unsupported",
+    act: openApp("Maps"),
+    wait: 3200,
+  },
+  {
+    name: "apps-arriving",
+    query: "scene=fleet",
+    act: drop("/tmp/puzzle.apk", "/tmp/sudoku.apk"),
+    wait: 500,
+  },
   { name: "fleet", query: "scene=fleet", act: tab("Emulators"), wait: 2600 },
   {
     name: "library",
@@ -84,7 +158,16 @@ const SCENES = [
     },
     wait: 2400,
   },
-  { name: "create", query: "scene=fleet", act: tab("Add"), wait: 2600 },
+  { name: "add", query: "scene=fleet", act: tab("Add"), wait: 1400 },
+  {
+    name: "create",
+    query: "scene=fleet",
+    act: async (page) => {
+      await tab("Add")(page);
+      await press("^New emulator")(page);
+    },
+    wait: 2600,
+  },
   { name: "connect", query: "scene=fleet", act: tab("Connect"), wait: 2400 },
   { name: "settings", query: "scene=fleet", act: tab("Settings"), wait: 2400 },
   {
@@ -244,7 +327,10 @@ const SCENES = [
       await device("Checkout QA")(page);
       await press("^Edit controls")(page);
       await page.waitForTimeout(600);
-      await page.getByRole("button", { name: /^Joystick/ }).first().click();
+      await page
+        .getByRole("button", { name: /^Joystick/ })
+        .first()
+        .click();
     },
     wait: 1800,
   },
