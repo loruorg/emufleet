@@ -53,7 +53,7 @@
       "where": "Photos and videos go to the gallery. Other files go to Download.",
       "skipped_one": "{{count}} folder is not copied",
       "skipped_other": "{{count}} folders are not copied",
-      "foldersHint": "Drop the files, not the folder."
+      "foldersHint": "Drop one folder at a time, or only files."
     }
   }
 }

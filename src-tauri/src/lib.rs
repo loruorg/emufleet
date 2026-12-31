@@ -352,7 +352,6 @@ pub fn run() {
       commands::stop_file_transfer,
       commands::list_guest_folder,
       commands::pull_file,
-      commands::sync_folder,
       // Capture: screenshots and screen recording.
       commands::take_screenshot,
       commands::take_fleet_screenshot,

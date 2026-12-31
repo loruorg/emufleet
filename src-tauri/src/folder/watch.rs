@@ -10,6 +10,8 @@ use notify::event::{AccessKind, AccessMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
@@ -17,7 +19,8 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
   Changed,
-  /// The watch in Android ended by itself. `true` when it never worked.
+  /// The watch in Android ended by itself. `true` when it never worked. One
+  /// that was stopped for a new one says nothing.
   Ended(bool),
   /// The setting changed.
   Wake,
@@ -67,6 +70,7 @@ fn takes_part(base: &Path, paths: &[PathBuf]) -> bool {
 /// The watch in Android, and the folders that it covers.
 pub struct Android {
   running: Running,
+  stopped: Arc<AtomicBool>,
   covers: Vec<String>,
 }
 
@@ -84,6 +88,8 @@ impl Android {
     let running = Running::start(serial, &command, go_on)?;
     let output = running.output()?;
     let since = Instant::now();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stop = Arc::clone(&stopped);
     std::thread::Builder::new()
       .name("folder-watch".into())
       .spawn(move || {
@@ -95,11 +101,14 @@ impl Android {
             return;
           }
         }
-        // The worker is gone when nobody listens.
-        let _ = signals.send(Signal::Ended(since.elapsed() < STILLBORN));
+        if !stop.load(Ordering::SeqCst) {
+          // The worker is gone when nobody listens.
+          let _ = signals.send(Signal::Ended(since.elapsed() < STILLBORN));
+        }
       })?;
     Ok(Some(Self {
       running,
+      stopped,
       covers: tree.dirs.keys().cloned().collect(),
     }))
   }
@@ -111,6 +120,7 @@ impl Android {
 
 impl Drop for Android {
   fn drop(&mut self) {
+    self.stopped.store(true, Ordering::SeqCst);
     self.running.stop();
   }
 }

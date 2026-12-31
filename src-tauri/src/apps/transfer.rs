@@ -9,17 +9,14 @@
 //!   [`watch`] reads the size of the copy as it grows and emits
 //!   [`EVENT_TRANSFER_PROGRESS`].
 //! - **Stop.** Each device has one transfer id ([`transfer_id`]), which
-//!   [`crate::adb::transfer::stop`] ends. A folder sync pushes its files one
-//!   by one under that id and also holds a [`SyncRun`], so Stop ends the file
-//!   in flight and no next file starts.
+//!   [`crate::adb::transfer::stop`] ends.
 
 use crate::adb::Adb;
 use crate::adb::serial::Serial;
 use crate::adb::transfer::{self, RemoteKind};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -40,63 +37,6 @@ pub struct TransferProgress {
 /// The id of a device's transfer from the Files section.
 pub fn transfer_id(device_id: &str) -> String {
   format!("files:{device_id}")
-}
-
-/// The stop flag of each device's folder sync.
-fn syncs() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
-  static SYNCS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
-  SYNCS.get_or_init(Mutex::default)
-}
-
-/// A folder sync in progress. It leaves the registry when it is dropped.
-pub struct SyncRun {
-  device_id: String,
-  stop: Arc<AtomicBool>,
-}
-
-impl SyncRun {
-  /// Register the sync of a device. Refused while another one runs.
-  pub fn begin(device_id: &str) -> Result<Self, String> {
-    let mut runs = syncs().lock().unwrap_or_else(|e| e.into_inner());
-    if runs.contains_key(device_id) {
-      return Err("A folder sync is already running on this device.".to_string());
-    }
-    let stop = Arc::new(AtomicBool::new(false));
-    runs.insert(device_id.to_string(), Arc::clone(&stop));
-    Ok(Self {
-      device_id: device_id.to_string(),
-      stop,
-    })
-  }
-
-  /// True after Stop.
-  pub fn stopped(&self) -> bool {
-    self.stop.load(Ordering::SeqCst)
-  }
-}
-
-impl Drop for SyncRun {
-  fn drop(&mut self) {
-    let mut runs = syncs().lock().unwrap_or_else(|e| e.into_inner());
-    if runs
-      .get(&self.device_id)
-      .is_some_and(|stop| Arc::ptr_eq(stop, &self.stop))
-    {
-      runs.remove(&self.device_id);
-    }
-  }
-}
-
-/// Ask a device's folder sync to stop. False when none runs.
-pub fn stop_sync(device_id: &str) -> bool {
-  let runs = syncs().lock().unwrap_or_else(|e| e.into_inner());
-  match runs.get(device_id) {
-    Some(stop) => {
-      stop.store(true, Ordering::SeqCst);
-      true
-    }
-    None => false,
-  }
 }
 
 /// The last part of a host or device path.
@@ -195,21 +135,6 @@ mod tests {
       pull_target(Path::new("/tmp/out.jpg"), false, "/sdcard/DCIM/photo.jpg"),
       PathBuf::from("/tmp/out.jpg")
     );
-  }
-
-  #[test]
-  fn a_folder_sync_can_be_stopped_once_and_runs_one_at_a_time() {
-    let device = "sync-stop-test";
-    assert!(!stop_sync(device));
-    let run = SyncRun::begin(device).expect("first");
-    assert!(SyncRun::begin(device).is_err());
-    assert!(!run.stopped());
-    assert!(stop_sync(device));
-    assert!(run.stopped());
-    drop(run);
-    assert!(!stop_sync(device));
-    let again = SyncRun::begin(device).expect("after the first ended");
-    assert!(!again.stopped());
   }
 
   #[test]

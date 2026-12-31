@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { barrierMask, barrierScore } from "@/components/fleet-strip/barriers";
+import { DeviceFolderGroup } from "@/components/folder/device-folder";
 import { Icon, type IconName } from "@/components/icons";
 import { DeviceKeys } from "@/components/phone/device-keys";
 import { DeviceMenu } from "@/components/phone/device-menu";
@@ -164,6 +165,8 @@ export function DeviceScreen({ id }: { id: string }) {
         device={device}
         onShot={() => void actions.screenshot(device)}
       />
+
+      <DeviceFolderGroup deviceId={device.id} />
 
       {grouped.map((band) => (
         <Group key={band.key} title={t(`phone.bands.${band.key}`)}>

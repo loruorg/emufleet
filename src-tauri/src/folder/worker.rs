@@ -41,6 +41,8 @@ const UNWATCHED: Duration = Duration::from_secs(10);
 const COMMIT: Duration = Duration::from_secs(3);
 /// A shorter copy is not worth a message.
 const SHOW: Duration = Duration::from_millis(700);
+/// After this many watches that ended at once, there is no watch.
+const MAX_STILLBORN: usize = 3;
 const RETRY: Duration = Duration::from_secs(30);
 const LONGEST_RETRY: Duration = Duration::from_secs(600);
 
@@ -90,6 +92,8 @@ pub struct Worker {
   host_watch: Option<notify::RecommendedWatcher>,
   host_unwatched: bool,
   guest_unwatched: bool,
+  /// Watches in Android that ended at once.
+  stillborn: usize,
   seen: Seen,
   /// Files that are gone, since when.
   missing: HashMap<String, Instant>,
@@ -124,6 +128,7 @@ impl Worker {
       host_watch: None,
       host_unwatched: false,
       guest_unwatched: false,
+      stillborn: 0,
       seen: Seen::default(),
       missing: HashMap::new(),
       later: HashMap::new(),
@@ -192,7 +197,18 @@ impl Worker {
     match signal {
       Signal::Changed => self.due = self.due.min(soon),
       Signal::Ended(stillborn) => {
-        self.guest_unwatched |= stillborn;
+        // A lost connection ends it early, too. The next round shows that.
+        if stillborn && !self.guest_unwatched && self.link.runs() {
+          self.stillborn += 1;
+          if self.stillborn >= MAX_STILLBORN {
+            log::warn!(
+              "Android of {} cannot say that a file changed, so it is read every {} s",
+              self.link.device_id(),
+              UNWATCHED.as_secs()
+            );
+            self.guest_unwatched = true;
+          }
+        }
         if let Some(session) = &mut self.session {
           session.watch = None;
         }

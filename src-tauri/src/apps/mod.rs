@@ -16,7 +16,7 @@
 //!   install, and turning an `INSTALL_FAILED_*` code into a sentence.
 //! - [`packages`] — the package manager verbs: list, describe, uninstall,
 //!   clear, force-stop, launch, enable/disable.
-//! - [`files`] — `push`, `pull`, and a one-way host→guest folder sync.
+//! - [`files`] — guest paths, and what is special about `/sdcard`.
 //! - [`sources`] — splitting the files of one drop into install sets.
 //! - [`permissions`] — runtime permissions: read, grant, revoke.
 //! - [`browse`] — one device folder, for the file picker.
@@ -47,10 +47,8 @@
 //! -rw-rw-rw- … file.txt                                  (two files)
 //! ```
 //!
-//! That is a silent data-loss hazard for a sync: two host files whose names
-//! differ only in case collapse into one on `/sdcard`, and the second quietly
-//! overwrites the first. [`files::case_collisions`] detects it in the plan and
-//! [`files::plan_sync`] refuses to run rather than lose a file.
+//! Two host files whose names differ only in case are one file there. The
+//! shared folder ([`crate::folder`]) reports the second one.
 //!
 //! **`chmod` is silently ignored under `/sdcard`.** Also captured: `chmod 700`
 //! and `chmod +x` both exit 0 and change nothing, because the mount is
@@ -63,9 +61,7 @@
 //! **`adb push` preserves the host mtime and creates missing parents.**
 //! Captured: a host file with mtime `1787967262` arrived as
 //! `10 1787967262 /sdcard/EmuFleetSync/deep/one.txt` in a directory that did
-//! not exist beforehand. That is what makes size+mtime a trustworthy skip test
-//! in [`files::plan_sync`], and it is the reason the default comparison is not
-//! a checksum.
+//! not exist beforehand.
 
 pub mod apk;
 pub mod browse;

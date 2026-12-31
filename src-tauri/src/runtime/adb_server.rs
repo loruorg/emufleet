@@ -153,6 +153,10 @@ async fn state_on(port: u16) -> ServerState {
 
 /// Make sure the server runs, and start it if it does not.
 pub async fn ensure_running(sdk_path: &Path) -> Result<(), String> {
+  // Two devices that start together must not both start the server: the
+  // second `start-server` finds the port taken and fails.
+  static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+  let _turn = STARTING.lock().await;
   match state().await {
     ServerState::Running => return Ok(()),
     ServerState::Foreign(reason) => {
