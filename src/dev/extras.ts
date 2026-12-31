@@ -74,9 +74,11 @@ export function deviceExtraHandlers(
         start: false,
         floats: params.get("solid") !== "1",
         pageEdges: true,
+        corner: null,
       };
     },
     fit_device_window: () => null,
+    device_screen_corners: (args) => (args?.id === "tablet" ? 0 : 0.145),
     take_screenshot: (args) => ({
       deviceId: String(args?.id),
       deviceLabel: "Checkout QA",

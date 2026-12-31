@@ -8,6 +8,7 @@ use super::host::{Change, Host};
 use super::library::{Found, Library};
 use super::live::Table;
 use super::model::{App, AppState, Failure, Plan};
+use super::prepare::Preparer;
 use super::program::Programs;
 use super::setup::Job;
 use crate::capture::png_data_url;
@@ -21,10 +22,11 @@ const QUIT_LIMIT: Duration = Duration::from_secs(6);
 
 pub struct Engine {
   pub(super) folders: Folders,
-  pub(super) library: Library,
+  pub(super) library: Arc<Library>,
   pub(super) programs: Programs,
   pub(super) live: Table,
   pub(super) setup: Job,
+  pub(super) preparer: Preparer,
   /// Held while an app is added, so a file dropped twice is one app.
   pub(super) adding: tokio::sync::Mutex<()>,
   driver: Mutex<Option<Arc<Driver>>>,
@@ -68,6 +70,7 @@ impl Engine {
       programs,
       live: Table::default(),
       setup: Job::default(),
+      preparer: Preparer::default(),
       adding: tokio::sync::Mutex::default(),
       driver: Mutex::default(),
       starting: tokio::sync::Mutex::default(),
@@ -84,7 +87,8 @@ impl Engine {
       return;
     }
     let folders = self.folders.clone();
-    tauri::async_runtime::spawn_blocking(move || folders.sweep());
+    let known = self.library.ids();
+    tauri::async_runtime::spawn_blocking(move || folders.sweep(known.as_ref()));
   }
 
   pub(super) fn host(&self) -> Option<&Arc<dyn Host>> {
@@ -276,7 +280,9 @@ impl Engine {
   /// the same time. It waits, and a second call does nothing.
   pub fn shut_down(&self) {
     self.quitting.store(true, Ordering::SeqCst);
+    self.preparer.stop();
     let Some(driver) = lock(&self.driver).take() else {
+      self.library.flush();
       return;
     };
     let open = self.open_count();
@@ -285,6 +291,7 @@ impl Engine {
     } else {
       log::warn!("the program of {open} Android app(s) did not end in time and was stopped");
     }
+    self.library.flush();
   }
 
   /// The quit did not happen: apps can open again.

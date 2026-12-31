@@ -518,6 +518,7 @@ pub fn run() {
       commands::device_window_target,
       commands::fit_device_window,
       commands::drag_device_window_edge,
+      commands::device_screen_corners,
       commands::show_device_controls,
       commands::send_touch,
       commands::send_swipe,
