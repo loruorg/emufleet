@@ -174,7 +174,13 @@ fn build_device(app: &AppHandle, label: &str, device: &Device) -> Result<(), Str
   let floats = true;
   // No shadow: the system draws it around the window, not around the screen
   // and the strip.
-  let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("device".into()))
+  let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("device".into()));
+  // Windows paints a frame into the surface of the window, for example after
+  // it was in the task bar, and a see-through page shows it. So there is no
+  // such surface.
+  #[cfg(windows)]
+  let builder = builder.no_redirection_bitmap(true);
+  let window = builder
     .title(&device.display_name)
     .decorations(false)
     .transparent(true)
