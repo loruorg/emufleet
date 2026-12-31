@@ -93,7 +93,11 @@ mod wayland {
         let _ = sender.send(ask());
       })
       .ok()?;
-    tokio::time::timeout(LIMIT, token).await.ok()?.ok()?
+    let token = tokio::time::timeout(LIMIT, token).await.ok()?.ok()?;
+    if token.is_none() {
+      log::info!("the compositor gave no permission to bring a window to the front");
+    }
+    token
   }
 
   fn ask() -> Option<String> {
