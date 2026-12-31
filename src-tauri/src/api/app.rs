@@ -92,7 +92,7 @@ fn sdk_path() -> Result<String, ApiError> {
     })
 }
 
-fn adb_error(error: AdbError) -> ApiError {
+pub(super) fn adb_error(error: AdbError) -> ApiError {
   let message = error.to_string();
   match error {
     AdbError::NoSdk => ApiError::unavailable(message),
@@ -124,7 +124,7 @@ pub fn cap_text(text: &str, cap: usize, keep_tail: bool) -> (String, bool) {
 }
 
 /// A running device's `adb` and its proved serial.
-async fn target(app: &AppHandle, key: &str) -> Result<(Adb, serial::Serial), ApiError> {
+pub(super) async fn target(app: &AppHandle, key: &str) -> Result<(Adb, serial::Serial), ApiError> {
   let device = device(app, key)?;
   let adb = Adb::detect().map_err(adb_error)?;
   let serial = serial::resolve_device(&adb, &device)
@@ -510,6 +510,19 @@ async fn snapshot(app: &AppHandle, a: SnapshotArgs, save: bool) -> Result<Outcom
   }
 }
 
+/// The last `count` lines. `logcat -t` counts entries, and an entry can have
+/// several lines. Pure.
+fn last_lines(text: &str, count: usize) -> &str {
+  let text = text.trim_end_matches('\n');
+  match count.checked_sub(1) {
+    None => "",
+    Some(before) => text
+      .rmatch_indices('\n')
+      .nth(before)
+      .map_or(text, |(at, _)| &text[at + 1..]),
+  }
+}
+
 async fn logcat(app: &AppHandle, a: LogcatArgs) -> Result<Outcome, ApiError> {
   let (adb, serial) = target(app, &a.device_id).await?;
   let args: Vec<String> = ["logcat", "-d", "-t", &a.line_count().to_string()]
@@ -525,8 +538,9 @@ async fn logcat(app: &AppHandle, a: LogcatArgs) -> Result<Outcome, ApiError> {
       captured.combined_text()
     )));
   }
+  let log = captured.stdout_text();
   let (text, cut) = cap_text(
-    &captured.stdout_text(),
+    last_lines(&log, a.line_count() as usize),
     tools::LOGCAT_OUTPUT_CAP_BYTES,
     true,
   );
@@ -540,6 +554,14 @@ async fn logcat(app: &AppHandle, a: LogcatArgs) -> Result<Outcome, ApiError> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_log_is_cut_to_the_lines_that_were_asked_for() {
+    assert_eq!(last_lines("a\nb\nc\n", 2), "b\nc");
+    assert_eq!(last_lines("a\nb", 5), "a\nb");
+    assert_eq!(last_lines("", 1), "");
+    assert_eq!(last_lines("a", 0), "");
+  }
 
   fn device(id: &str, name: &str, avd: &str) -> Device {
     Device {
