@@ -106,8 +106,13 @@ fn ratio_of((width, height): (u16, u16)) -> f64 {
   f64::from(width) / f64::from(height)
 }
 
+/// The ground of the app, in its dark theme. WebView2 is white until its first
+/// page, which takes seconds after a cold start.
+#[cfg(windows)]
+const GROUND: tauri::window::Color = tauri::window::Color(0, 0, 0, 255);
+
 /// The look the fleet window shares with the main one: on macOS the window
-/// buttons sit over the page's own top bar.
+/// buttons sit over the page's own top bar. On Windows it starts dark.
 fn styled<'a, R: Runtime, M: Manager<R>>(
   builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
@@ -116,6 +121,8 @@ fn styled<'a, R: Runtime, M: Manager<R>>(
     .title_bar_style(tauri::TitleBarStyle::Overlay)
     .hidden_title(true)
     .traffic_light_position(tauri::LogicalPosition::new(16.0, 24.0));
+  #[cfg(windows)]
+  let builder = builder.background_color(GROUND);
   builder
 }
 

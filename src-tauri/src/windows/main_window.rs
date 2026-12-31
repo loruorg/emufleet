@@ -98,6 +98,17 @@ fn keep<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
   Ok(())
 }
 
+/// Get the main window ready before its page is there.
+pub fn prepare<R: Runtime>(app: &AppHandle<R>) {
+  #[cfg(windows)]
+  if let Some(window) = app.get_webview_window(super::MAIN)
+    && let Err(error) = window.set_background_color(Some(super::GROUND))
+  {
+    log::warn!("the main window starts white: {error}");
+  }
+  keep_on_display(app);
+}
+
 /// Keep the whole main window on its display: at the start, and each time it
 /// shows again, when the display can be another one.
 pub fn keep_on_display<R: Runtime>(app: &AppHandle<R>) {

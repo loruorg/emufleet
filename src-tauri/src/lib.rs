@@ -143,7 +143,7 @@ pub fn run() {
       for warning in warnings.into_iter().flatten() {
         log::error!("{warning}");
       }
-      windows::main_window::keep_on_display(app.handle());
+      windows::main_window::prepare(app.handle());
       // Before anything can launch a device: route events need the handle,
       // and an old per-device proxy has to be a route before the first start.
       egress::events::bind(app.handle().clone());
