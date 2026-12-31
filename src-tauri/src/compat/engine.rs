@@ -173,8 +173,8 @@ impl Engine {
 
   /// Tell the windows about one entry.
   pub(super) fn tell(&self, id: &str) {
-    if let (Some(host), Ok(found)) = (self.host(), self.library.find(id)) {
-      host.tell(Change::App(Box::new(self.view(&found))));
+    if let (Some(host), Ok(app)) = (self.host(), self.app(id)) {
+      host.tell(Change::App(Box::new(app)));
     }
   }
 
@@ -214,12 +214,25 @@ impl Engine {
       let engine = self.clone();
       blocking(move || unknown.iter().for_each(|found| engine.measure(found))).await?;
     }
-    let all = self.library.list();
-    Ok(all.iter().map(|found| self.view(found)).collect())
+    let all = self.library.list().into_iter();
+    // An entry that is removed meanwhile is not in the list any more.
+    Ok(
+      all
+        .filter_map(|found| self.app(&found.entry.id).ok())
+        .collect(),
+    )
   }
 
+  /// One entry. An app can end while this reads, and then the state and the
+  /// reason must be those of the same moment.
   pub fn app(&self, id: &str) -> Result<App, Failure> {
-    Ok(self.view(&self.library.find(id)?))
+    loop {
+      let before = self.live.state(id);
+      let app = self.view(&self.library.find(id)?);
+      if app.state == before {
+        return Ok(app);
+      }
+    }
   }
 
   /// Read how much an entry has on the disk. It waits for the disk.
