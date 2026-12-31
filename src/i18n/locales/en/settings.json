@@ -291,11 +291,11 @@
     },
     "about": {
       "version": "Version",
-      "licence": "Licence",
+      "licence": "License",
       "notices": "Third-party notices",
       "noticesSubtitle": "Projects EmuFleet uses, and their terms",
       "noticeVersion": "Version",
-      "noticeLicence": "Licence",
+      "noticeLicence": "License",
       "noticeCopyright": "Copyright",
       "uses": {
         "boringtun": "Compiled into EmuFleet. Runs the WireGuard protocol for routes.",

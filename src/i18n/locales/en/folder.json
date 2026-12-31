@@ -1,0 +1,15 @@
+{
+  "folder": {
+    "label": "Folder",
+    "choose": "Choose",
+    "chooseTitle": "Choose a folder",
+    "remove": "Remove {{name}}",
+    "show": {
+      "finder": "Show {{name}} in Finder",
+      "explorer": "Show {{name}} in Explorer",
+      "other": "Show {{name}} in the file manager"
+    },
+    "showFailed": "The folder could not be shown",
+    "changeFailed": "The folder was not changed"
+  }
+}

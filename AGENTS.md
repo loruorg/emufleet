@@ -25,6 +25,15 @@ pnpm build     # static export into dist/
 `pnpm tauri dev` runs the app. `pnpm tauri build` makes the installers for the
 current OS.
 
+## Docs that the app prints or serves
+
+- `docs/tools.md` and `docs/openapi.json` come from the tool tables. After a
+  change of a tool or a route, run
+  `UPDATE_DOCS=1 cargo test --lib api::reference` in `src-tauri`.
+- `emufleet instructions` prints `docs/agents.md`. Change it together with
+  `src-tauri/src/cli/`, and keep `scripts/run-guide.sh` equal to its steps.
+- The website shows the `docs/` folder of the newest release tag.
+
 ## Module conventions
 
 Files that everyone has to touch become merge bottlenecks. Give every new piece

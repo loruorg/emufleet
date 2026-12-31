@@ -21,6 +21,9 @@
         "useUniqueElementIds": "off",
         "useHookAtTopLevel": "error"
       },
+      "performance": {
+        "noImgElement": "off"
+      },
       "nursery": "off",
       "suspicious": "off",
       "a11y": {

@@ -9,6 +9,7 @@ import type { Channel } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { type ArtKind, drawScreen } from "@/dev/art";
+import { compatHandlers } from "@/dev/compat";
 import { deviceExtraHandlers } from "@/dev/extras";
 import {
   ART,
@@ -20,6 +21,7 @@ import {
   PRESETS,
   SDK_PATH,
 } from "@/dev/fixtures";
+import { folderHandlers } from "@/dev/folder";
 import { extraHandlers } from "@/dev/handlers";
 import { keymapHandlers } from "@/dev/keymap";
 import { macroHandlers } from "@/dev/macros";
@@ -118,6 +120,8 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
   const handlers: Record<string, Handler> = {
     ...extraHandlers(backend),
     ...keymapHandlers(),
+    ...folderHandlers(),
+    ...compatHandlers(backend, params),
     ...macroHandlers(backend),
     ...deviceExtraHandlers(backend, params),
     sdk_status: sdk,

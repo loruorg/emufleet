@@ -1,1 +1,1 @@
-export { CREATE_PANE, CreateSurface } from "@/components/create/surface";
+export { CreateSurface } from "@/components/create/surface";

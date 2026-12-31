@@ -61,6 +61,7 @@ import { Ring } from "@/components/inspector/kit";
 import { RoundButton } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import { useDevices } from "@/hooks/use-devices";
+import { dropOwner } from "@/lib/drop-owner";
 import { isFileDropClaimed } from "@/lib/file-drop-claim";
 import type { SourcePlan } from "@/types/apps";
 import type { Device } from "@/types/device";
@@ -73,22 +74,30 @@ interface DragPayload {
 /**
  * Drops on this window and on the fleet window, which act on the same
  * selection. A device window takes the drops on it for its own device.
+ * `owns` says whether a drop on this window is for the emulators now.
  */
 function listenDrops(
   event: TauriEvent,
+  owns: () => boolean,
   handler: EventCallback<DragPayload>,
 ): Promise<UnlistenFn> {
-  const labels = [getCurrentWebview().label, "fleet"];
-  return Promise.all(
-    labels.map((target) => listen<DragPayload>(event, handler, { target })),
-  ).then((offs) => () => {
+  return Promise.all([
+    listen<DragPayload>(
+      event,
+      (payload) => {
+        if (owns()) handler(payload);
+      },
+      { target: getCurrentWebview().label },
+    ),
+    listen<DragPayload>(event, handler, { target: "fleet" }),
+  ]).then((offs) => () => {
     for (const off of offs) off();
   });
 }
 
 export function DropHost() {
   const { t } = useTranslation();
-  const { selectedIds } = useShell();
+  const { selectedIds, tab, stack } = useShell();
   const devices = useDevices();
   const install = useInstall();
   const [paths, setPaths] = useState<string[]>([]);
@@ -151,28 +160,30 @@ export function DropHost() {
   // The listeners are registered once. The drop reads the targets and the
   // handler from refs, so a status event every few seconds, which makes new
   // `devices`, does not register them again.
-  const latest = useRef({ drop, targets });
-  latest.current = { drop, targets };
+  const owned = dropOwner(tab, stack, selectedIds.length) === "devices";
+  const latest = useRef({ drop, targets, owned });
+  latest.current = { drop, targets, owned };
 
   useEffect(() => {
     let live = true;
+    const owns = () => latest.current.owned;
     const handles: Promise<UnlistenFn>[] = [
-      listenDrops(TauriEvent.DRAG_ENTER, (event) => {
-        if (!live || isFileDropClaimed()) return;
-        setDragging(true);
+      listenDrops(TauriEvent.DRAG_ENTER, owns, (event) => {
+        if (!live) return;
+        setDragging(!isFileDropClaimed());
         if (event.payload?.paths?.length) setPaths(event.payload.paths);
       }),
-      listenDrops(TauriEvent.DRAG_OVER, (event) => {
-        if (!live || isFileDropClaimed()) return;
-        setDragging(true);
+      listenDrops(TauriEvent.DRAG_OVER, owns, (event) => {
+        if (!live) return;
+        setDragging(!isFileDropClaimed());
         if (event.payload?.paths?.length) setPaths(event.payload.paths);
       }),
-      listenDrops(TauriEvent.DRAG_LEAVE, () => {
+      listenDrops(TauriEvent.DRAG_LEAVE, owns, () => {
         if (!live) return;
         setDragging(false);
         setPaths([]);
       }),
-      listenDrops(TauriEvent.DRAG_DROP, (event) => {
+      listenDrops(TauriEvent.DRAG_DROP, owns, (event) => {
         if (!live || isFileDropClaimed()) return;
         setDragging(false);
         const dropped = event.payload?.paths ?? [];

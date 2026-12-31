@@ -34,7 +34,11 @@ import {
 } from "@/components/create/store";
 import { installedImages, useRead } from "@/components/images/library-store";
 import { messageOf } from "@/components/inspector/device/resource";
-import { type TabId, useShell } from "@/components/shell/shell-context";
+import {
+  type Route,
+  type TabId,
+  useShell,
+} from "@/components/shell/shell-context";
 import { bootNewDevice } from "@/hooks/new-device";
 import { useDevices } from "@/hooks/use-devices";
 import { type DefaultBootMode, useAppSettings } from "@/hooks/use-settings";
@@ -56,8 +60,9 @@ import {
 export type StepId = "form" | "model" | "version" | "details";
 export const STEPS: readonly StepId[] = ["form", "model", "version", "details"];
 
-/** The stack screen each step after the first is pushed as. */
-export const STEP_SCREEN: Record<Exclude<StepId, "form">, string> = {
+/** The stack screen of each step, over the root of the Add tab. */
+export const STEP_SCREEN: Record<StepId, string> = {
+  form: "create.form",
   model: "create.model",
   version: "create.version",
   details: "create.details",
@@ -70,14 +75,10 @@ let pushSerial = 0;
  * a jump from the summary never build a second copy of the same screen.
  */
 export function useStepNav() {
-  const { stacks, push, pop, popToRoot } = useShell();
+  const { stacks, push, pop } = useShell();
   const stack = stacks.create;
   return useCallback(
     (step: StepId) => {
-      if (step === "form") {
-        if (stack.length > 0) popToRoot();
-        return;
-      }
       const screen = STEP_SCREEN[step];
       const at = stack.findIndex((route) => route.screen === screen);
       if (at >= 0) {
@@ -87,7 +88,7 @@ export function useStepNav() {
       pushSerial += 1;
       push(screen, { n: String(pushSerial) });
     },
-    [stack, push, pop, popToRoot],
+    [stack, push, pop],
   );
 }
 
@@ -96,26 +97,17 @@ export function useStepNav() {
  * stack at all. A popped screen is drawn once more while it slides out; it is
  * not `live`, so it skips building a WebGL context for 300 ms.
  */
-export function useStepPresence(screen: string | null, serial?: string) {
+export function useStepPresence(screen: string, serial: string) {
   const { tab, stacks } = useShell();
   const stack = stacks.create;
   const visible = useDocumentVisible();
-  if (screen === null) {
-    return {
-      live: true,
-      onTop: visible && tab === "create" && stack.length === 0,
-    };
-  }
   const top = stack.at(-1);
+  // The first step can be pushed from outside, without a serial.
+  const isThis = (route: Route) =>
+    route.screen === screen && (route.params.n ?? "") === serial;
   return {
-    live: stack.some(
-      (route) => route.screen === screen && route.params.n === serial,
-    ),
-    onTop:
-      visible &&
-      tab === "create" &&
-      top?.screen === screen &&
-      top.params.n === serial,
+    live: stack.some(isThis),
+    onTop: visible && tab === "create" && top !== undefined && isThis(top),
   };
 }
 

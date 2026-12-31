@@ -16,6 +16,7 @@ import {
   chooseForm,
   defaultModel,
   type Flow,
+  STEP_SCREEN,
   useCreateFlow,
   useStepNav,
   useStepPresence,
@@ -31,17 +32,17 @@ import { androidName } from "@/lib/android";
 import type { DevicePreset } from "@/types/device";
 
 /**
- * Step 1, the create tab's root: the form factor, with the device it will
+ * Step 1 of a new emulator: the form factor, with the device it will
  * make already standing on the stage and every later step summarised. Create
  * here makes that device; Next walks the rest of the choices.
  */
-export function FormStep() {
+export function FormStep({ serial }: { serial: string }) {
   const { t } = useTranslation();
   const flow = useCreateFlow();
   const go = useStepNav();
   const { tab } = useShell();
   const { creation } = useCreateState();
-  const { live, onTop } = useStepPresence(null);
+  const { live, onTop } = useStepPresence(STEP_SCREEN.form, serial);
   const sdkPath = flow.sdkPath;
 
   // An agent can remove an image while this tab is away, with no event.

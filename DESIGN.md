@@ -1,6 +1,6 @@
 ---
 name: EmuFleet
-description: A precise instrument for a fleet of Android devices. The chrome is black and white; the only colour is on the glass of a running device.
+description: A precise instrument for a fleet of Android devices. The chrome is black and white; the only colour is in app icons and on the glass of a running device.
 colors:
   ground: "#000000"
   panel: "#111111"
@@ -237,7 +237,7 @@ components:
 
 **Creative North Star: "Lit Glass"**
 
-EmuFleet is a phone-sized window that holds a fleet of Android devices. The chrome is an instrument: true black (or paper), seven greys, exact type and no ornament. The only colour in the app is on the glass of a running device, so the eye goes to the devices and the screens look alive against the quiet around them.
+EmuFleet is a phone-sized window that holds Android apps and a fleet of emulators. The chrome is an instrument: true black (or paper), seven greys, exact type and no ornament. The only colours in the app are those that Android draws: app icons and the glass of a running device. The eye goes to them, and they look alive against the quiet around them.
 
 The grammar is a phone OS: a status bar, a tab bar with a solid round Create, one stack of screens per tab, large titles that move into the header, grouped lists, round buttons. Density is moderate: one column, 48px rows, 16px gutters.
 
@@ -245,7 +245,7 @@ The system rejects the dashboard-with-sidebar, the neon-glass console and techni
 
 **Key Characteristics:**
 - Seven tones per theme. Every other token is a role name for one of them.
-- Colour only on the glass of a running device (live frames, screenshots, captures).
+- Colour only where Android draws it: app icons, live frames, screenshots, captures.
 - Status is carried by the form of a mark.
 - Devices are slabs and frames; dark glass is off, lit glass is on.
 - Phone OS navigation inside a 360 to 544px column.
@@ -306,9 +306,9 @@ The 3D stage reads a fuller named ramp (`--night-*`, `--paper-*`) for its materi
 
 ### Named Rules
 
-**The Two Inks Rule.** Black and white only, by the owner's instruction (30 Aug 2026). Every chrome colour has R = G = B. A coloured pixel outside device glass is a bug.
+**The Two Inks Rule.** Black and white only, by the owner's instruction (30 Aug 2026). Every chrome colour has R = G = B. A coloured pixel outside an app icon or device glass is a bug.
 
-**The Lit Glass Rule.** Colour appears only where Android draws it: live frames, posters, screenshots and recordings. A stopped device has dark glass.
+**The Lit Glass Rule.** Colour appears only where Android draws it: app icons, live frames, posters, screenshots and recordings. An app without an icon has its first letter on a neutral tile. A stopped device has dark glass.
 
 **The Form Carries Status Rule.** A solid disc runs, a filling ring boots, an empty ring is stopped, a struck ring failed. Tone only ranks loudness.
 
@@ -390,16 +390,23 @@ A group is a panel on the ground with 18px corners, no border, no dividers. Opti
 ### Navigation
 
 - Status bar (44px): logo and wordmark, status readouts, download ring, search. It drags the window.
-- Tab bar (68px): Fleet, Library, Create, Connect, Settings. A 3 x 24px ink marker slides over the active tab. Create is a 48px solid ink circle that turns into a close mark.
+- Tab bar (68px): Apps, Emulators, Add, Connect, Settings. A 3 x 24px ink marker slides over the active tab. Add is a 48px solid ink circle that turns into a close mark.
 - Stack: push from the right over 380ms; pop to the right over 300ms from wherever the screen is; swipe back from the left edge or with two fingers. A tab switch slides the new tab 20px in from the side it sits on, 240ms; a keyboard switch is instant.
 - Command palette: opens and closes at once.
 
 ### First run
 
-The window's first screen when the Android tools are missing, over the tabs:
-- A device frame with dark glass and the logo. Its glass fills from the bottom with ink as bytes land; the share is written across it in Tabular, legible on both halves by `difference` blend. Checking the host passes a line down the glass. A failure strikes the glass.
-- The title ("Android on this computer"), one sentence, then the plan: each package with its size, the Android version picker, the first device; total size and free disk in Tabular.
-- One pinned action: "Download 1.9 GB and start", with the licence line under it. During the run: bytes, speed and time left over a 4px meter; "Look around" and "Cancel". "Look around" drops the layer into the tabs; the fleet tab then shows a setup card with the share and time left, and Show brings the layer back.
+The window's first screen on a computer where neither apps nor emulators are ready, over the tabs. It sets up apps:
+- The device frame with dark glass and the logo. The glass fills from the bottom with ink over the whole setup; the share is written across it in Tabular, legible on both halves by `difference` blend. The icon of a chosen app takes the place of the logo. A failure strikes the glass.
+- The title ("Android apps on your computer"), one sentence, then one group: "Choose an app". An APK can also be dropped anywhere on the layer. It can be chosen before or while the files download, and it opens by itself when setup is done, also when the user looks around meanwhile.
+- One pinned action with the size in it: "Set up · 735 MB", or "Set up and open Notes · 735 MB". Under it "I need a whole Android phone", which goes to the emulator setup, and the licence line. During the run: bytes, speed and time left; "Look around" and "Cancel".
+- At the end without a chosen app: "Ready", with "Choose an app" as the action.
+- A failure replaces the title with its fix: No connection, Free up disk space, This computer is not supported, Setup stopped, with the backend's sentence under Details.
+
+The emulator setup is the same layer, opened from the Emulators tab or from "I need a whole Android phone":
+- The same frame. Checking the host passes a line down the glass. A failure strikes the glass.
+- The title ("Android emulators"), one sentence, then the plan: each package with its size, the Android version picker, the first device; total size and free disk in Tabular.
+- One pinned action: "Download 1.9 GB and start", with the licence line under it. During the run: bytes, speed and time left over a 4px meter; "Look around" and "Cancel". "Look around" drops the layer into the tabs; the Emulators tab then shows a setup card with the share and time left, and Show brings the layer back.
 - A failure replaces the title with its fix: Turn on virtualization (steps for this OS), Free up disk space (needed and free), No connection (retries when the network returns), Download stopped (Resume), with the backend's sentence under Details.
 - At the end the new device's screen opens under the layer and the frame moves onto that screen's frame while the ink drains from its glass; the layer clears and the device boots in place. If the layer was hidden, a toast says the device is starting, with Open.
 

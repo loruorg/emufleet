@@ -15,7 +15,8 @@ import type { Device } from "@/types/device";
  * handed that device, so the palette is always scoped to the selection.
  */
 
-export type CommandGroup = "device" | "fleet" | "images" | "view" | "system";
+export type CommandGroup =
+  "apps" | "device" | "fleet" | "images" | "view" | "system";
 
 export interface CommandContext {
   /** The focused device, or null. */
