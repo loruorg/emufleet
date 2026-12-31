@@ -173,8 +173,17 @@ export function AppsSetup() {
             {failure ? (
               <FixCopy
                 title={t(`onboarding.apps.fix.${fixOf(failure)}.title`)}
-                body={t(`onboarding.apps.fix.${fixOf(failure)}.body`)}
-                hint={null}
+                body={
+                  // Two servers take part, and the backend knows which one.
+                  failure.kind === "network"
+                    ? failure.message
+                    : t(`onboarding.apps.fix.${fixOf(failure)}.body`)
+                }
+                hint={
+                  failure.kind === "network"
+                    ? t("onboarding.apps.fix.network.hint")
+                    : null
+                }
                 detail={[failure.message, failure.detail]
                   .filter(Boolean)
                   .join("\n")}

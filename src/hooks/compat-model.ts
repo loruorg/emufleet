@@ -101,6 +101,9 @@ const KINDS: ReadonlySet<string> = new Set<CompatFailureKind>([
   "disk_space",
   "cancelled",
   "not_found",
+  "folder_missing",
+  "device_missing",
+  "route_missing",
   "other",
 ]);
 

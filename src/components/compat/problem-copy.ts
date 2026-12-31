@@ -11,6 +11,15 @@ const KNOWN: ReadonlySet<CompatFailureKind> = new Set([
   "network",
   "disk_space",
   "not_found",
+  "folder_missing",
+  "device_missing",
+  "route_missing",
+]);
+
+/** Kinds with more than one cause: the backend's sentence names it. */
+const EXPLAINED: ReadonlySet<CompatFailureKind> = new Set([
+  "network",
+  "disk_space",
 ]);
 
 /** What went wrong, in one plain sentence. */
@@ -39,7 +48,7 @@ export function problemNote(t: TFunction, failure: CompatFailure): string {
 
 /** The backend's own sentence, where it says more than the title. */
 export function problemBody(failure: CompatFailure): string | null {
-  return failure.kind === "disk_space" || !KNOWN.has(failure.kind)
+  return EXPLAINED.has(failure.kind) || !KNOWN.has(failure.kind)
     ? failure.message
     : null;
 }

@@ -72,6 +72,8 @@
     "placeholder": "Search commands",
     "clear": "Clear the search",
     "scopedTo": "{{name}} · {{serial}}",
+    "scopedToMany_one": "{{count}} emulator",
+    "scopedToMany_other": "{{count}} emulators",
     "scopeNone": "No device selected",
     "noResults": "Nothing matches “{{query}}”.",
     "groups": {

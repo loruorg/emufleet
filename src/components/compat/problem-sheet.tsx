@@ -7,14 +7,17 @@ import { useTranslation } from "react-i18next";
 import {
   addFiles,
   askRemove,
+  changeOptions,
   chooseApps,
   launchApp,
   openOnDevice,
 } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
+import { APP_SCREEN } from "@/components/compat/app-screen";
 import { problemBody, problemTitle } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
 import { STEP_SCREEN } from "@/components/create/flow";
+import { chooseHostPath } from "@/components/inspector/apps/dialogs";
 import { openSetup } from "@/components/onboarding/store";
 import { Pill, Row } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
@@ -39,6 +42,7 @@ import {
 import { useDevices } from "@/hooks/use-devices";
 import { messageOf } from "@/hooks/use-fleet";
 import { showErrorToast } from "@/lib/toast-utils";
+import type { CompatOptions } from "@/types/compat";
 
 /**
  * Something did not work, and it needs the user: one sentence and the button
@@ -108,8 +112,55 @@ function Problem({ problem }: { problem: CompatProblem }) {
     </Pill>
   );
 
+  /** Change what stands in the way, then open the app with it. */
+  const openWith = async (change: Partial<CompatOptions>) => {
+    if (!app || !(await changeOptions(app, change))) return;
+    done();
+    launchApp({ ...app, options: { ...app.options, ...change } }, openDevice);
+  };
+  const fix = (
+    key: string,
+    tone: "solid" | "soft",
+    label: string,
+    run: () => void,
+  ) => (
+    <Pill key={key} tone={tone} size="lg" className="w-full" onClick={run}>
+      {label}
+    </Pill>
+  );
+
   const actions = () => {
     switch (failure.kind) {
+      case "folder_missing":
+        return [
+          fix("choose", "solid", t("compat.problem.chooseFolder"), async () => {
+            const folder = await chooseHostPath(
+              t("compat.problem.chooseFolder"),
+              true,
+            );
+            if (folder) await openWith({ folder });
+          }),
+          fix("without", "soft", t("compat.problem.withoutFolder"), () =>
+            openWith({ folder: null }),
+          ),
+        ];
+      case "device_missing":
+        return [
+          fix("here", "solid", t("compat.problem.here"), () =>
+            openWith({ target: { kind: "computer" } }),
+          ),
+          emulator("soft"),
+        ];
+      case "route_missing":
+        return [
+          fix("route", "solid", t("compat.problem.chooseRoute"), () => {
+            done();
+            if (app) show("apps", APP_SCREEN, { id: app.id });
+          }),
+          fix("direct", "soft", t("compat.problem.direct"), () =>
+            openWith({ network: { kind: "computer" } }),
+          ),
+        ];
       case "setup_needed":
         return (
           <Pill
