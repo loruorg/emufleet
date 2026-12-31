@@ -42,8 +42,7 @@ through a local HTTP API and an MCP server.
   console controls (battery, network, cellular, sensors, GPS routes, biometrics,
   fold), snapshots, capture, APK/package/file management, logcat, network tools,
   clone and batch operations, per-device locale and clipboard.
-- Apps that need Google Play services or Play Integrity do not run without an
-  emulator. EmuFleet says so and offers one.
+- Apps that need Google Play services do not run without an emulator. EmuFleet says so and offers one.
 - Must not depend on Android Studio, its SDK, `~/.android`, or Java.
 - No telemetry. Free and open source (MIT).
 

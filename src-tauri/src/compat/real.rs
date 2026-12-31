@@ -442,8 +442,9 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   println!("the route carried {targets:?}");
   assert!(targets.contains(&page), "the page is not among them");
 
-  // A running app changes at once, and each change closes the way before it.
-  assert!(!network(&app.id, Network::Off).await.needs_restart);
+  // A running app changes at once from route to route. Its pages keep what
+  // they started with, so every other change says that it waits.
+  assert!(network(&app.id, Network::Off).await.needs_restart);
   visit(&app.id, "/offline").await;
   assert!(!has("/offline"), "an app that is offline reached a server");
   assert!(!network(&app.id, route(&dead)).await.needs_restart);
