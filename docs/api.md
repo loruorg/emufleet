@@ -86,7 +86,7 @@ answers of the device routes, `screenshot` and `shell`.
 TOKEN_FILE="$HOME/Library/Application Support/emufleet/api-token"
 curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" http://127.0.0.1:47321/v1/devices
 curl -H "Authorization: Bearer $(cat "$TOKEN_FILE")" \
-  -d '{"device_id":"Pixel 10","x":0.5,"y":0.9}' http://127.0.0.1:47321/v1/tools/tap
+  -d '{"device_id":"Pixel 10","text":"Sign in"}' http://127.0.0.1:47321/v1/tools/tap
 ```
 
 ## Answers
@@ -113,7 +113,7 @@ what to do. The HTTP status tells the group:
 | 400 | `invalid_argument` and others | An argument is wrong or missing. |
 | 401 | `unauthorized` | No token, or an old one. |
 | 403 | `forbidden` | The `Host` or `Origin` header is not local. |
-| 404 | `not_found` | No device, macro, route or tool has this name. |
+| 404 | `not_found` | No device, macro, route or tool has this name, or no element shows the text. |
 | 409 | `conflict`, `not_running`, `busy` and others | The device is in a state that does not allow this. |
 | 422 | `install_failed` | Android refused the app. |
 | 503 | `unavailable`, `no_sdk` | The emulator is not installed. |

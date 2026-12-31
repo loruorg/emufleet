@@ -571,7 +571,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     Tool {
       name: "start_device",
       title: "Start device",
-      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
       effect: Write,
       idempotent: true,
       input_schema: object(

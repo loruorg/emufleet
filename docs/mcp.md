@@ -75,8 +75,9 @@ of an emulator. `control_computer_app` passes one action to an open app, such as
 `{"action": "tap", "arguments": {"selector": "text=Save"}}`. BareAPK has
 [a list of the actions](https://bareapk.com/docs/control).
 
-`tap` and `swipe` take points as fractions of the screen, from 0 to 1: `x /
-width` and `y / height` on a screenshot, scaled or not. `install_image` starts
+`tap` takes the `text` of an element in the window in front. `tap` and `swipe`
+take points as fractions of the screen, from 0 to 1: `x / width` and `y /
+height` on a screenshot, scaled or not. `install_image` starts
 the download and returns; call `list_images` until the image is there.
 `battery` with only `device_id` reads the battery. `rotate` with no
 orientation turns a quarter turn. `pause_device` freezes the VM; adb commands
@@ -90,9 +91,9 @@ to Download. `set_eco_mode` returns the devices in the background now.
 `delete_route` and `delete_macro` are marked destructive. The route tools never return a password, key or share link.
 [Routes](routes.md) says what a route covers.
 
-No tool lists the texts on the screen of an emulator:
-[read them with `uiautomator`](agents.md#tap-a-button-by-its-text). The app has
-controls that no tool has yet: hardware and disk editing,
+No tool lists all elements on the screen of an emulator:
+[read them with `uiautomator`](agents.md#read-the-screen). The app has controls
+that no tool has yet: hardware and disk editing,
 clipboard, locale and properties, GPS route playback, calls and SMS,
 fold and biometrics, live log streams, file browsing, fan-out and batches,
 sync groups, and snapshot export and import.

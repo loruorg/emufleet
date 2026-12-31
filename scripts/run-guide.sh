@@ -40,29 +40,21 @@ emufleet call start_device "$(on)" | jq -e '.status == "booting"'
 emufleet call start_device "$(on)" | jq -e '.status == "booting" or .status == "running"'
 emufleet call wait_for_boot "$(on '{timeout_seconds: 600}')" | jq -e '.status == "running"'
 
-# The screen as uiautomator writes it, one element on a line.
-screen() {
-  emufleet call shell "$(on '{command: "uiautomator dump /sdcard/ui.xml > /dev/null && cat /sdcard/ui.xml"}')" |
-    jq -r .stdout | sed 's/<node/\n<node/g'
-}
-bounds() { sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | head -1; }
-wait_for_text() {
-  for _ in $(seq 40); do
-    if screen | grep -q "text=\"$1"; then return; fi
-    sleep 3
-  done
-  screen
-  fail "The text $1 did not show."
-}
-
 step "Tap a button by its text"
 emufleet call launch_app "$(on '{package: "com.android.settings"}')"
-wait_for_text "Network"
 emufleet call screenshot "$(on)" | tee before.json
-read -r _ _ width height < <(screen | bounds)
-read -r left top right bottom < <(screen | grep 'text="Network' | bounds)
-emufleet call tap "$(on "{x: (($left + $right) / 2 / $width), y: (($top + $bottom) / 2 / $height)}")"
-wait_for_text "Airplane mode"
+# A slow machine can show "System UI isn't responding" over the app first.
+tap_text() {
+  for _ in $(seq 20); do
+    if emufleet call tap "$(on "{text: \"$1\"}")"; then return; fi
+    emufleet call tap "$(on '{text: "Wait"}')" || true
+    sleep 3
+  done
+  fail "The text $1 was not tapped."
+}
+tap_text "Network & internet"
+tap_text "Private DNS"
+tap_text "Cancel"
 emufleet call screenshot "$(on)" | tee after.json
 for shot in before after; do
   jq -e '.image_base64 == null' $shot.json
@@ -76,7 +68,7 @@ emufleet call install_apk "$(on "{path: \"$PWD/app.apk\"}")"
 
 step "PowerShell's form, the log and a wrong call"
 on | emufleet call get_device - | jq -e '.status == "running"'
-emufleet call logcat_tail "$(on '{lines: 5}')"
+emufleet call logcat_tail "$(on '{lines: 5}')" | jq -e '.lines <= 5'
 if emufleet call tap "$(on '{x: 5, y: 0}')"; then fail "A tap beside the screen worked."; fi
 
 step "HTTP and MCP"
