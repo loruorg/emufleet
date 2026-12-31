@@ -270,7 +270,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "add_computer_app",
       title: "Add app to this computer",
-      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version updates the app and keeps its data. outcome is added, updated or exists.",
+      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app and keeps its data. outcome is added, updated or exists.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(

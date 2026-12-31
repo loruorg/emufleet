@@ -206,9 +206,15 @@ impl Host for Ears {
     self.heard.lock().expect("ears").push(change);
   }
 
+  /// A device that keeps the time of each install.
   fn open_on_device(&self, app: OnDevice) -> Done<'_> {
-    self.on_device.lock().expect("ears").push(app);
-    Box::pin(async { Ok(()) })
+    let mut all = self.on_device.lock().expect("ears");
+    let at = app
+      .installed_at
+      .clone()
+      .unwrap_or_else(|| format!("install {}", all.len()));
+    all.push(app);
+    Box::pin(async { Ok(Some(at)) })
   }
 }
 
@@ -1434,4 +1440,234 @@ async fn an_open_app_changes_its_network_at_once_and_leaves_no_way_open() {
   assert!(answers(&again));
   bench.engine.close(&app.id).await.expect("close");
   closes(&again).await;
+}
+
+// ---------------------------------------------------------------------------
+// Another build with the same version number
+// ---------------------------------------------------------------------------
+
+impl Bench {
+  /// The app again, with the same version number and other contents.
+  fn rebuilt(&self, contents: &str) -> PathBuf {
+    let path = self.folder.path().join(format!("build-{contents}.apk"));
+    let entries: [(&str, &[u8]); 3] = [
+      ("AndroidManifest.xml", testing::MANIFEST),
+      ("resources.arsc", testing::TABLE),
+      ("assets/build", contents.as_bytes()),
+    ];
+    testing::zip(&path, &entries)
+  }
+
+  /// The folders with files of an app.
+  fn builds(&self, app: &App) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(self.data().join("apps").join(&app.package))
+      .into_iter()
+      .flatten()
+      .flatten()
+      .map(|entry| entry.file_name().to_string_lossy().into_owned())
+      .collect();
+    names.sort();
+    names
+  }
+
+  /// The APK that the last start got.
+  fn started_apk(&self) -> PathBuf {
+    let start = self.seen("start").pop().expect("start");
+    PathBuf::from(start["apk"].as_str().expect("apk"))
+  }
+}
+
+fn same_bytes(a: &Path, b: &Path) -> bool {
+  std::fs::read(a).expect("read") == std::fs::read(b).expect("read")
+}
+
+#[tokio::test]
+async fn another_build_of_the_same_version_replaces_the_files_and_keeps_the_data() {
+  let bench = Bench::new();
+  let first = bench.added().await;
+  let second = bench.engine.duplicate(&first.id).await.expect("duplicate");
+  let messages = [&first, &second].map(|app| bench.save_something(app));
+  bench.engine.open(&first.id).await.expect("open");
+  let old = bench.started_apk();
+
+  let build = bench.rebuilt("two");
+  let updated = bench.engine.add(vec![build.clone()]).await.expect("update");
+  assert_eq!(updated.outcome, Outcome::Updated);
+  assert_eq!(updated.app.id, first.id);
+  assert_eq!(updated.app.version_code, first.version_code);
+  // The window has the build that it was opened with, and its files.
+  assert_eq!(updated.app.state, AppState::Running);
+  assert!(updated.app.needs_restart);
+  assert!(same_bytes(&old, &bench.apk()));
+
+  // The other entry gets the new files at once.
+  bench.engine.open(&second.id).await.expect("open the other");
+  assert!(same_bytes(&bench.started_apk(), &build));
+  let other = bench.engine.app(&second.id).expect("app");
+  assert!(!other.needs_restart);
+
+  let same = bench.engine.add(vec![build.clone()]).await.expect("same");
+  assert_eq!(same.outcome, Outcome::Exists);
+
+  for app in [&first, &second] {
+    bench.engine.close(&app.id).await.expect("close");
+  }
+  let deadline = std::time::Instant::now() + WAIT;
+  while bench.builds(&first).len() > 1 {
+    assert!(
+      std::time::Instant::now() < deadline,
+      "old files stay: {:?}",
+      bench.builds(&first)
+    );
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  bench.engine.open(&first.id).await.expect("open again");
+  assert!(same_bytes(&bench.started_apk(), &build));
+  assert!(!bench.engine.app(&first.id).expect("app").needs_restart);
+  assert!(messages.iter().all(|file| exists(file)));
+  // BareAPK also forgets what it made of the old files.
+  let forgotten = bench.seen("forget");
+  assert_eq!(forgotten.len(), 1);
+  assert_eq!(forgotten[0]["apk"].as_str(), old.to_str());
+}
+
+#[tokio::test]
+async fn many_builds_while_the_app_is_open_leave_only_the_last() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  let mut last = bench.apk();
+  for contents in ["two", "three", "four"] {
+    last = bench.rebuilt(contents);
+    let updated = bench.engine.add(vec![last.clone()]).await.expect("update");
+    assert_eq!(updated.outcome, Outcome::Updated, "{contents}");
+  }
+  // Back to the first build is an update too.
+  let back = bench.engine.add(vec![bench.apk()]).await.expect("back");
+  assert_eq!(back.outcome, Outcome::Updated);
+  bench
+    .engine
+    .add(vec![last.clone()])
+    .await
+    .expect("the last");
+  bench.engine.close(&app.id).await.expect("close");
+  let bench = bench.again();
+  bench
+    .engine
+    .open(&app.id)
+    .await
+    .expect("open after a restart");
+  assert!(same_bytes(&bench.started_apk(), &last));
+  bench.engine.close(&app.id).await.expect("close");
+  let deadline = std::time::Instant::now() + WAIT;
+  while bench.builds(&app).len() > 1 {
+    assert!(
+      std::time::Instant::now() < deadline,
+      "old files stay: {:?}",
+      bench.builds(&app)
+    );
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+}
+
+#[tokio::test]
+async fn another_build_from_another_maker_is_refused() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.plan("other maker");
+  let refused = bench
+    .engine
+    .add(vec![bench.rebuilt("two")])
+    .await
+    .expect_err("it would get the data of the app");
+  assert!(refused.message.contains("another maker"), "{refused}");
+  bench.plan("");
+  bench.engine.open(&app.id).await.expect("open");
+  assert!(same_bytes(&bench.started_apk(), &bench.apk()));
+}
+
+#[tokio::test]
+async fn a_build_that_cannot_be_saved_leaves_the_old_one() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.library.flush();
+  let list = bench.data().join("library.json");
+  let text = std::fs::read(&list).expect("list");
+  // A folder in place of the list: the write cannot work.
+  std::fs::remove_file(&list).expect("remove");
+  std::fs::create_dir_all(list.join("in")).expect("block");
+  let failed = bench.engine.add(vec![bench.rebuilt("two")]).await;
+  assert!(failed.is_err());
+  assert_eq!(bench.builds(&app).len(), 1);
+  std::fs::remove_dir_all(&list).expect("unblock");
+  std::fs::write(&list, text).expect("list");
+  bench.engine.open(&app.id).await.expect("open");
+  assert!(same_bytes(&bench.started_apk(), &bench.apk()));
+}
+
+#[tokio::test]
+async fn an_emulator_gets_another_build_and_not_the_same_one_twice() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let options = Options {
+    target: Target::Device {
+      device_id: "pixel".into(),
+    },
+    ..Options::default()
+  };
+  let set = bench.engine.set_options(&app.id, options).await;
+  set.expect("options");
+  let sent = async || {
+    bench.engine.open(&app.id).await.expect("open");
+    let all = bench.ears.on_device.lock().expect("ears");
+    all.last().expect("sent").clone()
+  };
+  assert_eq!(sent().await.installed_at, None);
+  assert_eq!(sent().await.installed_at.as_deref(), Some("install 0"));
+
+  let build = bench.rebuilt("two");
+  bench.engine.add(vec![build.clone()]).await.expect("update");
+  let next = sent().await;
+  assert_eq!(
+    next.installed_at, None,
+    "the device would keep the old build"
+  );
+  assert!(same_bytes(&next.files[0], &build));
+  assert_eq!(sent().await.installed_at.as_deref(), Some("install 2"));
+}
+
+#[tokio::test]
+async fn a_list_that_is_lost_comes_back_with_the_newest_build() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.save_something(&app);
+  // The app is open, so the first build is still on the disk.
+  bench.engine.open(&app.id).await.expect("open");
+  let build = bench.rebuilt("two");
+  bench.engine.add(vec![build.clone()]).await.expect("update");
+  assert_eq!(bench.builds(&app).len(), 2);
+  bench.engine.shut_down();
+  for name in ["library.json", "library.json.bak"] {
+    std::fs::write(bench.data().join(name), "{ broken").expect("damage");
+  }
+  let bench = bench.again();
+  let _ = bench.engine.apps().await;
+  bench.engine.open(&app.id).await.expect("open");
+  assert!(same_bytes(&bench.started_apk(), &build));
+}
+
+#[tokio::test]
+async fn a_build_that_comes_while_the_app_ends_keeps_its_files() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  // An add that has put its files there and is about to say so in the list.
+  let adding = bench.engine.adding.lock().await;
+  let files = [bench.rebuilt("two")];
+  let stored = bench.engine.folders.store(&app.package, 0, &files);
+  let (build, _) = stored.expect("store");
+  bench.engine.close(&app.id).await.expect("close");
+  bench.wait_a_moment().await;
+  assert!(bench.builds(&app).contains(&build.to_string()));
+  drop(adding);
 }

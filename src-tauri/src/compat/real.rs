@@ -375,7 +375,7 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   picture(&engine, &app, &out.join("archive.png"))
     .await
     .expect("picture");
-  let same = engine.add(vec![file]).await.expect("the plain APK");
+  let same = engine.add(vec![archive]).await.expect("the archive again");
   assert_eq!(same.outcome, Outcome::Exists);
 
   for session in sessions() {
@@ -648,5 +648,60 @@ async fn somebody_else_cannot_update_a_real_app() {
   engine.remove(&app.id).await.expect("remove");
   let added = engine.add(vec![forged]).await.expect("add the forged one");
   assert_eq!(added.outcome, Outcome::Added);
+  engine.shut_down();
+}
+
+/// `EMUFLEET_TEST_BUILDS` has `one.apk` and `two.apk`: one version of an app,
+/// with one key and the same length. `assets/build` is not compressed and has
+/// `emufleet-build-one` or `emufleet-build-two`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, two builds of an app and a display"]
+async fn another_build_of_the_same_version_replaces_a_real_app() {
+  let (engine, out) = engine("builds");
+  let [one, two] = ["one.apk", "two.apk"].map(|name| folder("EMUFLEET_TEST_BUILDS").join(name));
+  let app = add_offline(&engine, &one).await.expect("add");
+  // What the app itself reads from its files.
+  let build = format!(
+    "p=$(pm path {}); echo $p; grep -ao 'emufleet-build-[a-z]*' ${{p#package:}}",
+    app.package
+  );
+  engine.open(&app.id).await.expect("open");
+  let wrote = shell(&engine, &app, &format!("echo kept > {MARK}; {build}")).await;
+  println!("the first build: {wrote:?}");
+  assert!(wrote.expect("shell").contains("emufleet-build-one"));
+
+  let updated = engine.add(vec![two.clone()]).await.expect("update");
+  assert_eq!(updated.outcome, Outcome::Updated);
+  assert_eq!(updated.app.state, AppState::Running);
+  assert!(updated.app.needs_restart);
+  let still = shell(&engine, &app, &build).await.expect("shell");
+  println!("the open window: {still:?}");
+  assert!(still.contains("emufleet-build-one"));
+  picture(&engine, &app, &out.join("open.png"))
+    .await
+    .expect("the open window works");
+
+  engine.close(&app.id).await.expect("close");
+  let opening = Instant::now();
+  engine.open(&app.id).await.expect("open again");
+  println!("the second build opens in {:?}", opening.elapsed());
+  let now = shell(&engine, &app, &format!("cat {MARK}; {build}")).await;
+  println!("after a new start: {now:?}");
+  let now = now.expect("shell");
+  assert!(now.contains("kept") && now.contains("emufleet-build-two"));
+  assert!(!engine.app(&app.id).expect("app").needs_restart);
+  picture(&engine, &app, &out.join("again.png"))
+    .await
+    .expect("picture");
+  let same = engine.add(vec![two]).await.expect("the same again");
+  assert_eq!(same.outcome, Outcome::Exists);
+
+  engine.close(&app.id).await.expect("close");
+  let folders = out.join("compat").join("apps").join(&app.package);
+  let deadline = Instant::now() + Duration::from_secs(20);
+  while std::fs::read_dir(&folders).expect("builds").count() > 1 {
+    assert!(Instant::now() < deadline, "the old build stays");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
   engine.shut_down();
 }

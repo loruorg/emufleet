@@ -70,17 +70,20 @@ fn failure_of(ended: Ended, log: LogTail) -> Option<Failure> {
   }
 }
 
+fn runs_with(found: &Found) -> RunsWith {
+  RunsWith {
+    options: found.entry.options.clone(),
+    build: found.package.build(),
+  }
+}
+
 impl Engine {
   /// Start an app, or bring its window to the front. It answers when the app
   /// is on the screen.
   pub async fn open(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
     loop {
       let found = self.library.find(id)?;
-      let runs_with = RunsWith {
-        options: found.entry.options.clone(),
-        version_code: found.package.version_code,
-      };
-      match self.live.open(id, runs_with) {
+      match self.live.open(id, runs_with(&found)) {
         Opening::Under => return Ok(()),
         Opening::Front(session) => {
           let driver = self.running_driver().ok_or_else(calls::gone)?;
@@ -99,6 +102,10 @@ impl Engine {
           }
         }
         Opening::Start { attempt, outcome } => {
+          // From now on nobody removes the files of the app. A build that was
+          // read before can have gone in between.
+          let found = self.library.find(id).unwrap_or(found);
+          self.live.starts_with(id, attempt, runs_with(&found));
           self.tell(id);
           // The caller can go away. The start goes on.
           tauri::async_runtime::spawn(self.clone().run(found, attempt));
@@ -157,18 +164,24 @@ impl Engine {
     let package = &found.package;
     let files = self
       .folders
-      .files(&package.package, package.version_code, &package.files)?;
+      .files(&package.package, package.build(), &package.files)?;
     let host = self
       .host()
       .ok_or_else(|| Failure::other("There are no emulators here."))?;
-    host
+    let installed_at = host
       .open_on_device(OnDevice {
-        device_id,
         package: package.package.clone(),
-        version_code: package.version_code,
         files,
+        installed_at: package.on_devices.get(&device_id).cloned(),
+        device_id: device_id.clone(),
       })
-      .await
+      .await?;
+    if let Some(at) = installed_at {
+      self
+        .library
+        .is_on_device(&package.package, package.build(), &device_id, at);
+    }
+    Ok(())
   }
 
   async fn start(&self, found: &Found, attempt: u64) -> Result<(Arc<Driver>, String), Failure> {
@@ -176,7 +189,7 @@ impl Engine {
     let options = &entry.options;
     let mut files = self
       .folders
-      .files(&package.package, package.version_code, &package.files)?;
+      .files(&package.package, package.build(), &package.files)?;
     check_folder(options.folder.as_deref())?;
     let driver = self.driver().await?;
     let proxy = route::connect(&route::gateway(&entry.id, attempt), &options.network).await?;
@@ -322,14 +335,14 @@ impl Engine {
 
   /// Ask a running app for its picture, when the file alone had none.
   fn draw_icon(self: &Arc<Self>, found: &Found, driver: &Arc<Driver>, session: &str) {
-    let (package, version_code) = (found.package.package.clone(), found.package.version_code);
-    if self.has_icon(&package, version_code) {
+    let (package, build) = (found.package.package.clone(), found.package.build());
+    if self.has_icon(&package, build) {
       return;
     }
     let (engine, driver, session) = (self.clone(), driver.clone(), session.to_string());
     tauri::async_runtime::spawn(async move {
       match calls::icon(&driver, &session).await {
-        Ok(png) => engine.set_icon(&package, version_code, &png),
+        Ok(png) => engine.set_icon(&package, build, &png),
         Err(failure) => log::warn!("{package} has no picture: {failure}"),
       }
     });
@@ -359,7 +372,7 @@ impl Engine {
     if self.is_quitting() {
       return;
     }
-    // Its data has another size now, and an old version is free to go.
+    // Its data has another size now, and an old build is free to go.
     let (engine, found) = (self.clone(), found.clone());
     tauri::async_runtime::spawn(async move {
       let Ok(found) = engine.library.find(&found.entry.id) else {
@@ -370,7 +383,9 @@ impl Engine {
       if blocking(move || measurer.measure(&found)).await.is_ok() {
         engine.tell(&id);
       }
-      engine.discard_old_versions(&package).await;
+      let adding = engine.adding.lock().await;
+      engine.discard_old_builds(&package, &adding).await;
+      drop(adding);
       engine.prepare_once(&package).await;
     });
   }
