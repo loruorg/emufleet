@@ -4449,16 +4449,18 @@
                   "accept_license": {
                     "description": "true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms.",
                     "type": "boolean"
+                  },
+                  "stop": {
+                    "description": "Stop the setup that runs. The next one goes on with the download.",
+                    "type": "boolean"
                   }
                 },
-                "required": [
-                  "accept_license"
-                ],
+                "required": [],
                 "type": "object"
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
