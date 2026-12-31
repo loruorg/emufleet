@@ -133,7 +133,7 @@ export function VersionStep({ serial }: { serial: string }) {
           <Row
             label={t("create.version.sdkTitle")}
             description={t("create.version.sdkAction")}
-            onPress={() => openSetup()}
+            onPress={() => openSetup({ for: "emulator" })}
           />
         </Group>
       ) : flow.imagesError ? (

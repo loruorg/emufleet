@@ -275,7 +275,7 @@ export function FleetHome() {
               <Pill
                 tone="solid"
                 size="lg"
-                onClick={() => openSetup({ start: true })}
+                onClick={() => openSetup({ for: "emulator", start: true })}
               >
                 <Play className="size-5" />
                 {t("phone.fleet.startFirst")}
