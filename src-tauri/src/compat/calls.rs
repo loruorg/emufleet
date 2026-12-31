@@ -1,0 +1,471 @@
+//! What BareAPK can do, as typed calls. This file is the only one that knows
+//! the names and the JSON of `bareapk driver`.
+
+use super::driver::{CallError, Driver};
+use super::model::{Failure, FailureKind, Theme};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Pixels of an icon, for a tile on a sharp screen.
+pub const ICON_PIXELS: u32 = 192;
+
+/// For answers that need no app and no network.
+const QUICK: Duration = Duration::from_secs(30);
+/// For an action on an app. `wait_for` has a time limit of its own.
+const ACTION: Duration = Duration::from_secs(90);
+/// The first start of an app also prepares its code.
+const START: Duration = Duration::from_secs(180);
+
+/// The options of a start.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Start {
+  pub apk: PathBuf,
+  pub splits: Vec<PathBuf>,
+  pub profile: String,
+  pub window: bool,
+  pub dark: bool,
+  pub follow_theme: bool,
+  pub host_notifications: bool,
+  pub sound: bool,
+  pub microphone: bool,
+  pub offline: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub proxy: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub shared_folder: Option<String>,
+}
+
+impl Start {
+  pub fn theme(mut self, theme: Theme) -> Self {
+    self.follow_theme = theme == Theme::System;
+    self.dark = theme == Theme::Dark;
+    self
+  }
+}
+
+#[derive(Debug, Deserialize)]
+struct Started {
+  id: String,
+}
+
+/// What an APK is.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Inspected {
+  pub package: String,
+  pub label: String,
+  #[serde(default)]
+  pub version_name: String,
+  pub version_code: i64,
+  /// Base64 of a PNG, when it can be drawn from the file alone.
+  #[serde(default)]
+  icon: Option<String>,
+}
+
+impl Inspected {
+  pub fn icon(&self) -> Option<Vec<u8>> {
+    STANDARD.decode(self.icon.as_ref()?).ok()
+  }
+}
+
+/// The Android files.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Platform {
+  pub installed: bool,
+  #[serde(default)]
+  pub abis: Vec<String>,
+  #[serde(default)]
+  pub download_size: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum SetupEvent {
+  Download {
+    done: u64,
+    total: u64,
+  },
+  Verify {
+    done: u64,
+    total: u64,
+  },
+  Unpack {
+    done: u64,
+    total: u64,
+  },
+  /// Another setup on this computer runs first.
+  Waiting,
+  Prepare,
+  #[serde(other)]
+  Other,
+}
+
+/// What an app tells.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+  FirstFrame,
+  Log {
+    #[serde(default)]
+    level: String,
+    #[serde(default)]
+    tag: String,
+    #[serde(default)]
+    message: String,
+  },
+  /// A file that is an app was dropped on the window.
+  OpenApp {
+    path: PathBuf,
+  },
+  /// The app installs another one, and a person has agreed. The files belong
+  /// to us now.
+  InstallApp {
+    number: u32,
+    files: Vec<PathBuf>,
+  },
+  Ended(Ended),
+  /// Among them `open_url`: a session with a window opens the address by
+  /// itself.
+  #[serde(other)]
+  Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum Ended {
+  /// We asked for it, or a person closed the window.
+  Stopped,
+  Finished {
+    code: i32,
+  },
+  Crashed {
+    trace: String,
+  },
+}
+
+/// The failure to show for a refusal of BareAPK.
+fn failure(error: CallError) -> Failure {
+  let refusal = match error {
+    CallError::Refused(refusal) => refusal,
+    CallError::Gone(errors) => return gone().detail(errors),
+  };
+  if is_disk_full(&refusal.message) {
+    return Failure::disk_full().detail(refusal.message);
+  }
+  let kind = match refusal.kind.as_str() {
+    "setup_needed" => FailureKind::SetupNeeded,
+    "missing_abi" => FailureKind::MissingAbi,
+    "unsupported" => FailureKind::Unsupported,
+    "not_found" => FailureKind::NotFound,
+    _ => FailureKind::Other,
+  };
+  Failure {
+    abi: refusal.abi,
+    ..Failure::new(kind, refusal.message)
+  }
+}
+
+/// The program is not there any more.
+pub fn gone() -> Failure {
+  Failure::other("The program that runs the apps has stopped. Open the app again.")
+}
+
+/// The systems name it, and BareAPK passes their words on.
+fn is_disk_full(message: &str) -> bool {
+  [
+    "No space left",
+    "os error 28",
+    "os error 112",
+    "not enough space",
+  ]
+  .iter()
+  .any(|words| message.contains(words))
+}
+
+/// Ask and wait for at most `limit`.
+async fn ask(
+  driver: &Driver,
+  method: &str,
+  params: Value,
+  limit: Duration,
+) -> Result<Result<Value, CallError>, Failure> {
+  tokio::time::timeout(limit, driver.call(method, params, None))
+    .await
+    .map_err(|_| {
+      Failure::other("The program that runs the apps does not answer. Try again.")
+        .detail(format!("{method} took longer than {} s", limit.as_secs()))
+    })
+}
+
+async fn call<T: DeserializeOwned>(
+  driver: &Driver,
+  method: &str,
+  params: Value,
+  limit: Duration,
+) -> Result<T, Failure> {
+  read(
+    method,
+    ask(driver, method, params, limit).await?.map_err(failure)?,
+  )
+}
+
+fn read<T: DeserializeOwned>(method: &str, answer: Value) -> Result<T, Failure> {
+  serde_json::from_value(answer).map_err(|error| {
+    Failure::other("The program that runs the apps gave an answer that EmuFleet cannot read.")
+      .detail(format!("{method}: {error}"))
+  })
+}
+
+pub async fn version(driver: &Driver) -> Result<String, Failure> {
+  call(driver, "version", json!({}), QUICK).await
+}
+
+/// Start an app. Answers the number of its session.
+pub async fn start(driver: &Driver, start: &Start) -> Result<String, Failure> {
+  match ask(driver, "start", json!(start), START).await? {
+    Ok(answer) => read::<Started>("start", answer).map(|started| started.id),
+    // The app was there and ended. The message has the stack trace.
+    Err(CallError::Refused(refusal)) if refusal.kind == "ended" => {
+      Err(crashed_at_start(&refusal.message))
+    }
+    Err(error) => Err(failure(error)),
+  }
+}
+
+fn crashed_at_start(message: &str) -> Failure {
+  Failure::new(
+    FailureKind::Crashed,
+    "The app stopped with an error while it started.",
+  )
+  .detail(message)
+}
+
+/// End an app. It has 3 seconds to save.
+pub async fn stop(driver: &Driver, session: &str) -> Result<(), Failure> {
+  call::<Value>(driver, "stop", json!({ "app": session }), QUICK)
+    .await
+    .map(drop)
+}
+
+/// Do an action of `docs/control.md`. A picture comes as `{"png": Base64}`.
+pub async fn act(
+  driver: &Driver,
+  session: &str,
+  action: &str,
+  arguments: Value,
+) -> Result<Value, Failure> {
+  let params = json!({ "app": session, "action": action, "arguments": arguments });
+  call(driver, "act", params, ACTION).await
+}
+
+async fn picture(
+  driver: &Driver,
+  session: &str,
+  action: &str,
+  arguments: Value,
+) -> Result<Vec<u8>, Failure> {
+  #[derive(Deserialize)]
+  struct Picture {
+    png: String,
+  }
+  let picture: Picture = read(action, act(driver, session, action, arguments).await?)?;
+  STANDARD
+    .decode(picture.png)
+    .map_err(|error| Failure::other("The picture is damaged.").detail(error.to_string()))
+}
+
+pub async fn screenshot(driver: &Driver, session: &str) -> Result<Vec<u8>, Failure> {
+  picture(driver, session, "screenshot", json!({})).await
+}
+
+pub async fn icon(driver: &Driver, session: &str) -> Result<Vec<u8>, Failure> {
+  picture(driver, session, "icon", json!({ "size": ICON_PIXELS })).await
+}
+
+pub async fn show_window(driver: &Driver, session: &str) -> Result<(), Failure> {
+  act(driver, session, "show_window", json!({}))
+    .await
+    .map(drop)
+}
+
+pub async fn set_theme(driver: &Driver, session: &str, dark: bool) -> Result<(), Failure> {
+  act(driver, session, "set_theme", json!({ "dark": dark }))
+    .await
+    .map(drop)
+}
+
+pub async fn set_network(
+  driver: &Driver,
+  session: &str,
+  online: bool,
+  proxy: Option<&str>,
+) -> Result<(), Failure> {
+  let arguments = json!({ "online": online, "proxy": proxy });
+  act(driver, session, "set_network", arguments)
+    .await
+    .map(drop)
+}
+
+/// Say whether the other app of an `install_app` event is there now.
+pub async fn answer_install(
+  driver: &Driver,
+  session: &str,
+  number: u32,
+  error: Option<&str>,
+) -> Result<(), Failure> {
+  let arguments = json!({ "number": number, "error": error });
+  act(driver, session, "answer_install", arguments)
+    .await
+    .map(drop)
+}
+
+/// Read an app without starting it.
+pub async fn inspect(driver: &Driver, files: &[PathBuf]) -> Result<Inspected, Failure> {
+  let (apk, splits) = files
+    .split_first()
+    .ok_or_else(|| Failure::not_found("Choose an Android app."))?;
+  let params = json!({ "apk": apk, "splits": splits, "icon_size": ICON_PIXELS });
+  let read: Result<Inspected, Failure> = call(driver, "inspect", params, QUICK).await;
+  read.map_err(|failure| match failure.kind {
+    FailureKind::Other => Failure::new(
+      FailureKind::NotAnApp,
+      format!(
+        "{} is not an Android app.",
+        super::apk::file_name(Path::new(apk))
+      ),
+    )
+    .detail(failure.message),
+    _ => failure,
+  })
+}
+
+pub async fn platform(driver: &Driver, abi: Option<&str>) -> Result<Platform, Failure> {
+  call(driver, "platform", with_abi(json!({}), abi), QUICK).await
+}
+
+/// Get the Android files, or those for another processor type. It takes
+/// minutes, so it has no time limit: [`cancel_setup`] ends it.
+pub async fn setup(
+  driver: &Driver,
+  abi: Option<&str>,
+  progress: mpsc::UnboundedSender<Value>,
+) -> Result<Platform, Failure> {
+  let params = with_abi(json!({ "accept_license": true }), abi);
+  let answer = driver.call("setup", params, Some(progress)).await;
+  match answer {
+    Ok(answer) => read("setup", answer),
+    Err(CallError::Refused(refusal)) if refusal.kind == "ended" => {
+      Err(Failure::cancelled("The download was stopped."))
+    }
+    Err(CallError::Refused(refusal)) if is_network(&refusal.message) => Err(
+      Failure::new(
+        FailureKind::Network,
+        "The download from Google did not work. Check the internet connection and try again.",
+      )
+      .detail(refusal.message),
+    ),
+    Err(error) => Err(failure(error)),
+  }
+}
+
+/// Setup has one kind for every fault, and only its words tell them apart.
+fn is_network(message: &str) -> bool {
+  ["cannot download", "Google answered", "the server answered"]
+    .iter()
+    .any(|words| message.contains(words))
+}
+
+pub async fn cancel_setup(driver: &Driver) -> Result<(), Failure> {
+  call::<Value>(driver, "cancel_setup", json!({}), QUICK)
+    .await
+    .map(drop)
+}
+
+fn with_abi(mut params: Value, abi: Option<&str>) -> Value {
+  if let Some(abi) = abi {
+    params["abi"] = json!(abi);
+  }
+  params
+}
+
+#[cfg(test)]
+mod tests {
+  use super::super::driver::Refusal;
+  use super::*;
+
+  fn refused(kind: &str, message: &str, abi: Option<&str>) -> Failure {
+    failure(CallError::Refused(Refusal {
+      kind: kind.into(),
+      message: message.into(),
+      abi: abi.map(str::to_string),
+    }))
+  }
+
+  #[test]
+  fn refusals_get_the_kind_that_the_interface_knows() {
+    let missing = refused("missing_abi", "no libraries", Some("x86_64"));
+    assert_eq!(missing.kind, FailureKind::MissingAbi);
+    assert_eq!(missing.abi.as_deref(), Some("x86_64"));
+    assert_eq!(
+      refused("setup_needed", "run setup", None).kind,
+      FailureKind::SetupNeeded
+    );
+    let full = refused(
+      "internal",
+      "cannot write `x`: No space left on device (os error 28)",
+      None,
+    );
+    assert_eq!(full.kind, FailureKind::DiskSpace);
+    assert_eq!(refused("new_kind", "?", None).kind, FailureKind::Other);
+  }
+
+  #[test]
+  fn events_are_read_and_new_ones_are_skipped() {
+    let event = |value| serde_json::from_value::<Event>(value).expect("event");
+    assert_eq!(
+      event(json!({ "event": "first_frame", "after_ms": 120 })),
+      Event::FirstFrame
+    );
+    assert_eq!(
+      event(json!({ "event": "ended", "reason": "crashed", "trace": "at x" })),
+      Event::Ended(Ended::Crashed {
+        trace: "at x".into()
+      })
+    );
+    assert_eq!(
+      event(json!({ "event": "ended", "reason": "finished", "code": 3 })),
+      Event::Ended(Ended::Finished { code: 3 })
+    );
+    assert_eq!(
+      event(json!({ "event": "open_url", "url": "https://example.com" })),
+      Event::Other
+    );
+    assert_eq!(
+      event(json!({ "event": "from_the_future", "x": 1 })),
+      Event::Other
+    );
+  }
+
+  #[test]
+  fn a_start_says_only_what_is_set() {
+    let start = Start {
+      apk: "/a.apk".into(),
+      profile: "p".into(),
+      window: true,
+      ..Start::default()
+    };
+    let value = json!(start.clone().theme(Theme::System));
+    assert_eq!(value["follow_theme"], true);
+    assert!(value.get("proxy").is_none() && value.get("shared_folder").is_none());
+    let dark = json!(start.theme(Theme::Dark));
+    assert_eq!(
+      (&dark["dark"], &dark["follow_theme"]),
+      (&json!(true), &json!(false))
+    );
+  }
+}

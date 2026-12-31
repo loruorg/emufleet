@@ -7,6 +7,7 @@ mod capture;
 mod catalog;
 mod cli;
 mod commands;
+mod compat;
 mod config;
 mod console;
 mod device;
@@ -137,6 +138,7 @@ pub fn run() {
           .load_warning()
           .map(str::to_string),
         app.state::<DeviceStore>().load_warning(),
+        compat::engine().warning(),
       ];
       for warning in warnings.into_iter().flatten() {
         log::error!("{warning}");
@@ -153,6 +155,7 @@ pub fn run() {
           .collect();
         egress::migrate_legacy(&known);
       }
+      compat::engine().bind(std::sync::Arc::new(app.handle().clone()));
       api::apply_args_at_start(app.handle(), &std::env::args().collect::<Vec<_>>());
       api::start_if_enabled(app.handle());
       integrations::refresh_at_start(app.handle());
@@ -586,6 +589,21 @@ pub fn run() {
       commands::import_media,
       // The folder of an emulator.
       commands::dropped_folder,
+      // Android apps without an emulator.
+      commands::compat_status,
+      commands::compat_licence,
+      commands::compat_setup,
+      commands::compat_cancel_setup,
+      commands::compat_apps,
+      commands::compat_plan,
+      commands::compat_add,
+      commands::compat_open,
+      commands::compat_close,
+      commands::compat_remove,
+      commands::compat_duplicate,
+      commands::compat_rename,
+      commands::compat_set_options,
+      commands::compat_screenshot,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application");

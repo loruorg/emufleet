@@ -669,7 +669,7 @@ fn file_len(path: &Path) -> u64 {
 /// The attempt count starts again whenever an attempt moved bytes: three drops
 /// spread over a 1.6 GB archive are three separate faults, not one connection
 /// that never works.
-async fn download_archive(
+pub(crate) async fn download_archive(
   app: Option<&AppHandle>,
   archive: &Archive,
   package_path: &str,

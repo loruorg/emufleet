@@ -1,0 +1,306 @@
+//! The engine: the library, the one driver, and what the interface sees.
+
+use super::apk;
+use super::calls;
+use super::driver::Driver;
+use super::files::Folders;
+use super::host::{Change, Host};
+use super::library::{Found, Library};
+use super::live::Table;
+use super::model::{App, AppState, Failure, FailureKind, Plan};
+use super::program::Programs;
+use super::setup::Job;
+use crate::capture::png_data_url;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
+
+/// Apps get 3 seconds to save, all at once, and then the driver has to go.
+const QUIT_LIMIT: Duration = Duration::from_secs(6);
+
+pub struct Engine {
+  pub(super) folders: Folders,
+  pub(super) library: Library,
+  pub(super) programs: Programs,
+  pub(super) live: Table,
+  pub(super) setup: Job,
+  /// Held while an app is added, so a file dropped twice is one app.
+  pub(super) adding: tokio::sync::Mutex<()>,
+  driver: Mutex<Option<Arc<Driver>>>,
+  starting: tokio::sync::Mutex<()>,
+  /// The picture of each version of an app, as a `data:` URL.
+  icons: Mutex<HashMap<(String, i64), Option<String>>>,
+  /// Bytes on the disk, by entry.
+  sizes: Mutex<HashMap<String, u64>>,
+  host: OnceLock<Arc<dyn Host>>,
+  quitting: AtomicBool,
+}
+
+/// The engine of this process, below the data root.
+pub fn engine() -> &'static Arc<Engine> {
+  static ENGINE: OnceLock<Arc<Engine>> = OnceLock::new();
+  ENGINE.get_or_init(|| {
+    let folders = Folders::new(crate::paths::config_dir().join("compat"));
+    let programs = Programs::Managed(folders.root().join("program"));
+    Engine::new(folders, programs)
+  })
+}
+
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+  mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Run work that waits for the disk, away from the async threads.
+pub(super) async fn blocking<R: Send + 'static>(
+  work: impl FnOnce() -> R + Send + 'static,
+) -> Result<R, Failure> {
+  tauri::async_runtime::spawn_blocking(work)
+    .await
+    .map_err(|error| Failure::other("EmuFleet stopped this work.").detail(error.to_string()))
+}
+
+impl Engine {
+  pub fn new(folders: Folders, programs: Programs) -> Arc<Self> {
+    Arc::new(Self {
+      library: Library::open(folders.root()),
+      folders,
+      programs,
+      live: Table::default(),
+      setup: Job::default(),
+      adding: tokio::sync::Mutex::default(),
+      driver: Mutex::default(),
+      starting: tokio::sync::Mutex::default(),
+      icons: Mutex::default(),
+      sizes: Mutex::default(),
+      host: OnceLock::new(),
+      quitting: AtomicBool::new(false),
+    })
+  }
+
+  /// Send changes to `host` from now on, and finish what a crash cut off.
+  pub fn bind(&self, host: Arc<dyn Host>) {
+    if self.host.set(host).is_err() {
+      return;
+    }
+    let folders = self.folders.clone();
+    tauri::async_runtime::spawn_blocking(move || folders.sweep());
+  }
+
+  pub(super) fn host(&self) -> Option<&Arc<dyn Host>> {
+    self.host.get()
+  }
+
+  /// What was wrong with the library when it was read.
+  pub fn warning(&self) -> Option<String> {
+    self.library.warning().map(str::to_string)
+  }
+
+  // -------------------------------------------------------------------------
+  // What the interface sees
+  // -------------------------------------------------------------------------
+
+  pub(super) fn view(&self, found: &Found) -> App {
+    let Found { package, entry } = found;
+    let state = self.live.state(&entry.id);
+    let runs_with = self.live.options(&entry.id);
+    App {
+      id: entry.id.clone(),
+      name: found.name().to_string(),
+      package: package.package.clone(),
+      version: package.version.clone(),
+      version_code: package.version_code,
+      icon: self.icon(&package.package, package.version_code),
+      added_at: entry.added_at,
+      last_opened_at: entry.last_opened_at,
+      needs_restart: state == AppState::Running
+        && runs_with.is_some_and(|options| options != entry.options),
+      state,
+      options: entry.options.clone(),
+      size_bytes: lock(&self.sizes).get(&entry.id).copied(),
+      failure: entry.failure.clone(),
+    }
+  }
+
+  fn icon(&self, package: &str, version_code: i64) -> Option<String> {
+    lock(&self.icons)
+      .entry((package.to_string(), version_code))
+      .or_insert_with(|| {
+        self
+          .folders
+          .icon(package, version_code)
+          .map(|png| png_data_url(&png))
+      })
+      .clone()
+  }
+
+  /// Keep a picture for a version of an app and show it.
+  pub(super) fn set_icon(&self, package: &str, version_code: i64, png: &[u8]) {
+    if let Err(error) = self.folders.save_icon(package, version_code, png) {
+      log::warn!("could not save the picture of {package}: {error}");
+      return;
+    }
+    self.forget_icon(package);
+    self.tell_all(package);
+  }
+
+  pub(super) fn has_icon(&self, package: &str, version_code: i64) -> bool {
+    self.icon(package, version_code).is_some()
+  }
+
+  pub(super) fn forget_icon(&self, package: &str) {
+    lock(&self.icons).retain(|(known, _), _| known != package);
+  }
+
+  /// Tell the windows about one entry.
+  pub(super) fn tell(&self, id: &str) {
+    if let (Some(host), Ok(found)) = (self.host(), self.library.find(id)) {
+      host.tell(Change::App(Box::new(self.view(&found))));
+    }
+  }
+
+  /// Tell the windows about every entry of a package.
+  pub(super) fn tell_all(&self, package: &str) {
+    for entry in self
+      .library
+      .package(package)
+      .into_iter()
+      .flat_map(|package| package.copies)
+    {
+      self.tell(&entry.id);
+    }
+  }
+
+  /// Every entry, the oldest first.
+  pub async fn apps(self: &Arc<Self>) -> Result<Vec<App>, Failure> {
+    let unknown: Vec<Found> = {
+      let sizes = lock(&self.sizes);
+      let all = self.library.list().into_iter();
+      all
+        .filter(|found| !sizes.contains_key(&found.entry.id))
+        .collect()
+    };
+    if !unknown.is_empty() {
+      let engine = self.clone();
+      blocking(move || unknown.iter().for_each(|found| engine.measure(found))).await?;
+    }
+    let all = self.library.list();
+    Ok(all.iter().map(|found| self.view(found)).collect())
+  }
+
+  pub fn app(&self, id: &str) -> Result<App, Failure> {
+    Ok(self.view(&self.library.find(id)?))
+  }
+
+  /// Read how much an entry has on the disk. It waits for the disk.
+  pub(super) fn measure(&self, found: &Found) {
+    let Found { package, entry } = found;
+    let size = self
+      .folders
+      .size(&package.package, package.version_code, &entry.id);
+    lock(&self.sizes).insert(entry.id.clone(), size);
+  }
+
+  pub(super) fn forget_size(&self, id: &str) {
+    lock(&self.sizes).remove(id);
+  }
+
+  /// Sort the files of one drop into apps.
+  pub async fn plan(&self, paths: Vec<String>) -> Result<Plan, Failure> {
+    blocking(move || apk::plan(paths)).await
+  }
+
+  pub fn rename(&self, id: &str, name: &str) -> Result<App, Failure> {
+    let found = self.library.rename(id, name)?;
+    self.tell(id);
+    Ok(self.view(&found))
+  }
+
+  // -------------------------------------------------------------------------
+  // The driver
+  // -------------------------------------------------------------------------
+
+  /// The driver, when it runs.
+  pub(super) fn running_driver(&self) -> Option<Arc<Driver>> {
+    let driver = lock(&self.driver).clone();
+    driver.filter(|driver| driver.is_alive())
+  }
+
+  /// The driver, started when it does not run.
+  pub(super) async fn driver(&self) -> Result<Arc<Driver>, Failure> {
+    let _one_start = self.starting.lock().await;
+    if let Some(driver) = self.running_driver() {
+      return Ok(driver);
+    }
+    if self.is_quitting() {
+      return Err(Failure::cancelled("EmuFleet is closing."));
+    }
+    let program = self.programs.find().ok_or_else(|| {
+      Failure::new(
+        FailureKind::SetupNeeded,
+        "EmuFleet has to download what Android apps need, once.",
+      )
+    })?;
+    let root = self.folders.root().to_path_buf();
+    let path = program.path.clone();
+    let driver = blocking(move || {
+      std::fs::create_dir_all(&root)?;
+      Driver::start(&program.path, &root, &program.arguments)
+    })
+    .await?
+    .map_err(|error| {
+      Failure::other("The program that runs the apps cannot start.")
+        .detail(format!("{}: {error}", path.display()))
+    })?;
+    // Its first answer proves that it works.
+    let version = calls::version(&driver).await?;
+    log::info!("bareapk {version} runs the apps");
+    *lock(&self.driver) = Some(driver.clone());
+    // The quit came while it started, and did not see it.
+    if self.is_quitting() {
+      driver.finish(Duration::ZERO);
+      return Err(Failure::cancelled("EmuFleet is closing."));
+    }
+    Ok(driver)
+  }
+
+  // -------------------------------------------------------------------------
+  // Quit
+  // -------------------------------------------------------------------------
+
+  pub(super) fn is_quitting(&self) -> bool {
+    self.quitting.load(Ordering::SeqCst)
+  }
+
+  /// Apps that are open now.
+  pub fn open_count(&self) -> usize {
+    self.live.count()
+  }
+
+  /// End every app and the driver. Each app has 3 seconds to save, all at
+  /// the same time. It waits, and a second call does nothing.
+  pub fn shut_down(&self) {
+    self.quitting.store(true, Ordering::SeqCst);
+    let Some(driver) = lock(&self.driver).take() else {
+      return;
+    };
+    let open = self.open_count();
+    if driver.finish(QUIT_LIMIT) {
+      log::info!("ended {open} Android app(s) and their program");
+    } else {
+      log::warn!("the program of {open} Android app(s) did not end in time and was stopped");
+    }
+  }
+
+  /// The quit did not happen: apps can open again.
+  pub fn stay(&self) {
+    self.quitting.store(false, Ordering::SeqCst);
+  }
+
+  #[cfg(test)]
+  pub fn kill_driver(&self) {
+    if let Some(driver) = self.running_driver() {
+      driver.kill();
+    }
+  }
+}
