@@ -19,6 +19,7 @@ import {
 import { AddArea } from "@/components/compat/add-area";
 import { AppSheet } from "@/components/compat/app-sheet";
 import { AddTile, AppTile, ArrivalTile } from "@/components/compat/app-tile";
+import { FirstAppNote } from "@/components/compat/first-app-note";
 import { gridColumns, moveInGrid } from "@/components/compat/grid-model";
 import { SetupLine } from "@/components/compat/setup-line";
 import { Pill, Screen } from "@/components/phone/screen";
@@ -29,6 +30,7 @@ import {
   useCompatArrivals,
   useCompatError,
   useCompatLoading,
+  useCompatStatus,
 } from "@/hooks/use-compat";
 import type { CompatApp } from "@/types/compat";
 
@@ -56,9 +58,20 @@ export function AppsHome() {
           <AddArea />
         </div>
       ) : (
-        <AppGrid apps={apps} />
+        <>
+          <AppGrid apps={apps} />
+          <WaitingNote />
+        </>
       )}
     </Screen>
+  );
+}
+
+/** Apps are here, but nothing downloads for them: a tap would start it. */
+function WaitingNote() {
+  const status = useCompatStatus();
+  return status?.setup.state === "running" ? null : (
+    <FirstAppNote className="px-8 pt-8" />
   );
 }
 

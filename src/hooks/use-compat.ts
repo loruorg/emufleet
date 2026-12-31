@@ -303,7 +303,7 @@ export async function addApps(
 ): Promise<CompatAdded | CompatFailure> {
   try {
     return await arrive(nameOfFile(paths[0] ?? ""), async () => {
-      const added = await call("compat_add", { paths });
+      const added = await call("compat_add", { paths, setUp: true });
       touched.add(added.app.id);
       set({ apps: putApp(state.apps, added.app), landed: added.app.id });
       return added;

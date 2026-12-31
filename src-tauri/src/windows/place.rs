@@ -178,7 +178,7 @@ pub fn fit<R: Runtime>(window: &WebviewWindow<R>, ratio: f64) -> Result<(), Stri
     shape.settled(now, last.size, &area)
   } else {
     let long = Shape::new(last.ratio, scale, last.floats).long((now.width, now.height));
-    shape.centered(now.center(), long, &area)
+    shape.turned(now, long, &area)
   };
   if let Some(window) = held().get_mut(label) {
     window.ratio = ratio;

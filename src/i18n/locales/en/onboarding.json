@@ -97,16 +97,11 @@
     "notNow": "Not now",
     "apps": {
       "title": "Android apps on your computer",
-      "body": "They open in a window, like your other programs. EmuFleet gets the Android files from Google once.",
-      "start": "Set up · {{size}}",
-      "startNoSize": "Set up",
-      "startApp": "Set up and open {{name}} · {{size}}",
-      "startAppNoSize": "Set up and open {{name}}",
+      "body": "Drop an APK on this window. It is set up at once and opens in a window, like your other programs.",
       "firstApp": "Your first app",
       "choose": "Choose an app",
-      "chooseBody": "An APK file. You can also drop it on this window.",
       "chooseAnother": "Add another app",
-      "opensWhenReady": "Opens when setup is done",
+      "opensWhenReady": "Opens when it is ready",
       "waits": "Press to open this one first",
       "emulatorInstead": "I need a whole Android phone",
       "stage": {
@@ -141,7 +136,9 @@
           "action": "Try again"
         }
       },
-      "offline": "No connection. The download goes on when it is back."
+      "offline": "No connection. The download goes on when it is back.",
+      "goOn": "Continue",
+      "stopped": "Setup has stopped. It goes on from the same place."
     }
   }
 }

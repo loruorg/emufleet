@@ -6,7 +6,7 @@ import { setupFraction } from "@/components/onboarding/apps-progress";
 import { openSetup, useLayerState } from "@/components/onboarding/store";
 import { Pill } from "@/components/phone/screen";
 import { Meter } from "@/components/ui/states";
-import { useCompatStatus } from "@/hooks/use-compat";
+import { useCompatApp, useCompatStatus } from "@/hooks/use-compat";
 import { formatPercent } from "@/lib/format";
 
 /** On the Apps tab while the Android files come, or when they did not. */
@@ -14,13 +14,16 @@ export function SetupLine() {
   const { t } = useTranslation();
   const setup = useCompatStatus()?.setup;
   const layer = useLayerState();
+  const next = useCompatApp(layer.appId);
   if (layer.opened) return null;
 
   if (setup?.state === "running") {
     const share = setupFraction(setup);
-    const label = t(
-      setup.offline ? "compat.setup.offline" : "compat.setup.running",
-    );
+    const label = setup.offline
+      ? t("compat.setup.offline")
+      : next
+        ? t("compat.setup.opens", { name: next.name })
+        : t("compat.setup.running");
     return (
       <div className="px-4 pb-5">
         <button
@@ -30,7 +33,9 @@ export function SetupLine() {
           data-pressable
         >
           <span className="flex items-baseline justify-between gap-3">
-            <span className="text-ink text-base">{label}</span>
+            <span className="text-ink min-w-0 text-base break-words">
+              {label}
+            </span>
             <span className="font-data text-muted text-xs">
               {formatPercent(share)}
             </span>

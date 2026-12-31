@@ -18,7 +18,7 @@ import { problemBody, problemTitle } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
 import { STEP_SCREEN } from "@/components/create/flow";
 import { chooseHostPath } from "@/components/inspector/apps/dialogs";
-import { openSetup } from "@/components/onboarding/store";
+import { openSetup, setSetupApp } from "@/components/onboarding/store";
 import { Pill, Row } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import {
@@ -169,7 +169,8 @@ function Problem({ problem }: { problem: CompatProblem }) {
             className="w-full"
             onClick={() => {
               done();
-              openSetup(app ? { appId: app.id, start: true } : {});
+              if (app) setSetupApp(app.id);
+              void startCompatSetup();
             }}
           >
             {t("compat.problem.setup")}

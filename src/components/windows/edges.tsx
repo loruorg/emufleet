@@ -25,6 +25,8 @@ interface Drag {
   /** How far it is from there now. */
   dx: number;
   dy: number;
+  /** The last move that the backend got. */
+  sent: { dx: number; dy: number };
   /** A move is on its way to the backend. */
   busy: boolean;
   first: boolean;
@@ -34,11 +36,10 @@ interface Drag {
 async function send(drag: Drag) {
   if (drag.busy) return;
   drag.busy = true;
-  let sent = { dx: 0, dy: 0 };
   try {
-    while (sent.dx !== drag.dx || sent.dy !== drag.dy) {
-      sent = { dx: drag.dx, dy: drag.dy };
-      const { edge, first } = drag;
+    while (drag.sent.dx !== drag.dx || drag.sent.dy !== drag.dy) {
+      drag.sent = { dx: drag.dx, dy: drag.dy };
+      const { edge, first, sent } = drag;
       drag.first = false;
       await invoke("drag_device_window_edge", { edge, first, ...sent });
     }
@@ -85,6 +86,7 @@ export function WindowEdges({ page }: { page: boolean }) {
           y: event.screenY,
           dx: 0,
           dy: 0,
+          sent: { dx: 0, dy: 0 },
           busy: false,
           first: true,
         };

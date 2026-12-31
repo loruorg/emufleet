@@ -75,6 +75,8 @@ export interface CompatApp {
   addedAt: number;
   lastOpenedAt: number | null;
   state: CompatAppState;
+  /** What the app needs is still on its way, so it cannot open yet. */
+  settingUp: boolean;
   options: CompatOptions;
   /** The app is open and a changed option waits for its next start. */
   needsRestart: boolean;
@@ -166,8 +168,15 @@ export interface CompatCommands {
   compat_apps: { args: undefined; answer: CompatApp[] };
   /** Group the files of one drop by app. Call `compat_add` for each list. */
   compat_plan: { args: { paths: string[] }; answer: CompatPlan };
-  /** Add an APK, its splits, or an archive with split APKs. The files are copied. */
-  compat_add: { args: { paths: string[] }; answer: CompatAdded };
+  /**
+   * Add an APK, its splits, or an archive with split APKs. The files are copied.
+   * With `setUp`, a person added it where the license line shows: what the app
+   * needs downloads at once, and its first start is prepared.
+   */
+  compat_add: {
+    args: { paths: string[]; setUp: boolean };
+    answer: CompatAdded;
+  };
   /** Start an app, or bring the window of a running one to the front. */
   compat_open: { args: { id: string }; answer: null };
   compat_close: { args: { id: string }; answer: null };

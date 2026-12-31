@@ -117,3 +117,35 @@ export function BusyRing() {
     </svg>
   );
 }
+
+const ARC = 2 * Math.PI * 28.5;
+
+/** The same ring as a meter, 0 to 1. */
+export function ProgressRing({ value }: { value: number }) {
+  return (
+    <svg
+      viewBox="0 0 60 60"
+      aria-hidden="true"
+      className="text-ink absolute inset-0 size-full -rotate-90"
+    >
+      <circle
+        cx="30"
+        cy="30"
+        r="28.5"
+        fill="none"
+        stroke="var(--track)"
+        strokeWidth="2"
+      />
+      <circle
+        cx="30"
+        cy="30"
+        r="28.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={`${ARC * Math.min(1, Math.max(0.02, value))} ${ARC}`}
+      />
+    </svg>
+  );
+}

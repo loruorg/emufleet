@@ -398,9 +398,9 @@ A group is a panel on the ground with 18px corners, no border, no dividers. Opti
 
 The window's first screen on a computer where neither apps nor emulators are ready, over the tabs. It sets up apps:
 - The device frame with dark glass and the logo. The glass fills from the bottom with ink over the whole setup; the share is written across it in Tabular, legible on both halves by `difference` blend. The icon of a chosen app takes the place of the logo. A failure strikes the glass.
-- The title ("Android apps on your computer"), one sentence, then one group: "Choose an app". An APK can also be dropped anywhere on the layer. It can be chosen before or while the files download, and it opens by itself when setup is done, also when the user looks around meanwhile.
-- One pinned action with the size in it: "Set up · 735 MB", or "Set up and open Notes · 735 MB". Under it "I need a whole Android phone", which goes to the emulator setup, and the licence line. During the run: bytes, speed and time left; "Look around" and "Cancel".
-- At the end without a chosen app: "Ready", with "Choose an app" as the action.
+- The title ("Android apps on your computer") and one sentence. A dropped or chosen app is the only step: its Android files download at once, with no "Set up" button, and the app opens at the end, also when the user looks around meanwhile. The apps that wait stand in one group, and a press on another one opens that one first.
+- One pinned action, "Choose an app". Under it "I need a whole Android phone", which goes to the emulator setup, and one line with the size and Google's license, because the drop starts the download. During the run: bytes, speed and time left; "Look around" and "Cancel". A stopped setup has "Continue".
+- On the Apps tab, a ring around the icon of an app that waits fills with the download, and a line above the grid says which app opens.
 - A failure replaces the title with its fix: No connection, Free up disk space, This computer is not supported, Setup stopped, with the backend's sentence under Details.
 
 The emulator setup is the same layer, opened from the Emulators tab or from "I need a whole Android phone":
