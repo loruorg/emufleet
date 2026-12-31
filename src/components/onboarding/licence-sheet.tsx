@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { SetupSubject } from "@/components/onboarding/store";
 import {
   Dialog,
   DialogContent,
@@ -11,35 +12,54 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { messageOf } from "@/hooks/use-fleet";
+import type { CompatLicence } from "@/types/compat";
 import type { LicenseStatus } from "@/types/sdk";
+
+/** A command of the apps rejects with an object, the others with a text. */
+function failureText(failure: unknown): string {
+  return typeof failure === "object" && failure && "message" in failure
+    ? String(failure.message)
+    : String(failure);
+}
+
+type Text = Pick<LicenseStatus, "id" | "text">;
+
+/** The licence texts for what each setup downloads. */
+function readLicences(subject: SetupSubject): Promise<Text[]> {
+  return subject === "apps"
+    ? invoke<CompatLicence>("compat_licence").then((licence) => [licence])
+    : invoke<LicenseStatus[]>("setup_licenses_cmd");
+}
 
 /** Google's SDK licence texts for what setup installs, in a sheet. */
 export function LicenceSheet({
+  subject,
   open,
   onOpenChange,
 }: {
+  subject: SetupSubject;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [licences, setLicences] = useState<LicenseStatus[] | null>(null);
+  const [licences, setLicences] = useState<Text[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || licences) return;
     let current = true;
-    invoke<LicenseStatus[]>("setup_licenses_cmd")
+    setError(null);
+    readLicences(subject)
       .then((rows) => {
         if (current) setLicences(rows);
       })
       .catch((failure: unknown) => {
-        if (current) setError(messageOf(failure));
+        if (current) setError(failureText(failure));
       });
     return () => {
       current = false;
     };
-  }, [open, licences]);
+  }, [subject, open, licences]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

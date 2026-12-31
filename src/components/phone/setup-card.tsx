@@ -140,7 +140,7 @@ function SetupProgressCard() {
         <p className="text-muted mt-1 text-sm text-pretty">
           {t("onboarding.card.idleBody")}
         </p>
-        <Pill tone="solid" className="mt-3" onClick={() => openSetup()}>
+        <Pill tone="solid" className="mt-3" onClick={() => openSetup({ for: "emulator" })}>
           {t("onboarding.card.idleAction")}
         </Pill>
       </div>
@@ -149,7 +149,7 @@ function SetupProgressCard() {
   return (
     <button
       type="button"
-      onClick={() => openSetup()}
+      onClick={() => openSetup({ for: "emulator" })}
       className="inset-group pressable mx-4 mb-4 block w-[calc(100%-2rem)] p-4 text-left"
     >
       <span className="flex items-baseline justify-between gap-3">

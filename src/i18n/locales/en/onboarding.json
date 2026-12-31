@@ -1,7 +1,7 @@
 {
   "onboarding": {
-    "title": "Android on this computer",
-    "body": "EmuFleet gets the Android emulator and a system image from Google, then starts your first device.",
+    "title": "Android emulators",
+    "body": "EmuFleet gets Google's Android emulator and a system image, then starts your first device.",
     "bodyFinish": "The Android tools are here. EmuFleet makes your first device and starts it.",
     "plan": "What downloads",
     "package": {
@@ -40,8 +40,8 @@
     "card": {
       "running": "Setting up",
       "open": "Show",
-      "idleTitle": "Finish setup",
-      "idleBody": "Download the Android tools to start a device.",
+      "idleTitle": "Set up emulators",
+      "idleBody": "An emulator is a whole Android phone, for apps that need Google Play or a certain Android version.",
       "idleAction": "Set up"
     },
     "readyToast": "{{name}} is starting",
@@ -93,6 +93,56 @@
       "details": "Details",
       "copy": "Copy details",
       "copied": "Copied"
+    },
+    "notNow": "Not now",
+    "apps": {
+      "title": "Android apps on your computer",
+      "body": "They open in a window, like your other programs. EmuFleet gets the Android files from Google once.",
+      "start": "Set up · {{size}}",
+      "startNoSize": "Set up",
+      "startApp": "Set up and open {{name}} · {{size}}",
+      "startAppNoSize": "Set up and open {{name}}",
+      "firstApp": "Your first app",
+      "choose": "Choose an app",
+      "chooseBody": "An APK file. You can also drop it on this window.",
+      "chooseAnother": "Add another app",
+      "opensWhenReady": "Opens when setup is done",
+      "waits": "Ready in Apps after setup",
+      "emulatorInstead": "I need a whole Android phone",
+      "stage": {
+        "program": "Getting BareAPK, the program that runs the apps",
+        "download": "Downloading",
+        "verify": "Checking the download",
+        "unpack": "Unpacking",
+        "prepare": "Getting ready for a fast start"
+      },
+      "readyTitle": "Ready",
+      "readyBody": "Choose an Android app and it opens at once.",
+      "readyToast": "Android apps can open now",
+      "addFailed": "This app was not added",
+      "openFailed": "The app did not open",
+      "fix": {
+        "network": {
+          "title": "No connection",
+          "body": "EmuFleet cannot reach Google's download server. Check your network, or try another one: Google refuses some networks.",
+          "action": "Try again"
+        },
+        "disk_space": {
+          "title": "Free up disk space",
+          "body": "Setup needs about 2 GB while it works, and uses about 230 MB after that.",
+          "action": "Check again"
+        },
+        "unsupported": {
+          "title": "This computer is not supported",
+          "body": "Android apps cannot run on this system and processor.",
+          "action": "Check again"
+        },
+        "other": {
+          "title": "Setup stopped",
+          "body": "Setup stopped on an error. Try again, it goes on from where it stopped.",
+          "action": "Try again"
+        }
+      }
     }
   }
 }

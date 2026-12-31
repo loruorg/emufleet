@@ -18,8 +18,13 @@ export type GlassState = "idle" | "checking" | "filling" | "ready" | "failed";
  */
 export const DeviceGlass = forwardRef<
   HTMLDivElement,
-  { state: GlassState; fraction: number }
->(function DeviceGlass({ state, fraction }, ref) {
+  {
+    state: GlassState;
+    fraction: number;
+    /** The icon of the app that opens at the end, in place of the logo. */
+    icon?: string | null;
+  }
+>(function DeviceGlass({ state, fraction, icon = null }, ref) {
   const filled =
     state === "ready" ? 1 : state === "filling" ? Math.max(0.015, fraction) : 0;
   return (
@@ -35,13 +40,22 @@ export const DeviceGlass = forwardRef<
           style={{ transform: `scaleY(${filled})` }}
         />
         {state === "checking" ? <span className="glass-scan" /> : null}
-        <svg
-          aria-hidden="true"
-          viewBox={geometry.viewBox}
-          className="glass-mark text-muted absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-1/2"
-        >
-          <path d={geometry.path} fill="currentColor" fillRule="evenodd" />
-        </svg>
+        {icon ? (
+          <img
+            src={icon}
+            alt=""
+            className="glass-icon absolute top-1/4 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2"
+          />
+        ) : null}
+        {icon && state !== "failed" ? null : (
+          <svg
+            aria-hidden="true"
+            viewBox={geometry.viewBox}
+            className="glass-mark text-muted absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-1/2"
+          >
+            <path d={geometry.path} fill="currentColor" fillRule="evenodd" />
+          </svg>
+        )}
         {state === "filling" ? (
           <span className="glass-share font-data absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[1.75rem] leading-none text-white">
             {formatPercent(fraction)}
