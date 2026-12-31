@@ -1,5 +1,5 @@
-//! What each device window keeps between runs: pinned on top, full screen, and
-//! its place. In `device-windows.json` beside `config.json`, by device id.
+//! What each device window keeps between runs: pinned on top, full screen, its
+//! place, and how round its screen is. In `device-windows.json` beside `config.json`, by device id.
 
 use super::frame::Place;
 use crate::store::atomic_json;
@@ -25,6 +25,8 @@ struct Kept {
   prefs: WindowPrefs,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   place: Option<Place>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  corner: Option<f64>,
 }
 
 struct Store {
@@ -86,6 +88,20 @@ pub fn get(device_id: &str) -> WindowPrefs {
 /// Keep a device window's choices.
 pub fn put(device_id: &str, prefs: WindowPrefs) -> Result<(), String> {
   store().change(device_id, |kept| kept.prefs = prefs)
+}
+
+/// How round the corners are that a device draws, from the last time it ran.
+pub fn corner(device_id: &str) -> Option<f64> {
+  store().windows.get(device_id).and_then(|kept| kept.corner)
+}
+
+/// Keep how round the corners are that a device draws.
+pub fn put_corner(device_id: &str, corner: f64) -> Result<(), String> {
+  let mut store = store();
+  if store.windows.get(device_id).and_then(|kept| kept.corner) == Some(corner) {
+    return Ok(());
+  }
+  store.change(device_id, |kept| kept.corner = Some(corner))
 }
 
 /// Where a device's window was, and how large.

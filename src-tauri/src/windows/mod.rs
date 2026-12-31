@@ -12,6 +12,7 @@
 //! A device window has no title bar and no frame: the screen of the device,
 //! and one strip of buttons beside it, on a transparent ground.
 
+pub mod corners;
 pub mod frame;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -40,7 +41,7 @@ const START_EVENT: &str = "device-window-start";
 const FALLBACK_SCREEN: (u16, u16) = (1080, 2400);
 
 /// What a device window shows, as its page asks for it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceWindowTarget {
   pub device_id: String,
@@ -51,6 +52,9 @@ pub struct DeviceWindowTarget {
   pub floats: bool,
   /// The page drags the edges of the window, not the system.
   pub page_edges: bool,
+  /// How round the corners were that the device drew last time, as a share
+  /// of the short side of its screen.
+  pub corner: Option<f64>,
 }
 
 /// Sent to the main window to show a device with all its controls.
@@ -87,6 +91,7 @@ pub fn device_target(label: &str) -> Result<DeviceWindowTarget, String> {
     start: pending_starts().remove(label),
     floats: place::floats(label),
     page_edges: place::PAGE_EDGES,
+    corner: prefs::corner(device_id),
   })
 }
 

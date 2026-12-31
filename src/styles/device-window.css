@@ -83,7 +83,7 @@ body:has(.device-window[data-floats="true"]) {
   height: var(--screen-height);
   border-radius: calc(
     min(var(--screen-width), var(--screen-height)) *
-    var(--corner, 0.14)
+    var(--corner, 0.08)
   );
 }
 

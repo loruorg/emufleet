@@ -7,6 +7,11 @@ export interface DeviceWindowTarget {
   floats: boolean;
   /** The page drags the edges of the window, not the system. */
   pageEdges: boolean;
+  /**
+   * How round the corners were that the device drew last time, as a share of
+   * the short side of its screen.
+   */
+  corner: number | null;
 }
 
 /** What a device window keeps per device (`src-tauri/src/windows/prefs.rs`). */
