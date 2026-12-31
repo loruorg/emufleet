@@ -63,10 +63,14 @@ export interface CompatApp {
   versionCode: number;
   /** A `data:image/png` URL. Null until the app has drawn it. */
   icon: string | null;
+  /** The app's files and its data, in bytes. Null when it is not known. */
+  sizeBytes: number | null;
   addedAt: number;
   lastOpenedAt: number | null;
   state: CompatAppState;
   options: CompatOptions;
+  /** The app is open and a changed option waits for its next start. */
+  needsRestart: boolean;
   /** Why the last start failed or the app ended by itself. Null after a good start. */
   failure: CompatFailure | null;
 }
@@ -75,6 +79,14 @@ export type CompatAdded = {
   app: CompatApp;
   outcome: "added" | "updated" | "exists";
 };
+
+/** The files of one drop, by app. */
+export interface CompatPlan {
+  /** One list for each app: a base and its splits, or one archive. */
+  apps: string[][];
+  /** Files that are no app. */
+  ignored: string[];
+}
 
 export type CompatSetupStage =
   "program" | "download" | "verify" | "unpack" | "prepare";
@@ -133,6 +145,8 @@ export interface CompatCommands {
   };
   compat_cancel_setup: { args: undefined; answer: null };
   compat_apps: { args: undefined; answer: CompatApp[] };
+  /** Group the files of one drop by app. Call `compat_add` for each list. */
+  compat_plan: { args: { paths: string[] }; answer: CompatPlan };
   /** Add an APK, its splits, or an archive with split APKs. The files are copied. */
   compat_add: { args: { paths: string[] }; answer: CompatAdded };
   /** Start an app, or bring the window of a running one to the front. */
