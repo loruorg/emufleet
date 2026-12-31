@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs a real Android app through EmuFleet on this computer, from an empty data folder to a removed app: the setup with
-# its download from Google, an app in a window, a second copy beside it, and pictures of the app and of the whole screen.
-# Stops at the first step that does not do its work.
+# its download from Google, an app in a window, an Appium session with it, a second copy beside it, and pictures of the
+# app and of the whole screen. Stops at the first step that does not do its work.
+# `appium` with its UiAutomator2 driver, `adb`, `jq` and `node` have to be in the search path.
 # Usage: scripts/run-apps.sh <emufleet-mcp program> <app.apk> <folder for the pictures>
 set -euo pipefail
 
@@ -9,6 +10,7 @@ cli=$1
 apk=$2
 out=$3
 mkdir -p "$out"
+scripts=$(cd "$(dirname "$0")" && pwd)
 # The programs of Windows need their own form of a path.
 native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 apk=$(native "$(cd "$(dirname "$apk")" && pwd)/$(basename "$apk")")
@@ -71,6 +73,21 @@ step "Use it"
 call control_computer_app "$(on '{action: "tap", arguments: {selector: "text~=about"}}')"
 call control_computer_app "$(on '{action: "wait_for_idle"}')"
 call screenshot_computer_app "$(on)" | jq -er .path
+
+step "Appium"
+address=$(call update_computer_app "$(on '{adb: true}')" | jq -er .adbAddress)
+call close_computer_app "$(on)"
+call open_computer_app "$(on)"
+adb connect "$address"
+adb devices | grep "$address.*device"
+appium --address 127.0.0.1 --log-level warn > "$out/appium.txt" 2>&1 &
+server=$!
+trap 'kill "$server" || true' EXIT
+node "$(native "$scripts/appium-session.mjs")" "$address" dev.corruptedark.openchaoschess/.MainActivity ABOUT "$(native "$out/appium.png")"
+kill "$server"
+trap - EXIT
+adb disconnect "$address"
+call update_computer_app "$(on '{adb: false}')" | jq -e '.adbAddress == null'
 
 step "A second copy"
 first=$id
