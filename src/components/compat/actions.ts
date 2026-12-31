@@ -1,5 +1,6 @@
 "use client";
 
+import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { openSetup } from "@/components/onboarding/store";
 import { askConfirm } from "@/components/shell/confirm";
 import { isFailure, nameOfFile } from "@/hooks/compat-model";
@@ -77,6 +78,25 @@ export async function changeOptions(
       messageOf(cause),
     );
     return false;
+  }
+}
+
+let choosing = false;
+
+/**
+ * Ask for the files of apps. The dialog of a busy system comes late, and a
+ * second press meanwhile must not open another one.
+ */
+export async function chooseApps(): Promise<string[]> {
+  if (choosing) return [];
+  choosing = true;
+  try {
+    return await chooseApks(i18n.t("compat.add.choose"));
+  } catch (cause) {
+    showErrorToast(i18n.t("compat.add.noDialog"), messageOf(cause));
+    return [];
+  } finally {
+    choosing = false;
   }
 }
 

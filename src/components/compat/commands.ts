@@ -1,8 +1,7 @@
 import type { TFunction } from "i18next";
 
 import type { CommandEntry } from "@/components/command-palette/registry";
-import { addFiles, launchApp } from "@/components/compat/actions";
-import { chooseApks } from "@/components/inspector/apps/dialogs";
+import { addFiles, chooseApps, launchApp } from "@/components/compat/actions";
 import { closeAllApps } from "@/hooks/use-compat";
 import type { CompatApp } from "@/types/compat";
 
@@ -39,7 +38,7 @@ export function appCommands(
       keywords: t("compat.commands.addKeywords").split(" "),
       run: async (ctx) => {
         ctx.close();
-        const paths = await chooseApks(t("compat.add.choose"));
+        const paths = await chooseApps();
         if (paths.length === 0) return;
         ctx.setPane("apps");
         await addFiles(paths);
