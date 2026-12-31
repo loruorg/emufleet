@@ -78,7 +78,7 @@ emufleet call stop_device   '{"device_id": "Pixel 10"}'
 - `call screenshot` saves a PNG in the current folder and prints its path. Read
   the file to see the screen.
 - After an action, take a screenshot or read `logcat_tail` before the next one.
-- `emufleet tools` lists the 60 tools, and `emufleet tools tap` shows the
+- `emufleet tools` lists the 70 tools, and `emufleet tools tap` shows the
   arguments of one.
 - `-` reads the arguments from stdin: `emufleet call create_macro - < macro.json`.
   PowerShell needs this form, because it can drop the quotes of an argument:

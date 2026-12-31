@@ -93,11 +93,12 @@ impl std::fmt::Display for ApiError {
 /// HTTP status for an error kind the command layer reports.
 fn status_for_kind(kind: &str) -> u16 {
   match kind {
-    "notFound" => 404,
+    "notFound" | "not_found" => 404,
     "notRunning" | "running" | "readOnly" | "wrongState" | "wrongDevice" | "busy"
-    | "deviceUnreachable" | "assigned" => 409,
-    "rejected" | "invalid" | "invalidCoordinate" | "invalidOptions" | "invalidSentence" => 400,
-    "noSdk" | "unreachable" => 503,
+    | "deviceUnreachable" | "assigned" | "setup_needed" | "missing_abi" | "cancelled" => 409,
+    "rejected" | "invalid" | "invalidCoordinate" | "invalidOptions" | "invalidSentence"
+    | "not_an_app" => 400,
+    "noSdk" | "unreachable" | "network" => 503,
     "timeout" => 504,
     _ => 500,
   }

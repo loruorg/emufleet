@@ -11,7 +11,6 @@ use super::route;
 use crate::capture::history::{self, CaptureEntry};
 use crate::capture::{self, NamePlan};
 use futures_util::future::BoxFuture;
-#[cfg(test)]
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -412,7 +411,6 @@ impl Engine {
   }
 
   /// Do an action of BareAPK on a running app. A picture comes as Base64.
-  #[cfg(test)]
   pub async fn act(&self, id: &str, action: &str, arguments: Value) -> Result<Value, Failure> {
     let (driver, session) = self.running(id)?;
     calls::act(&driver, &session, action, arguments).await
@@ -435,13 +433,17 @@ impl Engine {
   /// Save a picture of a running app beside the other captures.
   pub async fn screenshot(&self, id: &str) -> Result<PathBuf, Failure> {
     let png = self.picture(id).await?;
+    self.save_picture(id, png).await
+  }
+
+  pub async fn save_picture(&self, id: &str, png: Vec<u8>) -> Result<PathBuf, Failure> {
     let found = self.library.find(id)?;
     let (id, name) = (id.to_string(), found.name().to_string());
-    blocking(move || save_picture(&capture::default_screenshot_dir(), &id, &name, &png)).await?
+    blocking(move || write_picture(&capture::default_screenshot_dir(), &id, &name, &png)).await?
   }
 }
 
-fn save_picture(folder: &Path, id: &str, name: &str, png: &[u8]) -> Result<PathBuf, Failure> {
+fn write_picture(folder: &Path, id: &str, name: &str, png: &[u8]) -> Result<PathBuf, Failure> {
   let failed = |path: &Path, error| Failure::io("save the picture", path, &error);
   std::fs::create_dir_all(folder).map_err(|error| failed(folder, error))?;
   let stamp = capture::now_label();
