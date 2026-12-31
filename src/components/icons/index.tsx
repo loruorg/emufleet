@@ -50,6 +50,7 @@ export {
   Folder,
   NewWindow,
   Plus,
+  Rename,
   Search,
   Settings,
   ThemeMark,

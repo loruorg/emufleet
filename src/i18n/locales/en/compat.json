@@ -1,5 +1,135 @@
 {
   "compat": {
-    "title": "Apps"
+    "title": "Apps",
+    "unread": "Your apps could not be read",
+    "tile": "{{name}}, {{state}}",
+    "state": {
+      "opening": "Opening",
+      "running": "Open",
+      "closing": "Closing",
+      "failed": "Did not open",
+      "adding": "Adding"
+    },
+    "add": {
+      "pane": "Add",
+      "tile": "Add",
+      "action": "Add an app",
+      "title": "Android app",
+      "body": "Drop an APK file here or choose one.",
+      "choose": "Choose an Android app",
+      "noFile": "No APK file? There are free apps on",
+      "emulator": "New emulator",
+      "emulatorBody": "A whole Android phone or tablet",
+      "exists": "{{name}} is already here",
+      "updated": "{{name}} is updated",
+      "refused_one": "{{name}} is not an Android app",
+      "refused_other": "{{count}} files are not Android apps",
+      "unread": "The files could not be read",
+      "linkFailed": "The browser did not open"
+    },
+    "drop": {
+      "add_one": "Drop to add",
+      "add_other": "Drop to add {{count}} files",
+      "folder": "Drop to open this folder in {{name}}",
+      "folderHint": "Drop the folder on an app to use it there"
+    },
+    "menu": {
+      "label": "What to do with this app",
+      "open": "Open",
+      "close": "Close",
+      "copy": "Make a copy",
+      "rename": "Rename",
+      "details": "Details",
+      "remove": "Remove"
+    },
+    "rename": {
+      "title": "Rename",
+      "body": "A new name for this app",
+      "field": "Name",
+      "save": "Save",
+      "failed": "{{name}} was not renamed"
+    },
+    "remove": {
+      "title": "Remove {{name}}?",
+      "body": "Everything that you saved in this app goes too. You cannot undo this.",
+      "bodyFolder": "Everything that you saved in this app goes too. Your folder stays. You cannot undo this.",
+      "action": "Remove",
+      "failed": "{{name}} was not removed"
+    },
+    "copy": {
+      "failed": "{{name}} was not copied"
+    },
+    "options": {
+      "theme": "Theme",
+      "themes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "sound": "Sound",
+      "notifications": "Notifications",
+      "microphone": "Microphone",
+      "internet": "Internet",
+      "on": "On",
+      "off": "Off",
+      "goneRoute": "Removed proxy or VPN",
+      "target": "Opens in",
+      "computer": "This computer",
+      "goneDevice": "Removed emulator",
+      "waits": "Applies when you open it again",
+      "reopen": "Reopen",
+      "failed": "{{name}} was not changed"
+    },
+    "facts": {
+      "version": "Version",
+      "package": "Package name",
+      "size": "Size"
+    },
+    "setup": {
+      "running": "Getting Android ready",
+      "failed": "Android is not ready yet",
+      "fix": "Continue"
+    },
+    "problem": {
+      "setup_needed": "{{name}} needs the Android files first",
+      "missing_abi": "{{name}} needs another download",
+      "unsupported": "{{name}} needs a whole Android phone",
+      "crashed": "{{name}} stopped by itself",
+      "network": "There is no internet connection",
+      "disk_space": "There is not enough space on this disk",
+      "not_found": "The files of {{name}} are gone",
+      "note": {
+        "setup_needed": "It needs the Android files first",
+        "missing_abi": "It needs another download",
+        "unsupported": "It needs a whole Android phone",
+        "crashed": "It stopped by itself",
+        "network": "There is no internet connection",
+        "disk_space": "There is not enough space on this disk",
+        "not_found": "Its files are gone"
+      },
+      "notOpened": "{{name}} did not open",
+      "notAdded": "{{name}} was not added",
+      "setup": "Set up",
+      "download": "Download",
+      "again": "Try again",
+      "emulator": "Open in an emulator",
+      "makeEmulator": "Make an emulator",
+      "addAgain": "Add it again",
+      "pick": "Which emulator?",
+      "copy": "Copy details",
+      "copied": "Copied",
+      "copyFailed": "The details were not copied"
+    },
+    "commands": {
+      "open": "Open {{name}}",
+      "addKeywords": "apk android install new drop file",
+      "closeAll": "Close all apps",
+      "closeKeywords": "quit stop end every"
+    }
+  },
+  "palette": {
+    "groups": {
+      "apps": "Apps"
+    }
   }
 }

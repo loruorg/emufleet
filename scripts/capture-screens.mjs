@@ -51,12 +51,103 @@ const press = (name) => async (page) => {
   await page.getByRole("button", { name: new RegExp(name, "i") }).click();
 };
 
+/** The second path of the first run. */
+const EMULATOR = "whole Android phone";
+
+/** Drop files on the window, as the webview reports a drop. */
+const drop =
+  (...paths) =>
+  async (page) => {
+    await page.evaluate(
+      (files) =>
+        window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+          event: "tauri://drag-drop",
+          payload: { paths: files, position: { x: 200, y: 400 } },
+        }),
+      paths,
+    );
+  };
+
+/** The sheet of an app: a right click on its icon. */
+const appSheet = (name) => async (page) => {
+  await page.locator(`[data-app-id][aria-label^="${name}"]`).click({
+    button: "right",
+  });
+  await page.waitForTimeout(500);
+};
+
+/** Open an app from its icon, and wait for what comes of it. */
+const openApp = (name) => async (page) => {
+  await page.locator(`[data-app-id][aria-label^="${name}"]`).click();
+};
+
 /**
  * The scenes. `query` picks the fixture state (see `src/dev/backend.ts`),
  * `act` drives the page, `wait` lets motion settle before the shot.
  */
 const SCENES = [
-  { name: "apps", query: "scene=fleet", wait: 2400 },
+  { name: "apps", query: "scene=fleet", wait: 1600 },
+  {
+    name: "apps-small",
+    query: "scene=fleet&compat=long,starting",
+    viewport: { width: 360, height: 640 },
+    wait: 1600,
+  },
+  { name: "apps-empty", query: "scene=fleet&compat=empty", wait: 1200 },
+  {
+    name: "apps-setup",
+    query: "scene=fleet&compat=downloading&hold=0.4",
+    wait: 2600,
+  },
+  {
+    name: "apps-sheet",
+    query: "scene=fleet",
+    act: appSheet("Notes"),
+    wait: 900,
+  },
+  {
+    name: "apps-details",
+    query: "scene=fleet",
+    act: async (page) => {
+      await appSheet("Notes")(page);
+      await press("^Details$")(page);
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-reopen",
+    query: "scene=fleet",
+    act: async (page) => {
+      await appSheet("Notes")(page);
+      await press("^Details$")(page);
+      await page.getByRole("switch", { name: "Microphone" }).click();
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-crash",
+    query: "scene=fleet&compat=fails",
+    act: openApp("Maps"),
+    wait: 3200,
+  },
+  {
+    name: "apps-other-download",
+    query: "scene=fleet&compat=missing-abi",
+    act: openApp("Maps"),
+    wait: 3200,
+  },
+  {
+    name: "apps-emulator-only",
+    query: "scene=fleet&compat=unsupported",
+    act: openApp("Maps"),
+    wait: 3200,
+  },
+  {
+    name: "apps-arriving",
+    query: "scene=fleet",
+    act: drop("/tmp/puzzle.apk", "/tmp/sudoku.apk"),
+    wait: 500,
+  },
   { name: "fleet", query: "scene=fleet", act: tab("Emulators"), wait: 2600 },
   {
     name: "library",
@@ -67,7 +158,16 @@ const SCENES = [
     },
     wait: 2400,
   },
-  { name: "create", query: "scene=fleet", act: tab("Add"), wait: 2600 },
+  { name: "add", query: "scene=fleet", act: tab("Add"), wait: 1400 },
+  {
+    name: "create",
+    query: "scene=fleet",
+    act: async (page) => {
+      await tab("Add")(page);
+      await press("^New emulator")(page);
+    },
+    wait: 2600,
+  },
   { name: "connect", query: "scene=fleet", act: tab("Connect"), wait: 2400 },
   { name: "settings", query: "scene=fleet", act: tab("Settings"), wait: 2400 },
   {
@@ -118,26 +218,82 @@ const SCENES = [
     act: device("Checkout QA", "Capture"),
     wait: 2400,
   },
-  { name: "setup-welcome", query: "scene=fresh", wait: 1600 },
+  { name: "setup-apps", query: "scene=fresh", wait: 1600 },
   {
-    name: "setup-downloading",
-    query: "scene=downloading",
-    act: press("^Download"),
-    wait: 5000,
+    name: "setup-apps-small",
+    query: "scene=fresh",
+    viewport: { width: 360, height: 640 },
+    wait: 1600,
   },
-  { name: "setup-fail-accel", query: "scene=fail-accel", wait: 1600 },
-  { name: "setup-fail-disk", query: "scene=fail-disk", wait: 1600 },
-  { name: "setup-fail-offline", query: "scene=fail-offline", wait: 1600 },
   {
-    name: "setup-fail-download",
-    query: "scene=fail-download",
-    act: press("^Download"),
+    name: "setup-apps-chosen",
+    query: "scene=fresh",
+    act: drop("/Users/dev/Downloads/Notes.apk"),
+    wait: 1600,
+  },
+  {
+    name: "setup-apps-downloading",
+    query: "scene=fresh&hold=0.46",
+    act: async (page) => {
+      await drop("/Users/dev/Downloads/Notes.apk")(page);
+      await page.waitForTimeout(500);
+      await press("^Set up")(page);
+    },
+    wait: 6000,
+  },
+  {
+    name: "setup-apps-offline",
+    query: "scene=fresh&compat=offline",
+    act: press("^Set up"),
+    wait: 2400,
+  },
+  {
+    name: "setup-apps-disk",
+    query: "scene=fresh&compat=disk-full",
+    act: press("^Set up"),
+    wait: 2400,
+  },
+  {
+    name: "setup-apps-done",
+    query: "scene=fresh&speed=20",
+    act: press("^Set up"),
     wait: 9000,
   },
   {
-    name: "setup-done",
+    name: "setup-emulator",
+    query: "scene=fresh",
+    act: press(EMULATOR),
+    wait: 1600,
+  },
+  {
+    name: "setup-emulator-downloading",
+    query: "scene=downloading",
+    act: async (page) => {
+      await press(EMULATOR)(page);
+      await press("^Download")(page);
+    },
+    wait: 5000,
+  },
+  {
+    name: "setup-emulator-fail-accel",
+    query: "scene=fail-accel",
+    act: press(EMULATOR),
+    wait: 1600,
+  },
+  {
+    name: "setup-emulator-fail-download",
+    query: "scene=fail-download",
+    act: async (page) => {
+      await press(EMULATOR)(page);
+      await press("^Download")(page);
+    },
+    wait: 9000,
+  },
+  {
+    name: "setup-emulator-done",
     query: "scene=fresh",
     act: async (page) => {
+      await press(EMULATOR)(page);
       await press("^Download")(page);
       await page.waitForSelector(".first-run", {
         state: "detached",
@@ -171,7 +327,10 @@ const SCENES = [
       await device("Checkout QA")(page);
       await press("^Edit controls")(page);
       await page.waitForTimeout(600);
-      await page.getByRole("button", { name: /^Joystick/ }).first().click();
+      await page
+        .getByRole("button", { name: /^Joystick/ })
+        .first()
+        .click();
     },
     wait: 1800,
   },

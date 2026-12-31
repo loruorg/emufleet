@@ -1,9 +1,8 @@
 {
   "create": {
-    "pane": "New device",
-    "title": "New device",
+    "title": "New emulator",
     "subtitle": "Each step has a default. Create works from any step.",
-    "command": "Create a device",
+    "command": "Create an emulator",
     "commandKeywords": "new add avd preset catalog emulator device model android",
     "progress": "Step {{step}} of {{total}}",
     "next": "Next",
@@ -137,8 +136,8 @@
         "minor": "Minor release",
         "extension": "SDK extension"
       },
-      "licenceFirst": "Accept its licence first. It opens in the library.",
-      "licenceFor": "Read the licence for {{name}}"
+      "licenceFirst": "Accept its license first. It opens in the library.",
+      "licenceFor": "Read the license for {{name}}"
     },
     "details": {
       "name": "Name",
