@@ -89,7 +89,7 @@
   "info": {
     "description": "Control the Android emulators of the running EmuFleet app. Listens on 127.0.0.1 only. The MCP endpoint is POST /mcp.",
     "title": "EmuFleet local API",
-    "version": "0.3.0"
+    "version": "0.3.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -876,7 +876,7 @@
     },
     "/v1/devices/{id}/start": {
       "post": {
-        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
         "operationId": "start_device",
         "parameters": [
           {
@@ -4073,7 +4073,7 @@
     },
     "/v1/tools/start_device": {
       "post": {
-        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+        "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
         "operationId": "tool_start_device",
         "requestBody": {
           "content": {
@@ -4403,7 +4403,7 @@
     },
     "/v1/tools/tap": {
       "post": {
-        "description": "Touch the screen at one point. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.",
+        "description": "Touch an element by its text, or one point by x and y. With text, the element in the window in front that shows it is tapped, and an error lists the texts that are there. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.",
         "operationId": "tool_tap",
         "requestBody": {
           "content": {
@@ -4420,6 +4420,10 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "text": {
+                    "description": "The text of the element, or a part of it that no other element has. Not with x and y.",
+                    "type": "string"
+                  },
                   "x": {
                     "description": "Fraction of the screen width, from the left.",
                     "maximum": 1,
@@ -4434,9 +4438,7 @@
                   }
                 },
                 "required": [
-                  "device_id",
-                  "x",
-                  "y"
+                  "device_id"
                 ],
                 "type": "object"
               }
@@ -4583,6 +4585,7 @@
                     "type": "string"
                   },
                   "timeout_seconds": {
+                    "description": "Default 180. A computer with few cores needs more.",
                     "maximum": 600,
                     "minimum": 1,
                     "type": "integer"

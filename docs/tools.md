@@ -41,7 +41,7 @@ Create a device from a hardware profile (list_device_profiles) and an installed 
 
 ### start_device
 
-Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is "running".
+Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.
 
 | Argument | Type and meaning |
 |---|---|
@@ -55,7 +55,7 @@ Wait until a started device has finished its boot. Returns the device record whe
 | Argument | Type and meaning |
 |---|---|
 | `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
-| `timeout_seconds` | integer, 1 to 600. |
+| `timeout_seconds` | integer, 1 to 600. Default 180. A computer with few cores needs more. |
 
 ### stop_device
 
@@ -164,14 +164,15 @@ Capture the screen of a running device. max_width scales the reply down; format 
 
 ### tap
 
-Touch the screen at one point. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.
+Touch an element by its text, or one point by x and y. With text, the element in the window in front that shows it is tapped, and an error lists the texts that are there. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.
 
 | Argument | Type and meaning |
 |---|---|
 | `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
-| `x` | number, 0 to 1, required. Fraction of the screen width, from the left. |
-| `y` | number, 0 to 1, required. Fraction of the screen height, from the top. |
 | `hold_ms` | integer, 0 to 10000. |
+| `text` | string. The text of the element, or a part of it that no other element has. Not with x and y. |
+| `x` | number, 0 to 1. Fraction of the screen width, from the left. |
+| `y` | number, 0 to 1. Fraction of the screen height, from the top. |
 
 ### swipe
 

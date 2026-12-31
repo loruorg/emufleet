@@ -83,9 +83,13 @@ pub async fn run(mut args: Args) -> Result<(), Failure> {
       let reason = status["last"]["message"]
         .as_str()
         .unwrap_or("Setup failed.");
-      return Err(Failure::Failed(format!(
-        "{reason} Run the command again: it continues where it stopped."
-      )));
+      return Err(Failure::Failed(
+        if status["last"]["failure"]["kind"] == "download" {
+          format!("{reason} Run the command again: it continues where it stopped.")
+        } else {
+          reason.to_string()
+        },
+      ));
     }
     if as_json {
       print_json(&status);

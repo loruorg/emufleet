@@ -36,6 +36,7 @@ mod network;
 #[cfg(test)]
 mod reference;
 pub mod rest;
+mod screen_text;
 pub mod server;
 pub mod standby;
 mod stateless;

@@ -21,8 +21,8 @@ use crate::commands::device::{CreateDeviceArgs, create_and_record};
 use crate::device::DeviceStore;
 use crate::sdk::api_level::ApiLevel;
 use crate::sdk::bootstrap::{
-  self, DEFAULT_SYSTEM_IMAGE_TAG, ImageChoice, LicensePolicy, PlannedPackage, Selection,
-  SessionGuard,
+  self, DEFAULT_SYSTEM_IMAGE_TAG, ImageChoice, LicensePolicy, PHONE_TAGS, PlannedPackage,
+  Selection, SessionGuard,
 };
 use crate::sdk::detect::{self, SdkReadiness};
 use crate::sdk::installer::{self, CancellationToken};
@@ -36,11 +36,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every setup step is announced on.
 pub const SETUP_STAGE_EVENT: &str = "setup-stage";
-
-/// Tags a phone preset can boot, best first. TV, Wear, Automotive, XR and the
-/// 16 KB page-size images are left out: a phone profile on any of them is not
-/// the device a first-run user expects.
-const PHONE_TAGS: &[&str] = &["google_apis", "google_apis_playstore", "default"];
 
 /// The license of the platform tools, the emulator and the Google images.
 const MAIN_LICENSE_ID: &str = "android-sdk-license";
@@ -139,19 +134,16 @@ pub fn host_failure(readiness: &host_ready::Readiness) -> Option<SetupFailure> {
   Some(SetupFailure::new(kind, readiness.blockers.join(" ")))
 }
 
-/// The disk check for `download_bytes` at `sdk_root`, as a failure with the
-/// sizes.
-fn disk_failure(sdk_root: &Path, download_bytes: u64) -> Option<SetupFailure> {
-  if download_bytes == 0 {
-    return None;
-  }
+/// The disk check for `download_bytes` at `sdk_root` and a new device, as a
+/// failure with the sizes.
+fn disk_failure(sdk_root: &Path, download_bytes: u64, new_device: bool) -> Option<SetupFailure> {
   let free = installer::free_space_bytes(sdk_root);
-  host_ready::disk_note(free, download_bytes)
+  host_ready::disk_note(free, download_bytes, new_device)
     .err()
     .map(|message| SetupFailure {
       kind: FailureKind::DiskSpace,
       message,
-      needed_bytes: Some(installer::required_free_bytes(download_bytes, false)),
+      needed_bytes: Some(host_ready::disk_need(download_bytes, new_device)),
       free_bytes: free,
     })
 }
@@ -518,7 +510,7 @@ pub async fn setup_preview_cmd(
     images,
     create_device: plan.create_device,
     free_bytes,
-    blocker: disk_failure(&sdk_root, download_bytes),
+    blocker: disk_failure(&sdk_root, download_bytes, plan.create_device),
   })
 }
 
@@ -669,9 +661,11 @@ async fn run(
     .map_err(SetupFailure::of(Kind::Network))?;
   let root = sdk_root.clone();
   let bytes = bootstrap_plan.download_bytes();
-  if let Some(failure) = tauri::async_runtime::spawn_blocking(move || disk_failure(&root, bytes))
-    .await
-    .map_err(|e| SetupFailure::new(Kind::Other, format!("disk check task: {e}")))?
+  let new_device = plan.create_device;
+  if let Some(failure) =
+    tauri::async_runtime::spawn_blocking(move || disk_failure(&root, bytes, new_device))
+      .await
+      .map_err(|e| SetupFailure::new(Kind::Other, format!("disk check task: {e}")))?
   {
     return Err(failure);
   }
@@ -1026,10 +1020,5 @@ mod tests {
   #[test]
   fn no_run_means_not_running() {
     assert!(!setup_status_cmd().running);
-  }
-
-  #[test]
-  fn the_default_image_tag_is_the_first_phone_tag() {
-    assert_eq!(PHONE_TAGS[0], DEFAULT_SYSTEM_IMAGE_TAG);
   }
 }

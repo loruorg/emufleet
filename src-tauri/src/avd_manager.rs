@@ -16,6 +16,9 @@ use uuid::Uuid;
 /// The longest device name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
 
+/// The user data of a new device: 6 GiB.
+pub const DATA_PARTITION_BYTES: u64 = 6 * 1024 * 1024 * 1024;
+
 /// Check a device name the user gave, and return it trimmed.
 ///
 /// The name lands in `config.ini` as `avd.ini.displayname=<name>`. A line
@@ -180,7 +183,7 @@ fn build_config_ini(spec: &NewAvd<'_>, avd_id: &str) -> String {
   lines.push(format!("abi.type={abi}"));
   lines.push("avd.ini.encoding=UTF-8".to_string());
   lines.push(format!("avd.ini.displayname={display_name}"));
-  lines.push("disk.dataPartition.size=6442450944".to_string()); // 6 GiB
+  lines.push(format!("disk.dataPartition.size={DATA_PARTITION_BYTES}"));
   lines.push("hw.accelerometer=yes".to_string());
   lines.push("hw.arc=false".to_string());
   // The microphone is off until the user turns it on: an open input can move
