@@ -18,6 +18,7 @@ import enEco from "./locales/en/eco.json";
 import enEggs from "./locales/en/eggs.json";
 import enExtras from "./locales/en/extras.json";
 import enFleet from "./locales/en/fleet.json";
+import enFolder from "./locales/en/folder.json";
 import enImages from "./locales/en/images.json";
 import enInspectorApps from "./locales/en/inspector-apps.json";
 import enInspectorDevice from "./locales/en/inspector-device.json";
@@ -111,6 +112,7 @@ const enResources = [
   enEggs,
   enExtras,
   enFleet,
+  enFolder,
   enImages,
   enInspectorApps,
   enInspectorDevice,
