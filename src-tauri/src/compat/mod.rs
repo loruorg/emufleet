@@ -14,6 +14,7 @@
 //! - [`engine`]: ties these together. [`add`], [`run`] and [`setup`] hold
 //!   its longer parts.
 //! - [`route`]: an app behind a proxy or VPN.
+//! - [`prepare`]: makes the first start of an app fast.
 //! - [`host`]: the windows and the emulators.
 
 pub mod add;
@@ -26,6 +27,7 @@ pub mod host;
 pub mod library;
 pub mod live;
 pub mod model;
+pub mod prepare;
 pub mod program;
 pub mod route;
 pub mod run;

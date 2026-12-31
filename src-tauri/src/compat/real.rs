@@ -14,6 +14,8 @@ use super::engine::Engine;
 use super::files::Folders;
 use super::model::{App, AppState, Failure, FailureKind, Network, Options, Outcome};
 use super::program::{Program, Programs};
+use crate::egress::model::ProxyInput;
+use crate::egress::{service, testing};
 use futures_util::StreamExt;
 use futures_util::future::{join_all, try_join_all};
 use serde_json::{Value, json};
@@ -22,8 +24,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Apps that are tested at the same time.
-const LANES: usize = 5;
-const MARK: &str = "files/emufleet-mark";
+const LANES: usize = 4;
+/// In the shared storage, which belongs to the data of an entry too. The
+/// shell may not write to the private folder of an app.
+const MARK: &str = "/sdcard/emufleet-mark";
 
 fn folder(name: &str) -> PathBuf {
   std::env::var_os(name).map_or_else(|| panic!("set {name}"), PathBuf::from)
@@ -134,8 +138,7 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
     "not running",
   )?;
   picture(engine, &app, &out.join(format!("{}.png", app.package))).await?;
-  let data = format!("/data/data/{}", app.package);
-  let mark = format!("mkdir -p {data}/files; echo kept > {data}/{MARK}; cat {data}/{MARK}");
+  let mark = format!("echo kept > {MARK}; cat {MARK}");
   let wrote = shell(engine, &app, &mark).await?;
   check(wrote.contains("kept"), &format!("no mark: {wrote}"))?;
   let closing = Instant::now();
@@ -149,13 +152,13 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
   )?;
 
   engine.open(&app.id).await.map_err(said("open again"))?;
-  let kept = shell(engine, &app, &format!("cat {data}/{MARK}")).await?;
+  let kept = shell(engine, &app, &format!("cat {MARK}")).await?;
   check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
 
   // A second copy beside the first, with data of its own.
   let copy = engine.duplicate(&app.id).map_err(said("duplicate"))?;
   engine.open(&copy.id).await.map_err(said("open the copy"))?;
-  let empty = shell(engine, &copy, &format!("cat {data}/{MARK}")).await?;
+  let empty = shell(engine, &copy, &format!("cat {MARK}")).await?;
   check(
     !empty.contains("kept"),
     "the copy sees the data of the first",
@@ -174,6 +177,11 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
     "the first one went with its copy",
   )?;
   engine.remove(&app.id).await.map_err(said("remove"))?;
+  // A browser of the app can write once more, and is looked after.
+  let deadline = Instant::now() + Duration::from_secs(8);
+  while root.join("profiles").join(&app.package).exists() && Instant::now() < deadline {
+    tokio::time::sleep(Duration::from_millis(100)).await;
+  }
   for area in ["apps", "profiles"] {
     check(
       !root.join(area).join(&app.package).exists(),
@@ -226,7 +234,7 @@ async fn every_app_can_be_added_opened_kept_doubled_and_removed() {
 }
 
 /// Sessions that were started from this folder and still run.
-fn sessions() -> usize {
+fn sessions() -> Vec<u32> {
   let here = std::env::current_dir().ok();
   std::fs::read_dir("/proc")
     .expect("proc")
@@ -238,7 +246,8 @@ fn sessions() -> usize {
         .any(|part| part == b"session");
       is_session && std::fs::read_link(entry.path().join("cwd")).ok() == here
     })
-    .count()
+    .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+    .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -246,10 +255,12 @@ fn sessions() -> usize {
 async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
   let (engine, out) = engine("eight");
   let files: Vec<PathBuf> = apks().into_iter().skip(8).take(8).collect();
+  let began = Instant::now();
   let mut apps = Vec::new();
   for file in &files {
     apps.push(add_offline(&engine, file).await.expect("add"));
   }
+  println!("eight apps are added after {:?}", began.elapsed());
   let open_all = || try_join_all(apps.iter().map(|app| engine.open(&app.id)));
   let began = Instant::now();
   open_all().await.expect("open eight");
@@ -264,9 +275,10 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
   {
     result.expect("picture");
   }
-  let before = sessions();
+  let before = sessions().len();
   assert!(before >= 8, "{before} sessions");
 
+  let killed = Instant::now();
   engine.kill_driver();
   let deadline = Instant::now() + Duration::from_secs(10);
   while engine.open_count() > 0 {
@@ -277,19 +289,25 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
     );
     tokio::time::sleep(Duration::from_millis(20)).await;
   }
+  println!(
+    "all have ended {:?} after a kill of the driver",
+    killed.elapsed()
+  );
   for app in &apps {
     let app = engine.app(&app.id).expect("app");
     assert_eq!(app.state, AppState::Stopped);
     assert_eq!(app.failure.expect("failure").kind, FailureKind::Other);
   }
-  while sessions() + 8 > before {
+  while sessions().len() + 8 > before {
     assert!(
       Instant::now() < deadline,
       "{} sessions outlive the driver",
-      sessions()
+      sessions().len()
     );
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
+
+  println!("no session is left {:?} after the kill", killed.elapsed());
 
   open_all().await.expect("open eight again");
   assert!(
@@ -333,8 +351,12 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   let same = engine.add(vec![file]).await.expect("the plain APK");
   assert_eq!(same.outcome, Outcome::Exists);
 
-  let crash = format!("am crash {}", app.package);
-  println!("am crash: {:?}", shell(&engine, &app, &crash).await);
+  for session in sessions() {
+    let killed = std::process::Command::new("kill")
+      .args(["-SEGV", &session.to_string()])
+      .status();
+    assert!(killed.is_ok_and(|status| status.success()));
+  }
   let deadline = Instant::now() + Duration::from_secs(10);
   while engine.app(&app.id).expect("app").state != AppState::Stopped {
     assert!(Instant::now() < deadline, "the app goes on after a crash");
@@ -347,4 +369,101 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   engine.open(&app.id).await.expect("open after a crash");
   assert_eq!(engine.app(&app.id).expect("app").failure, None);
   engine.shut_down();
+}
+
+/// The browser among the test apps: it opens any address.
+fn browser() -> PathBuf {
+  apks()
+    .into_iter()
+    .find(|file| apk::file_name(file).contains("jquarks"))
+    .expect("the browser app")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, apps and a display"]
+async fn a_route_carries_an_app_and_nothing_goes_around_it() {
+  let (engine, out) = engine("route");
+  // Every server is on this computer. Only the proxy knows the name.
+  let origin = testing::origin("hello").await;
+  let proxy = testing::socks5(Some(testing::Login::new("user", "secret"))).await;
+  let save = |name: &str, addr: std::net::SocketAddr| {
+    let input = ProxyInput {
+      name: Some(name.to_string()),
+      link: Some(format!("socks5://user:secret@{addr}")),
+      ..ProxyInput::default()
+    };
+    async move { service::save_proxy(input).await.expect("save the route").id }
+  };
+  let good = save("good", proxy.addr).await;
+  let dead = save("dead", testing::closed_port()).await;
+  let port = origin.addr.port();
+  let has = |path: &str| {
+    let seen = origin.seen.lock().expect("seen");
+    seen.iter().any(|request| request.path == path)
+  };
+  let route = |id: &str| Network::Route {
+    route_id: id.to_string(),
+  };
+  let network = async |id: &str, network: Network| {
+    let options = Options {
+      network,
+      ..engine.app(id).expect("app").options
+    };
+    engine.set_options(id, options).await.expect("options")
+  };
+  let visit = async |id: &str, path: &str| {
+    let url = format!("http://hello.test:{port}{path}");
+    let arguments = json!({ "url": url });
+    engine
+      .act(id, "open_url", arguments)
+      .await
+      .expect("open_url");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !has(path) && Instant::now() < deadline {
+      tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+  };
+
+  let app = add_offline(&engine, &browser()).await.expect("add");
+  network(&app.id, route(&good)).await;
+  engine.open(&app.id).await.expect("open");
+  visit(&app.id, "/first").await;
+  picture(&engine, &app, &out.join("route.png"))
+    .await
+    .expect("picture");
+  assert!(has("/first"), "the page did not come through the route");
+  let target = proxy.last_target().expect("target");
+  assert!(
+    target.starts_with("hello.test"),
+    "the name was looked up here: {target}"
+  );
+
+  // A running app changes at once, and each change closes the way before it.
+  assert!(!network(&app.id, Network::Off).await.needs_restart);
+  visit(&app.id, "/offline").await;
+  assert!(!has("/offline"), "an app that is offline reached a server");
+  assert!(!network(&app.id, route(&dead)).await.needs_restart);
+  visit(&app.id, "/dead").await;
+  assert!(!has("/dead"), "a dead route became a direct connection");
+  assert!(!network(&app.id, route(&good)).await.needs_restart);
+  visit(&app.id, "/again").await;
+  assert!(has("/again"), "the route did not come back");
+  engine.close(&app.id).await.expect("close");
+  engine.shut_down();
+}
+
+/// On a file system of its own: `unshare -rm sh -c 'mount -t tmpfs -o
+/// size=40m none /tmp/small && EMUFLEET_TEST_OUT=/tmp/small ...'`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs apps and a disk that is almost full"]
+async fn a_full_disk_is_named_and_leaves_nothing_behind() {
+  let root = folder("EMUFLEET_TEST_OUT").join("compat");
+  let programs = Programs::Managed(root.join("program"));
+  let engine = Engine::new(Folders::new(root.clone()), programs);
+  let full = engine.add(vec![browser()]).await.expect_err("full");
+  println!("a full disk: {full} {:?}", full.detail);
+  assert_eq!(full.kind, FailureKind::DiskSpace);
+  assert_eq!(engine.apps().await.expect("apps"), []);
+  let left = std::fs::read_dir(root.join("apps")).map_or(0, Iterator::count);
+  assert_eq!(left, 0);
 }

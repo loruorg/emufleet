@@ -41,6 +41,12 @@ pub trait Host: Send + Sync {
   fn tell(&self, change: Change);
   /// Install the app on a device, starting it when it is off, and open it.
   fn open_on_device(&self, app: OnDevice) -> Done<'_>;
+  /// The permission to bring the window of another program to the front.
+  /// Only a Wayland compositor asks for one, and it gives it to the window
+  /// that a person has just used.
+  fn activation_token(&self) -> BoxFuture<'_, Option<String>> {
+    Box::pin(async { None })
+  }
 }
 
 impl Host for AppHandle {
@@ -57,6 +63,45 @@ impl Host for AppHandle {
 
   fn open_on_device(&self, app: OnDevice) -> Done<'_> {
     Box::pin(open_on_device(self, app))
+  }
+
+  #[cfg(target_os = "linux")]
+  fn activation_token(&self) -> BoxFuture<'_, Option<String>> {
+    Box::pin(wayland::activation_token(self))
+  }
+}
+
+#[cfg(target_os = "linux")]
+mod wayland {
+  use gtk::gdk::Display;
+  use gtk::gio::prelude::AppLaunchContextExt;
+  use gtk::gio::{AppInfo, AppInfoCreateFlags};
+  use gtk::prelude::ObjectExt;
+  use std::time::Duration;
+  use tauri::AppHandle;
+
+  const LIMIT: Duration = Duration::from_secs(1);
+
+  /// GTK asks the compositor, and only on its own thread.
+  pub async fn activation_token(app: &AppHandle) -> Option<String> {
+    let (sender, token) = tokio::sync::oneshot::channel();
+    app
+      .run_on_main_thread(move || {
+        let _ = sender.send(ask());
+      })
+      .ok()?;
+    tokio::time::timeout(LIMIT, token).await.ok()?.ok()?
+  }
+
+  fn ask() -> Option<String> {
+    let display = Display::default()?;
+    if display.type_().name() != "GdkWaylandDisplay" {
+      return None;
+    }
+    let program = AppInfo::create_from_commandline("bareapk", None, AppInfoCreateFlags::NONE);
+    let context = display.app_launch_context()?;
+    let token = context.startup_notify_id(Some(&program.ok()?), &[])?;
+    Some(token.to_string())
   }
 }
 
