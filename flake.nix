@@ -11,7 +11,7 @@
       lib = nixpkgs.lib;
 
       # The release workflow rewrites this line for each release.
-      release = { version = "0.3.0"; hash = "sha256-ePr6lT/KeJrh2F1Y3BoYuc9AxwzKEl8BNsOuoL5VcWs="; };
+      release = { version = "0.3.1"; hash = "sha256-CzmMf2tC46uIs7m+Br8kqIIe0FZ/Wntrm+tIMDOoQO8="; };
 
       src = pkgs.fetchurl {
         url = "https://github.com/loruorg/emufleet/releases/download/v${release.version}/EmuFleet_${release.version}_amd64.AppImage";
