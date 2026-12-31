@@ -1,0 +1,257 @@
+//! Add an app, give it a second entry, and remove an entry.
+
+use super::apk::{self, Facts, file_name};
+use super::calls;
+use super::engine::{Engine, blocking};
+use super::host::Change;
+use super::library::{Entry, Package};
+use super::model::{Added, App, AppState, Failure, FailureKind, Options, Outcome};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Short, because Windows limits the length of a path, and the data of an
+/// app has deep folders.
+fn new_id() -> String {
+  let id = uuid::Uuid::new_v4().simple().to_string();
+  id[..12].to_string()
+}
+
+impl Engine {
+  /// Add an app from its files. A newer version updates every entry.
+  pub async fn add(self: &Arc<Self>, paths: Vec<PathBuf>) -> Result<Added, Failure> {
+    // The caller can go away. A copy that has begun is finished.
+    let engine = self.clone();
+    tauri::async_runtime::spawn(async move { engine.take_in(paths).await })
+      .await
+      .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
+  }
+
+  pub(super) async fn take_in(self: &Arc<Self>, files: Vec<PathBuf>) -> Result<Added, Failure> {
+    if files.is_empty() {
+      return Err(Failure::not_found("Choose an Android app."));
+    }
+    if let Some(missing) = files.iter().find(|file| !file.is_file()) {
+      return Err(Failure::not_found(format!(
+        "{} is not there.",
+        file_name(missing)
+      )));
+    }
+    let _one_at_a_time = self.adding.lock().await;
+    let facts = self.facts(&files).await?;
+    let known = self.library.package(&facts.package);
+    if let Some(known) = &known {
+      let has_files = self
+        .folders
+        .files(&known.package, known.version_code, &known.files)
+        .is_ok();
+      if facts.version_code < known.version_code {
+        return Err(Failure::other(format!(
+          "{} {} is older than version {}, which you have. Remove the app first to go back.",
+          known.label, facts.version, known.version
+        )));
+      }
+      if facts.version_code == known.version_code && has_files {
+        return self.added(&facts.package, Outcome::Exists);
+      }
+    }
+
+    let (package, version_code) = (facts.package.clone(), facts.version_code);
+    let names = {
+      let (folders, package) = (self.folders.clone(), package.clone());
+      blocking(move || folders.store(&package, version_code, &files)).await??
+    };
+    let is_new = known.is_none();
+    let saved = self.library.put(Package {
+      package: facts.package,
+      label: facts.label,
+      version: facts.version,
+      version_code,
+      files: names,
+      copies: if is_new {
+        vec![Entry::new(new_id(), Options::default())]
+      } else {
+        Vec::new()
+      },
+    });
+    if let Err(failure) = saved {
+      let keep = known.map(|known| known.version_code);
+      if let Err(error) = self.folders.discard_versions(&package, keep) {
+        log::warn!("could not remove the files of {package}: {error}");
+      }
+      return Err(failure);
+    }
+    self.forget_icon(&package);
+    for entry in self
+      .library
+      .package(&package)
+      .into_iter()
+      .flat_map(|p| p.copies)
+    {
+      self.forget_size(&entry.id);
+    }
+    match facts.icon {
+      Some(png) => self.set_icon(&package, version_code, &png),
+      None => self.tell_all(&package),
+    }
+    if !is_new {
+      self.discard_old_versions(&package).await;
+    }
+    self.added(
+      &package,
+      if is_new {
+        Outcome::Added
+      } else {
+        Outcome::Updated
+      },
+    )
+  }
+
+  fn added(&self, package: &str, outcome: Outcome) -> Result<Added, Failure> {
+    let first = self
+      .library
+      .package(package)
+      .and_then(|package| package.copies.into_iter().next())
+      .ok_or_else(Failure::unknown_app)?;
+    Ok(Added {
+      app: self.app(&first.id)?,
+      outcome,
+    })
+  }
+
+  /// What the files are. BareAPK knows best and draws the icon. Before setup
+  /// EmuFleet reads them itself.
+  async fn facts(&self, files: &[PathBuf]) -> Result<Facts, Failure> {
+    if self.programs.find().is_some() {
+      let read = match self.driver().await {
+        Ok(driver) => calls::inspect(&driver, files).await,
+        Err(failure) => Err(failure),
+      };
+      match read {
+        Ok(app) => {
+          let icon = app.icon();
+          return Ok(Facts {
+            version: if app.version_name.is_empty() {
+              app.version_code.to_string()
+            } else {
+              app.version_name
+            },
+            package: app.package,
+            label: app.label,
+            version_code: app.version_code,
+            icon,
+          });
+        }
+        Err(failure) if failure.kind == FailureKind::NotAnApp => {
+          log::info!("bareapk does not take a file: {:?}", failure.detail);
+        }
+        Err(failure) => log::warn!("bareapk could not read an app: {failure}"),
+      }
+    }
+    let files = files.to_vec();
+    blocking(move || apk::read(&files)).await?
+  }
+
+  /// Get the name and the picture of apps that were added before setup.
+  pub(super) async fn fill_in(self: &Arc<Self>) {
+    for package in self.library.packages() {
+      if self.has_icon(&package.package, package.version_code) {
+        continue;
+      }
+      let Ok(files) = self
+        .folders
+        .files(&package.package, package.version_code, &package.files)
+      else {
+        continue;
+      };
+      let Ok(driver) = self.driver().await else {
+        return;
+      };
+      let app = match calls::inspect(&driver, &files).await {
+        Ok(app) => app,
+        Err(failure) => {
+          log::warn!("could not read {}: {failure}", package.package);
+          continue;
+        }
+      };
+      let icon = app.icon();
+      if app.label != package.label {
+        let name = package.package.clone();
+        let named = Package {
+          label: app.label,
+          ..package.clone()
+        };
+        if let Err(failure) = self.library.put(named) {
+          log::warn!("could not save the name of {name}: {failure}");
+        }
+        self.tell_all(&name);
+      }
+      if let Some(png) = icon {
+        self.set_icon(&package.package, package.version_code, &png);
+      }
+    }
+  }
+
+  /// Remove the versions that nothing needs. A running app keeps its files,
+  /// so this also runs when an app ends.
+  pub(super) async fn discard_old_versions(&self, package: &str) {
+    let Some(known) = self.library.package(package) else {
+      return;
+    };
+    let is_open = known
+      .copies
+      .iter()
+      .any(|entry| self.live.state(&entry.id) != AppState::Stopped);
+    if is_open {
+      return;
+    }
+    let folders = self.folders.clone();
+    let discarded =
+      blocking(move || folders.discard_versions(&known.package, Some(known.version_code))).await;
+    if let Err(error) | Ok(Err(error)) = discarded {
+      log::warn!("could not remove old versions of {package}: {error}");
+    }
+  }
+
+  /// A second entry of the same app, with data of its own.
+  pub fn duplicate(&self, id: &str) -> Result<App, Failure> {
+    let found = self.library.duplicate(id, new_id())?;
+    self.tell(&found.entry.id);
+    Ok(self.view(&found))
+  }
+
+  /// Close an app and delete its data. The app goes with its last entry.
+  pub async fn remove(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
+    let engine = self.clone();
+    let id = id.to_string();
+    tauri::async_runtime::spawn(async move { engine.remove_now(&id).await })
+      .await
+      .map_err(|error| Failure::other("The app was not removed.").detail(error.to_string()))?
+  }
+
+  async fn remove_now(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
+    self.close(id).await?;
+    let _no_add = self.adding.lock().await;
+    let package = self.library.find(id)?.package.package;
+    {
+      let (folders, package, id) = (self.folders.clone(), package.clone(), id.to_string());
+      blocking(move || folders.discard_data(&package, &id)).await??;
+    }
+    self.library.remove(id)?;
+    self.forget_size(id);
+    if self.library.package(&package).is_none() {
+      self.forget_icon(&package);
+      let folders = self.folders.clone();
+      let name = package.clone();
+      // Its entry is gone. Files that stay cost only space, and the next
+      // version of the app replaces them.
+      let discarded = blocking(move || folders.discard_versions(&name, None)).await;
+      if let Err(error) | Ok(Err(error)) = discarded {
+        log::warn!("could not remove the files of {package}: {error}");
+      }
+    }
+    if let Some(host) = self.host() {
+      host.tell(Change::Removed(id.to_string()));
+    }
+    Ok(())
+  }
+}

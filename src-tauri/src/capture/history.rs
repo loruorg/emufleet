@@ -146,17 +146,22 @@ fn default_path() -> PathBuf {
   crate::paths::config_dir().join(FILE_NAME)
 }
 
+/// Remember a capture that is saved.
+pub fn remember(entry: CaptureEntry) {
+  remember_at(&default_path(), entry);
+}
+
 /// Remember a saved screenshot.
 pub fn remember_screenshot(shot: &Screenshot) {
   if let Some(entry) = CaptureEntry::from_screenshot(shot) {
-    remember_at(&default_path(), entry);
+    remember(entry);
   }
 }
 
 /// Remember a recording that wrote at least one file.
 pub fn remember_recording(recording: &Recording) {
   if let Some(entry) = CaptureEntry::from_recording(recording) {
-    remember_at(&default_path(), entry);
+    remember(entry);
   }
 }
 

@@ -27,7 +27,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -63,6 +63,49 @@ pub fn hidden_command(program: impl AsRef<OsStr>) -> Command {
   let mut command = Command::new(program);
   ManagedEnv::current().apply(&mut command);
   command
+}
+
+/// A `Command` with the environment of the user, and no console window.
+///
+/// For a program that acts for the user: it opens links in their browser and
+/// reads their theme and fonts, all of which hang on the real `HOME`. The
+/// tools of the SDK use [`hidden_command`].
+///
+/// An AppImage puts its own libraries and settings in the environment. Those
+/// are for EmuFleet only, so they are taken out again.
+pub fn user_command(program: impl AsRef<OsStr>) -> Command {
+  let mut command = Command::new(program);
+  #[cfg(windows)]
+  {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(CREATE_NO_WINDOW);
+  }
+  if let Some(bundle) = std::env::var_os("APPDIR").filter(|dir| !dir.is_empty()) {
+    let bundle = PathBuf::from(bundle);
+    for (name, value) in std::env::vars_os() {
+      match outside_of(&bundle, &value) {
+        Some(rest) if rest == value => {}
+        Some(rest) => _ = command.env(&name, rest),
+        None => _ = command.env_remove(&name),
+      }
+    }
+  }
+  command
+}
+
+/// `value` without the paths inside `bundle`. `None` when nothing is left.
+fn outside_of(bundle: &Path, value: &OsStr) -> Option<OsString> {
+  let is_inside = |path: &Path| path.starts_with(bundle);
+  if !std::env::split_paths(value).any(|path| is_inside(&path)) {
+    return Some(value.to_os_string());
+  }
+  let rest: Vec<PathBuf> = std::env::split_paths(value)
+    .filter(|path| !is_inside(path) && !path.as_os_str().is_empty())
+    .collect();
+  if rest.is_empty() {
+    return None;
+  }
+  std::env::join_paths(rest).ok()
 }
 
 /// Inherited variables that would point a child at another Android or Java
