@@ -3,7 +3,6 @@
 
 use super::guest::{self, RESERVE};
 use super::host::{self, Unreadable};
-use super::names;
 use super::plan::{self, Copy, Plan, Removal, Trust, Verdicts};
 use super::record::{self, Common, Record, Stat};
 use super::state::Status;
@@ -785,6 +784,7 @@ fn leave_out(copies: &mut Vec<Copy>, mut room: u64) -> usize {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::folder::names;
 
   fn copy(rel: &str, size: u64) -> Copy {
     Copy {
