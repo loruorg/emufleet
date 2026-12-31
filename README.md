@@ -63,6 +63,8 @@ computer. There is no phone to boot.
 Apps that need Google Play services or Play Integrity do not run this way.
 EmuFleet then offers to open the app in an emulator.
 
+A web page inside an app needs Chrome, Chromium, Edge or Brave on the computer.
+
 The first app needs the Android files from Google once, about 700 MB. You can
 choose the app before the download, and it opens when setup is done.
 
