@@ -68,8 +68,16 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config \
             xvfb openbox imagemagick libxkbcommon-x11-0 libxcursor1 libxi6
 
-      - name: Check out the program that runs the apps
+      - name: Look for a program from an earlier run
+        id: built
         if: inputs.program_ref != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/program
+          key: program-${{ matrix.target }}-${{ inputs.program_ref }}
+
+      - name: Check out the program that runs the apps
+        if: inputs.program_ref != '' && steps.built.outputs.cache-hit != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: loruorg/bareapk
@@ -77,23 +85,31 @@ jobs:
           path: bareapk
           persist-credentials: false
 
-      # A release build wants a pinned file, so this one pins the archive that it made.
+      # Its source goes away again, or the build of EmuFleet would check it too.
       - name: Build the program that runs the apps
-        if: inputs.program_ref != ''
-        working-directory: bareapk
+        if: inputs.program_ref != '' && steps.built.outputs.cache-hit != 'true'
         run: |
-          rustup toolchain install --profile minimal
-          cargo build --release -p bareapk
           exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
-          if [ "$RUNNER_OS" = macOS ]; then
-            strip -x target/release/bareapk
-            codesign --force --sign - --identifier com.bareapk --entitlements .github/entitlements.plist target/release/bareapk
-          fi
-          mkdir "$RUNNER_TEMP/program"
-          cp "target/release/bareapk$exe" "$RUNNER_TEMP/program/"
-          tar -C "$RUNNER_TEMP/program" -czf "$RUNNER_TEMP/program.tar.gz" "bareapk$exe"
-          "$RUNNER_TEMP/program/bareapk$exe" --version
-          cd ..
+          mkdir -p "$RUNNER_TEMP/program"
+          (
+            cd bareapk
+            rustup toolchain install --profile minimal
+            cargo build --release -p bareapk
+            if [ "$RUNNER_OS" = macOS ]; then
+              strip -x target/release/bareapk
+              codesign --force --sign - --identifier com.bareapk --entitlements .github/entitlements.plist target/release/bareapk
+            fi
+            cp "target/release/bareapk$exe" "$RUNNER_TEMP/program/"
+          )
+          rm -rf bareapk
+
+      # A release build wants a pinned file, so this pins the archive of the program that was made here.
+      - name: Pin the program
+        if: inputs.program_ref != ''
+        run: |
+          "$(find "$RUNNER_TEMP/program" -name 'bareapk*' | head -1)" --version
+          # Without a drive letter, which tar on Windows takes for the name of a computer.
+          (cd "$RUNNER_TEMP" && tar -czf program.tar.gz program)
           node -e '
             const { createHash } = require("node:crypto");
             const { readFileSync, writeFileSync } = require("node:fs");
