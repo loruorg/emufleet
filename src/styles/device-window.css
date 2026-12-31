@@ -79,12 +79,9 @@ body:has(.device-window[data-floats="true"]) {
   flex: none;
   width: var(--screen-width);
   height: var(--screen-height);
-  border-radius: min(
-    1.75rem,
-    var(--screen-width) *
-    0.08,
-    var(--screen-height) *
-    0.08
+  border-radius: calc(
+    min(var(--screen-width), var(--screen-height)) *
+    var(--corner, 0.12)
   );
 }
 
@@ -108,10 +105,21 @@ body:has(.device-window[data-floats="true"]) {
   align-self: stretch;
   width: var(--strip-width);
   cursor: grab;
+  transition: transform var(--dur-state) var(--ease-out);
 }
 
 .device-window-side button {
   cursor: default;
+}
+
+html[data-motion="reduced"] .device-window-side {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .device-window-side {
+    transition: none;
+  }
 }
 
 /* ---- Full screen --------------------------------------------------------- */
@@ -136,7 +144,6 @@ body:has(.device-window[data-floats="true"]) {
   right: 0.75rem;
   cursor: default;
   pointer-events: none;
-  transition: transform var(--dur-state) var(--ease-out);
 }
 
 .device-window[data-full="true"] .device-strip {
@@ -151,11 +158,12 @@ body:has(.device-window[data-floats="true"]) {
 /* ---- Resize edges -------------------------------------------------------- */
 
 /* On the rim, outside the screen, and in its cut corners. macOS sends no
- * pointer to a pixel that is fully transparent, so the edges have 1% ink. */
+ * pointer to a pixel that is fully transparent, so the edges have the least
+ * ink that is not zero. */
 .device-window-edge {
   position: fixed;
   z-index: 20;
-  background: rgb(0 0 0 / 0.01);
+  background: rgb(0 0 0 / 0.005);
   touch-action: none;
 }
 
@@ -259,22 +267,35 @@ body:has(.device-window[data-floats="true"]) {
   }
 }
 
+/* ---- Messages ------------------------------------------------------------ */
+
+/* The window can be narrow: the buttons of a message go under its text, and a
+ * long path takes two lines. */
+body:has(.device-window) [data-sonner-toast] {
+  flex-wrap: wrap;
+}
+
+body:has(.device-window) [data-sonner-toast] [data-content] {
+  flex: 1 1 calc(100% - 2rem);
+  min-width: 0;
+}
+
+body:has(.device-window) [data-sonner-toast] [data-description] {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* ---- Reduced motion ------------------------------------------------------ */
 
 html[data-motion="reduced"] .device-window-menu {
   animation: none;
 }
 
-html[data-motion="reduced"] .device-window-side {
-  transition: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html[data-motion="system"] .device-window-menu {
     animation: none;
-  }
-
-  html[data-motion="system"] .device-window-side {
-    transition: none;
   }
 }

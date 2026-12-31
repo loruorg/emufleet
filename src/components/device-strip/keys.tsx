@@ -40,12 +40,21 @@ export function useDeviceKeys(
         showErrorToast(t("phone.device.keyFailed"), messageOf(error)),
     );
   };
-  const rotate = () => {
-    void invoke<RotationState>("rotate_device", { deviceId: device.id })
-      .then((state) => rotationChannel.put(device.id, state))
-      .catch((error: unknown) =>
-        showErrorToast(t("phone.device.rotateFailed"), messageOf(error)),
-      );
+  // On its side, and back. A quarter turn more would put a phone upside
+  // down, where Android draws the picture sideways.
+  const rotate = async () => {
+    try {
+      const { rotation } = await invoke<RotationState>("get_rotation", {
+        deviceId: device.id,
+      });
+      const turned = await invoke<RotationState>("set_orientation", {
+        deviceId: device.id,
+        rotation: rotation === "portrait" ? "landscape" : "portrait",
+      });
+      rotationChannel.put(device.id, turned);
+    } catch (error) {
+      showErrorToast(t("phone.device.rotateFailed"), messageOf(error));
+    }
   };
 
   return {
@@ -60,7 +69,11 @@ export function useDeviceKeys(
       Icon: VolumeDown,
       run: press("VOLUME_DOWN"),
     },
-    rotate: { label: t("phone.keys.rotate"), Icon: Rotate, run: rotate },
+    rotate: {
+      label: t("phone.keys.rotate"),
+      Icon: Rotate,
+      run: () => void rotate(),
+    },
     screenshot: {
       label: t("phone.keys.screenshot"),
       Icon: Camera,

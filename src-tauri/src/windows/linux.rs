@@ -1,11 +1,18 @@
 //! Device windows on Linux: whether the desktop shows through them, and the
-//! shape that the window manager keeps while it resizes them.
+//! drags of their edges.
+//!
+//! On X11 the app drags the edges, so the window has its shape at each step.
+//! The aspect hints of X11 cannot do it: many window managers do not take the
+//! fixed room around the screen off the size before they look at the aspect.
+//! On Wayland only the compositor can resize from an edge, and the page
+//! settles the size after the drag.
 
-use super::frame::{Rect, Shape};
+use super::frame::{Edge, Rect};
 use super::{DEVICE_PREFIX, place};
-use gtk::gdk::{self, EventType, Geometry, Gravity, WindowHints};
+use gtk::gdk::{self, EventType};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
+use std::cell::Cell;
 use std::sync::{Once, mpsc};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
@@ -13,6 +20,12 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 /// Sent to a device window when a compositor starts or stops. The payload is
 /// whether the desktop shows through the window.
 const FLOATS_EVENT: &str = "device-window-floats";
+
+/// Sent to a device window in full screen when the mouse reaches its right
+/// edge. The runtime keeps the moves in the outer 5 pixels of a window without
+/// a frame for itself, so the page does not see them.
+const RIGHT_EDGE_EVENT: &str = "device-window-right-edge";
+const RIGHT_EDGE: f64 = 16.0;
 
 /// How long to wait for the main thread, the only one that may read GTK.
 const MAIN_THREAD_WAIT: Duration = Duration::from_secs(2);
@@ -31,37 +44,15 @@ pub fn desktop_floats<R: Runtime>(app: &AppHandle<R>) -> bool {
   sent.is_ok() && asked.recv_timeout(MAIN_THREAD_WAIT).unwrap_or(false)
 }
 
-/// The shape as window manager hints. X11 takes the room around the screen
-/// off the size before it looks at the aspect, so the hints say exactly what
-/// the window is. GDK on Wayland has no such rule, and the page settles the
-/// size after the drag there.
-fn hint(window: &gdk::Window, shape: &Shape) {
-  if !window.display().backend().is_x11() {
-    return;
-  }
-  let scale = f64::from(window.scale_factor());
+/// Move and resize in one request, so no wrong shape shows between the two.
+/// `to` is in physical pixels.
+fn place_surface(surface: &gdk::Window, to: Rect) {
+  let scale = f64::from(surface.scale_factor());
   let whole = |value: f64| (value / scale).round() as i32;
-  let (least_width, least_height) = shape.min_window();
-  window.set_geometry_hints(
-    &Geometry::new(
-      whole(least_width),
-      whole(least_height),
-      0,
-      0,
-      whole(shape.around.0),
-      whole(shape.around.1),
-      1,
-      1,
-      shape.ratio,
-      shape.ratio,
-      Gravity::NorthWest,
-    ),
-    WindowHints::MIN_SIZE | WindowHints::BASE_SIZE | WindowHints::ASPECT,
-  );
+  surface.move_resize(whole(to.x), whole(to.y), whole(to.width), whole(to.height));
 }
 
-/// Move and resize in one request, so the window manager sees no wrong shape
-/// between the two.
+/// Give the window this size and place.
 pub fn put<R: Runtime>(window: &WebviewWindow<R>, to: Rect) -> Result<(), String> {
   let target = window.clone();
   window
@@ -72,18 +63,22 @@ pub fn put<R: Runtime>(window: &WebviewWindow<R>, to: Rect) -> Result<(), String
       let Some(surface) = gtk_window.window() else {
         return;
       };
-      let scale = f64::from(surface.scale_factor());
-      let whole = |value: f64| (value / scale).round() as i32;
-      if surface.display().backend().is_x11() {
-        if let Some(shape) = place::shape_of(target.label(), scale) {
-          hint(&surface, &shape);
-        }
-        surface.move_resize(whole(to.x), whole(to.y), whole(to.width), whole(to.height));
+      if is_x11(&surface) {
+        place_surface(&surface, to);
       } else {
-        gtk_window.resize(whole(to.width), whole(to.height));
+        // Wayland gives an app no place, only a size.
+        let scale = f64::from(surface.scale_factor());
+        gtk_window.resize(
+          (to.width / scale).round() as i32,
+          (to.height / scale).round() as i32,
+        );
       }
     })
     .map_err(|e| e.to_string())
+}
+
+fn is_x11(surface: &gdk::Window) -> bool {
+  surface.display().backend().is_x11()
 }
 
 /// Follow the compositor: tell each device window when the desktop starts or
@@ -117,23 +112,61 @@ fn follow_compositor<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Follow the compositor, and give the window manager the shape before each
-/// drag. GTK writes its own hints when it resizes a window, so the shape is
-/// set again at each press.
+/// Follow the compositor, and on X11 drag the edges of the window.
 pub fn follow<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
   follow_compositor(window.app_handle())?;
-  let label = window.label().to_string();
+  let target = window.clone();
   window
     .with_webview(move |webview| {
+      let held = Cell::new(None::<(f64, f64, Edge)>);
+      let at_right = Cell::new(false);
+      // `event` comes before the signals of each kind of event, so an edge
+      // that is dragged here starts no drag of the runtime.
       webview.inner().connect_event(move |webview, event| {
-        if event.event_type() == EventType::ButtonPress
-          && let Some(surface) = webview.toplevel().and_then(|top| top.window())
-          && let Some(shape) = place::shape_of(&label, f64::from(surface.scale_factor()))
-        {
-          hint(&surface, &shape);
+        let Some(surface) = webview.toplevel().and_then(|top| top.window()) else {
+          return Propagation::Proceed;
+        };
+        if event.event_type() == EventType::MotionNotify && held.get().is_none() {
+          let right = event
+            .coords()
+            .is_some_and(|(x, _)| x >= f64::from(surface.width()) - RIGHT_EDGE);
+          if right && !at_right.replace(right) && target.is_fullscreen().unwrap_or(false) {
+            let _ = target.emit_to(target.label(), RIGHT_EDGE_EVENT, ());
+          }
+          at_right.set(right);
         }
-        Propagation::Proceed
+        if !is_x11(&surface) {
+          return Propagation::Proceed;
+        }
+        let at = event.root_coords().unwrap_or_default();
+        match event.event_type() {
+          EventType::ButtonPress if event.button() == Some(1) => {
+            let origin = surface.root_origin();
+            let inside = (at.0 - f64::from(origin.0), at.1 - f64::from(origin.1));
+            let size = (f64::from(surface.width()), f64::from(surface.height()));
+            let Some(edge) = Edge::at(inside, size).filter(|_| !place::system_sized(&target))
+            else {
+              return Propagation::Proceed;
+            };
+            held.set(Some((at.0, at.1, edge)));
+            drag(&target, edge, (0.0, 0.0), true);
+          }
+          EventType::MotionNotify if held.get().is_some() => {
+            if let Some((x, y, edge)) = held.get() {
+              drag(&target, edge, (at.0 - x, at.1 - y), false);
+            }
+          }
+          EventType::ButtonRelease if held.take().is_some() => {}
+          _ => return Propagation::Proceed,
+        }
+        Propagation::Stop
       });
     })
     .map_err(|e| e.to_string())
+}
+
+fn drag<R: Runtime>(window: &WebviewWindow<R>, edge: Edge, by: (f64, f64), first: bool) {
+  if let Err(error) = place::drag(window, edge, by, first) {
+    log::warn!("{} was not resized: {error}", window.label());
+  }
 }

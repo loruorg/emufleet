@@ -163,6 +163,7 @@ fn build_device(app: &AppHandle, label: &str, device: &Device) -> Result<(), Str
     .transparent(true)
     .shadow(false)
     .resizable(!place::PAGE_EDGES)
+    .min_inner_size(frame::MIN_WINDOW.0, frame::MIN_WINDOW.1)
     .maximizable(false)
     .accept_first_mouse(true)
     .always_on_top(kept.pinned)

@@ -17,6 +17,7 @@ outcome.
 | Tab switch | The new tab slides 20px in from the side it sits on in the tab bar, from 0.55 opacity. A keyboard switch (Cmd or Ctrl and a digit) is instant. | WAAPI, 240ms ease-out. |
 | Stack | Push from the right, pop to the right from wherever the screen is, swipe back follows the pointer. | 380ms push, 300ms pop, push-ease. |
 | Device glass | The first live picture powers on from 0.35 opacity and 2.5% large. A device whose picture goes (it stopped) powers down: the picture fades and settles back 1.5%, then the glass clears. | 360ms and 220ms, ease-out. |
+| Device window | A new shape (a rotation) is there at once, and the window turns around its center. In full screen the strip slides out to the right 2s after the start and 400ms after the mouse left it, and slides back at the right edge. The menu grows out of its More button from 0.96 scale and 0.6 opacity. | Strip 220ms, menu 150ms, ease-out. The menu closes at once. |
 | Boot | Four bars fill as the boot passes adb, system boot, the boot animation and the package manager; the step is named in plain words under them. The status ring fills with the same share. | 420ms fills; the pending bar sweeps. |
 | Device commands | Start, stop and capture show three work lanes while pending; a confirmed command holds its acknowledgement for 1200ms. | Lanes cycle every 1200ms. |
 | Downloads and installs | Measured fills use the shared 420ms transition; unknown totals use the sweep; queued work stays still. | 420ms. |
@@ -44,7 +45,8 @@ outcome.
 ## Deliberately static
 
 The logo, the command palette (opened many times a day), keyboard tab
-switches, log rows and list navigation have no motion. Catalogs and fleet
+switches, log rows, list navigation, and the size of the device window while
+an edge is dragged have no motion. Catalogs and fleet
 tiles have no stagger.
 
 ## Checks

@@ -26,6 +26,7 @@ import { extraHandlers } from "@/dev/handlers";
 import { keymapHandlers } from "@/dev/keymap";
 import { macroHandlers } from "@/dev/macros";
 import type { Device, DeviceStatusEvent } from "@/types/device";
+import type { RotationState } from "@/types/sensors";
 
 export type Scene =
   | "fleet"
@@ -80,6 +81,12 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
   const streams = new Map<string, { channel: Channel<unknown>; seq: number }>();
   /** The devices that lie on their side. */
   const turned = new Set<string>();
+  const rotationOf = (id: string): RotationState => ({
+    rotation: turned.has(id) ? "landscape" : "portrait",
+    rollRadians: 0,
+    persistentOrientation: "portrait",
+    screen: { kind: "follows" },
+  });
 
   backend.emitStatus = (device: Device) => {
     const event: DeviceStatusEvent = {
@@ -337,10 +344,12 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
       return null;
     },
     set_stream_rate: () => null,
-    rotate_device: (args) => {
+    get_rotation: (args) => rotationOf(String(args?.deviceId)),
+    set_orientation: (args) => {
       const id = String(args?.deviceId);
-      if (!turned.delete(id)) turned.add(id);
-      return null;
+      if (args?.rotation === "portrait") turned.delete(id);
+      else turned.add(id);
+      return rotationOf(id);
     },
   };
 

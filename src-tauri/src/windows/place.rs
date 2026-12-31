@@ -1,10 +1,10 @@
 //! Size and place of the open device windows. The page says which shape its
 //! screen has; this module gives the window that shape and keeps where it is.
 //!
-//! Who resizes the window differs per system. On Linux the window manager
-//! does it ([`super::linux`] gives it the shape). On Windows and macOS no
-//! system can hold this shape, so the window is not resizable there and the
-//! page drags the edges ([`drag`]).
+//! No system can hold this shape while it resizes a window, so the app drags
+//! the edges ([`drag`]): on Windows and macOS from the page, where the window
+//! is not resizable for the system, and on X11 from [`super::linux`]. On
+//! Wayland the compositor does it, and [`fit`] settles the size after it.
 
 use super::frame::{Edge, Place, Rect, Shape, same_ratio};
 use super::{DEVICE_PREFIX, MAIN, prefs};
@@ -41,7 +41,7 @@ fn held() -> MutexGuard<'static, HashMap<String, Held>> {
 }
 
 /// The shape that an open device window keeps, at this scale.
-pub fn shape_of(label: &str, scale: f64) -> Option<Shape> {
+fn shape_of(label: &str, scale: f64) -> Option<Shape> {
   let held = held();
   let window = held.get(label)?;
   Some(Shape::new(window.ratio, scale, window.floats))
@@ -85,7 +85,7 @@ fn display<R: Runtime>(window: &WebviewWindow<R>) -> Result<Monitor, String> {
 
 /// True while the system decides the size: full screen, maximized, or in the
 /// task bar.
-fn system_sized<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+pub fn system_sized<R: Runtime>(window: &WebviewWindow<R>) -> bool {
   window.is_fullscreen().unwrap_or(false)
     || window.is_maximized().unwrap_or(false)
     || window.is_minimized().unwrap_or(false)

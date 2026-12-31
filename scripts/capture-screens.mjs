@@ -37,6 +37,8 @@ const tab = (name) => async (page) => {
 
 /** Open a device from the fleet list, then optionally a section row. */
 const device = (name, section) => async (page) => {
+  await tab("Emulators")(page);
+  await page.waitForTimeout(600);
   await page
     .getByRole("button", { name: new RegExp(name, "i") })
     .first()
@@ -241,6 +243,15 @@ const SCENES = [
       await page.getByRole("menuitem", { name: "Macros" }).click();
     },
     wait: 2600,
+  },
+  {
+    name: "device-window-shot",
+    path: "/device",
+    query: "device=checkout",
+    viewport: windowFor(200, 446),
+    desk: true,
+    act: press("^Screenshot"),
+    wait: 1200,
   },
   {
     name: "device-window-solid",

@@ -1,5 +1,6 @@
 "use client";
 
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   type ReactNode,
@@ -9,6 +10,9 @@ import {
   useState,
 } from "react";
 
+/** Sent on Linux, where the page does not see the mouse at the very edge. */
+const RIGHT_EDGE_EVENT = "device-window-right-edge";
+
 /** A press that moves this far, in CSS pixels, moves the window. */
 const DRAG_SLOP = 6;
 
@@ -16,7 +20,7 @@ const DRAG_SLOP = 6;
 const FIRST_MS = 2000;
 const LEAVE_MS = 400;
 /** The mouse this close to the right edge brings the strip back. */
-const REVEAL_PX = 6;
+const REVEAL_PX = 16;
 /** The strip and the room around it: the mouse in here keeps the strip. */
 const KEEP_PX = 96;
 
@@ -70,6 +74,10 @@ export function WindowSide({
         const far = Math.hypot(event.screenX - from.x, event.screenY - from.y);
         if (far > DRAG_SLOP) move();
       }}
+      // A fast drag leaves the strip before it moves on it.
+      onPointerLeave={(event) => {
+        if (press.current && event.buttons === 1) move();
+      }}
       onPointerUp={() => {
         press.current = null;
       }}
@@ -116,8 +124,10 @@ function useHidden(
     };
     hideAfter(FIRST_MS);
     window.addEventListener("pointermove", onMove);
+    const unlisten = getCurrentWebviewWindow().listen(RIGHT_EDGE_EVENT, show);
     return () => {
       window.clearTimeout(timer);
+      void unlisten.then((stop) => stop()).catch(() => {});
       window.removeEventListener("pointermove", onMove);
     };
   }, [fullScreen, hold, side]);

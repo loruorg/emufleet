@@ -238,11 +238,15 @@ function MacroItems({
           key={macro.id}
           icon={<Icon name="play" className="size-5" />}
           label={macro.name}
-          note={t("macros.rowFacts", {
-            count: macro.steps.length,
-            time: formatMs(loopMs(macro.steps)),
-          })}
-          detail={macro.shortcut}
+          note={[
+            t("macros.rowFacts", {
+              count: macro.steps.length,
+              time: formatMs(loopMs(macro.steps)),
+            }),
+            macro.shortcut,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           disabled={!live || playing || macro.steps.length === 0}
           onSelect={pick(() => void playOn(macro, [device.id], t))}
         />
@@ -255,7 +259,6 @@ function Item({
   icon,
   label,
   note,
-  detail,
   checked,
   opens = false,
   disabled = false,
@@ -265,7 +268,6 @@ function Item({
   icon: ReactNode;
   label: string;
   note?: string;
-  detail?: string | null;
   /** Set to make the row a check box with this state. */
   checked?: boolean;
   /** The row opens another page of the menu. */
@@ -296,9 +298,6 @@ function Item({
         {label}
         {note ? <span className="text-muted block text-xs">{note}</span> : null}
       </span>
-      {detail ? (
-        <span className="text-muted font-data shrink-0 text-xs">{detail}</span>
-      ) : null}
       {checked ? <Check className="size-4 shrink-0" weight={2} /> : null}
       {opens ? <Forward className="text-muted size-4 shrink-0" /> : null}
     </button>

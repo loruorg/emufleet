@@ -14,6 +14,8 @@ const GAP: f64 = 8.0;
 const RIM: f64 = 5.0;
 /// The short side of the smallest screen, in logical pixels.
 const MIN_SHORT: f64 = 160.0;
+/// No window is smaller than this, whoever resizes it, in logical pixels.
+pub const MIN_WINDOW: (f64, f64) = (MIN_SHORT + STRIP + GAP + 2.0 * RIM, MIN_SHORT + 2.0 * RIM);
 /// A new window shows a screen this tall, in logical pixels.
 const NEW_HEIGHT: f64 = 720.0;
 /// And no wider than this, for a landscape screen.
@@ -96,7 +98,33 @@ pub enum Edge {
   NorthWest,
 }
 
+/// A corner reaches this far, in logical pixels: the screen is cut there.
+#[cfg(target_os = "linux")]
+const CORNER: f64 = 12.0;
+
 impl Edge {
+  /// The edge or corner at a point of a window, in logical pixels.
+  #[cfg(target_os = "linux")]
+  pub fn at((x, y): (f64, f64), (width, height): (f64, f64)) -> Option<Self> {
+    // -1 at the start of the side, 1 at its end, 0 between.
+    let side = |at: f64, size: f64, reach: f64| {
+      i8::from(at >= size - reach) - i8::from(at < reach && at < size - reach)
+    };
+    Some(match (side(x, width, CORNER), side(y, height, CORNER)) {
+      (-1, -1) => Self::NorthWest,
+      (1, -1) => Self::NorthEast,
+      (-1, 1) => Self::SouthWest,
+      (1, 1) => Self::SouthEast,
+      _ => match (side(x, width, RIM), side(y, height, RIM)) {
+        (-1, _) => Self::West,
+        (1, _) => Self::East,
+        (_, -1) => Self::North,
+        (_, 1) => Self::South,
+        _ => return None,
+      },
+    })
+  }
+
   /// Which way the edge faces: -1 is left or up, 1 is right or down.
   fn faces(self) -> (f64, f64) {
     match self {
@@ -166,11 +194,6 @@ impl Shape {
   /// The smallest screen, as its width.
   fn min_width(&self) -> f64 {
     MIN_SHORT * self.scale * self.ratio.max(1.0)
-  }
-
-  /// The size of the smallest window.
-  pub fn min_window(&self) -> (f64, f64) {
-    self.window(self.min_width())
   }
 
   /// A screen width that is large enough to use and fits the display.
@@ -459,13 +482,33 @@ mod tests {
     assert_eq!((window.x, window.bottom()), (500.0, 830.0));
   }
 
+  #[cfg(target_os = "linux")]
+  #[test]
+  fn the_edges_are_on_the_rim_and_in_the_cut_corners() {
+    let at = |x, y| Edge::at((x, y), (386.0, 730.0));
+    assert_eq!(at(2.0, 300.0), Some(Edge::West));
+    assert_eq!(at(383.0, 300.0), Some(Edge::East));
+    assert_eq!(at(200.0, 0.0), Some(Edge::North));
+    assert_eq!(at(200.0, 729.0), Some(Edge::South));
+    assert_eq!(at(8.0, 10.0), Some(Edge::NorthWest));
+    assert_eq!(at(376.0, 720.0), Some(Edge::SouthEast));
+    assert_eq!(at(376.0, 3.0), Some(Edge::NorthEast));
+    assert_eq!(at(3.0, 725.0), Some(Edge::SouthWest));
+    assert_eq!(at(6.0, 300.0), None, "the screen gets this press");
+    assert_eq!(at(200.0, 724.0), None);
+  }
+
   #[test]
   fn a_drag_stops_at_the_smallest_screen_and_at_the_display() {
     for ratio in [PHONE, 1.0 / PHONE] {
       let shape = Shape::new(ratio, 1.0, true);
       let start = shape.centered((800.0, 500.0), 720.0, &DISPLAY);
       let least = shape.dragged(start, Edge::SouthEast, (-5000.0, -5000.0), &DISPLAY);
-      assert_eq!((least.width, least.height), shape.min_window());
+      assert_eq!(
+        (least.width - 62.0).min(least.height - 10.0),
+        MIN_SHORT,
+        "the short side of the screen"
+      );
       let most = shape.dragged(start, Edge::SouthEast, (5000.0, 5000.0), &DISPLAY);
       assert!(most.width <= DISPLAY.width && most.height <= DISPLAY.height);
       assert_shape(&shape, most);

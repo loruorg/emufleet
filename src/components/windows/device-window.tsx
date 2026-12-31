@@ -22,6 +22,7 @@ import { useShortcuts } from "@/components/macros/shortcuts";
 import { LiveDevice, useScreenRatio } from "@/components/phone/live-device";
 import { WindowEdges } from "@/components/windows/edges";
 import { WindowMenu } from "@/components/windows/menu";
+import { useEveryPress } from "@/components/windows/use-every-press";
 import { useWindowPrefs } from "@/components/windows/use-window-prefs";
 import { useWindowShape } from "@/components/windows/use-window-shape";
 import { WindowSide } from "@/components/windows/window-side";
@@ -122,6 +123,7 @@ function Held({
   menuOpen.current = menu;
   const { fullScreen } = prefs;
 
+  useEveryPress();
   useWindowDrop(device);
   useStreams(visible ? focusStreams(device) : [], device ? [device] : []);
   useStartRequests(device, deviceId, start, actions.start);
@@ -141,7 +143,9 @@ function Held({
       data-full={fullScreen}
       data-shaped={ratio !== null}
       style={
-        ratio === null ? undefined : ({ "--ratio": ratio } as CSSProperties)
+        ratio === null
+          ? undefined
+          : ({ "--ratio": ratio, "--corner": corner(ratio) } as CSSProperties)
       }
     >
       <div className="device-window-screen dark bg-ground text-ink">
@@ -169,6 +173,15 @@ function Held({
       {fullScreen ? null : <WindowEdges page={pageEdges} />}
     </main>
   );
+}
+
+/**
+ * How round the corners of the screen are, as a share of its short side.
+ * Android draws the round corners of a phone itself, in black. As round as
+ * those, the window has no black in its corners.
+ */
+function corner(ratio: number): number {
+  return Math.max(ratio, 1 / ratio) >= 1.8 ? 0.12 : 0.04;
 }
 
 type Actions = ReturnType<typeof useDeviceActions>;
@@ -344,6 +357,10 @@ function useWindowHeight(): number {
  * Start the device when the window was opened to launch it, or is asked to
  * later. A request is used up when the device starts, or when it is seen
  * live, so a device the user stops here does not start again by itself.
+ *
+ * The list can still say that a device runs which ended with the last
+ * session. The first full check (`refresh_device_status`) corrects that, so
+ * a live device uses up the request only after it.
  */
 function useStartRequests(
   device: Device | null,
@@ -353,6 +370,19 @@ function useStartRequests(
 ) {
   const wanted = useRef(start);
   const [asks, setAsks] = useState(0);
+  const [checked, setChecked] = useState(!start);
+
+  useEffect(() => {
+    if (!start) return;
+    let live = true;
+    const done = () => {
+      if (live) setChecked(true);
+    };
+    void invoke("refresh_device_status").then(done, done);
+    return () => {
+      live = false;
+    };
+  }, [start]);
 
   useEffect(() => {
     const unlisten = getCurrentWebviewWindow().listen<string>(
@@ -376,11 +406,12 @@ function useStartRequests(
       wanted.current = false;
       void run(device);
     } else if (
-      status === "running" ||
-      status === "booting" ||
-      status === "not_responding"
+      checked &&
+      (status === "running" ||
+        status === "booting" ||
+        status === "not_responding")
     ) {
       wanted.current = false;
     }
-  }, [status, asks, run]);
+  }, [status, asks, checked, run]);
 }
