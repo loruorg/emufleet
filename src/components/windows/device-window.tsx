@@ -94,6 +94,7 @@ export function DeviceWindow() {
       start={target.start}
       floats={floats}
       pageEdges={target.pageEdges}
+      lastCorner={target.corner}
     />
   );
 }
@@ -103,11 +104,13 @@ function Held({
   start,
   floats,
   pageEdges,
+  lastCorner,
 }: {
   deviceId: string;
   start: boolean;
   floats: boolean;
   pageEdges: boolean;
+  lastCorner: number | null;
 }) {
   const { t } = useTranslation();
   const device = useDevice(deviceId);
@@ -117,6 +120,7 @@ function Held({
   const visible = useWindowVisible();
   const preset = device ? presets[device.preset_id] : undefined;
   const ratio = useScreenRatio(deviceId, preset);
+  const corner = useCorner(device, ratio, lastCorner);
   const menuOpen = useRef(false);
   const { prefs, setPinned, setFullScreen } = useWindowPrefs(menuOpen);
   const [menu, setMenu] = useState(false);
@@ -145,7 +149,7 @@ function Held({
       style={
         ratio === null
           ? undefined
-          : ({ "--ratio": ratio, "--corner": corner(ratio) } as CSSProperties)
+          : ({ "--ratio": ratio, "--corner": corner } as CSSProperties)
       }
     >
       <div className="device-window-screen dark bg-ground text-ink">
@@ -175,13 +179,51 @@ function Held({
   );
 }
 
+/** How round a screen is at least, as a share of its short side. */
+const PHONE_CORNER = 0.08;
+const TABLET_CORNER = 0.04;
+/** A device that just started can miss the first question. */
+const CORNER_TRIES = 4;
+const CORNER_RETRY_MS = 2500;
+
 /**
- * How round the corners of the screen are, as a share of its short side.
- * Android draws the round corners of a phone itself, in black. As round as
- * those, the window has no black in its corners.
+ * How round the screen is, as a share of its short side. Android draws the
+ * round corners of a phone model into the picture, in black, so the window is
+ * at least as round as those. A foldable has another screen when it opens,
+ * so a new shape asks again.
  */
-function corner(ratio: number): number {
-  return Math.max(ratio, 1 / ratio) >= 1.8 ? 0.14 : 0.04;
+function useCorner(
+  device: Device | null,
+  ratio: number | null,
+  last: number | null,
+): number {
+  const [drawn, setDrawn] = useState(last ?? 0);
+  const id = device?.id;
+  const running = device?.status === "running";
+  const long = ratio === null ? 0 : Math.max(ratio, 1 / ratio);
+  const shape = long.toFixed(2);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shape` asks again for another screen.
+  useEffect(() => {
+    if (!id || !running) return;
+    let live = true;
+    let timer = 0;
+    const ask = (tries: number) => {
+      void invoke<number>("device_screen_corners", { id })
+        .then((corner) => {
+          if (live) setDrawn(corner);
+        })
+        .catch(() => {
+          if (!live || tries <= 1) return;
+          timer = window.setTimeout(() => ask(tries - 1), CORNER_RETRY_MS);
+        });
+    };
+    ask(CORNER_TRIES);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [id, running, shape]);
+  return Math.max(drawn, long >= 1.8 ? PHONE_CORNER : TABLET_CORNER);
 }
 
 type Actions = ReturnType<typeof useDeviceActions>;

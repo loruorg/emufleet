@@ -59,6 +59,22 @@ pub async fn drag_device_window_edge(
   windows::place::drag(&window_of(&webview)?, edge, (dx, dy), first)
 }
 
+/// How round the corners are that a running device draws into its picture: the
+/// radius of a circle that covers them, as a share of the short side of the
+/// screen. The answer is kept for the next start.
+#[tauri::command]
+pub async fn device_screen_corners(
+  id: String,
+  devices: State<'_, DeviceStore>,
+) -> Result<f64, String> {
+  let device = devices.get(&id).ok_or("Device not found")?;
+  let corner = windows::corners::read(&device).await?;
+  if let Err(error) = windows::prefs::put_corner(&id, corner) {
+    log::warn!("the corners of {id} were not kept: {error}");
+  }
+  Ok(corner)
+}
+
 /// Show a device with all its controls in the main window. With `edit`, the
 /// editor of its game controls opens there.
 #[tauri::command]
