@@ -197,6 +197,9 @@ fn type_of(schema: &Value) -> String {
         .flat_map(|properties| properties.keys())
         .map(|key| format!("`{key}`"))
         .collect();
+      if keys.is_empty() {
+        return "object".to_string();
+      }
       format!("object with {}", keys.join(" and "))
     }
     "string" => match schema["maxLength"].as_u64() {

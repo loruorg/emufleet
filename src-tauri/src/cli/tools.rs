@@ -81,7 +81,8 @@ fn arguments(given: Option<&str>) -> Result<Map<String, Value>, Failure> {
 /// A screenshot goes to a file: the image as text would fill the context of
 /// an agent. `folder` is used when the call names none.
 fn into_file(tool: &Tool, mut fields: Map<String, Value>, folder: &str) -> Map<String, Value> {
-  if tool.name == "screenshot" {
+  let saves = &tool.input_schema["properties"]["save_to_directory"];
+  if saves.is_object() {
     fields
       .entry("save_to_directory")
       .or_insert_with(|| Value::String(folder.to_string()));
@@ -140,14 +141,14 @@ mod tests {
 
   #[test]
   fn a_screenshot_is_saved_unless_the_call_names_a_folder() {
-    let shot = api::find("screenshot").expect("tool");
-    let fields = into_file(shot, Map::new(), "/work");
-    assert_eq!(fields["save_to_directory"], "/work");
-    let named = arguments(Some(r#"{"save_to_directory": "/shots"}"#)).expect("object");
-    assert_eq!(
-      into_file(shot, named, "/work")["save_to_directory"],
-      "/shots"
-    );
+    for name in ["screenshot", "screenshot_computer_app"] {
+      let shot = api::find(name).expect("tool");
+      let fields = into_file(shot, Map::new(), "/work");
+      assert_eq!(fields["save_to_directory"], "/work", "{name}");
+      let named = arguments(Some(r#"{"save_to_directory": "/shots"}"#)).expect("object");
+      let fields = into_file(shot, named, "/work");
+      assert_eq!(fields["save_to_directory"], "/shots", "{name}");
+    }
     let tap = api::find("tap").expect("tool");
     assert!(into_file(tap, Map::new(), "/work").is_empty());
   }

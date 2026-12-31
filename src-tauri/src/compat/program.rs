@@ -412,7 +412,7 @@ mod tests {
   }
 
   #[test]
-  fn only_the_program_and_its_licence_are_taken() {
+  fn only_the_program_and_its_license_are_taken() {
     let folder = tempfile::tempdir().expect("folder");
     let archive = folder.path().join("a.tar.gz.part");
     let gz = flate2::write::GzEncoder::new(
@@ -423,7 +423,7 @@ mod tests {
     let name = format!("bareapk-1/{NAME}");
     let files = [
       (name.as_str(), "program"),
-      ("bareapk-1/LICENSE", "licence"),
+      ("bareapk-1/LICENSE", "license"),
       ("bareapk-1/lib/bareapk", "no"),
       ("bareapk-1/lib/libbareapk.a", "no"),
     ];

@@ -86,9 +86,9 @@ pub struct ControlArgs {
 #[serde(deny_unknown_fields)]
 pub struct PictureArgs {
   pub app_id: String,
-  /// Also save the whole picture beside the other captures.
+  /// Also write the PNG into this host folder.
   #[serde(default)]
-  pub save: bool,
+  pub save_to_directory: Option<String>,
   #[serde(default)]
   pub max_width: Option<u32>,
   #[serde(default)]
@@ -182,6 +182,10 @@ pub fn parse(name: &str, value: Value) -> Result<CompatOp, ParseError> {
     "control_computer_app" => {
       let a: ControlArgs = args(name, value)?;
       require_text("action", &a.action)?;
+      if a.action == "screenshot" {
+        // That one can scale the picture and save it.
+        return Err(invalid("Call screenshot_computer_app for a picture."));
+      }
       if a.arguments.as_ref().is_some_and(|value| !value.is_object()) {
         return Err(invalid("arguments must be an object."));
       }
@@ -189,6 +193,9 @@ pub fn parse(name: &str, value: Value) -> Result<CompatOp, ParseError> {
     }
     "screenshot_computer_app" => {
       let a: PictureArgs = args(name, value)?;
+      if let Some(folder) = &a.save_to_directory {
+        require_absolute("save_to_directory", folder)?;
+      }
       if a.max_width.is_some_and(|width| width < image::MIN_WIDTH) {
         return Err(invalid(format!(
           "max_width must be {} or more.",
@@ -300,7 +307,7 @@ pub fn tools() -> Vec<Tool> {
       input_schema: object(
         json!({
           "app_id": app_id(),
-          "save": { "type": "boolean", "description": "Also save the full-size PNG in the EmuFleet folder of Pictures. Default false." },
+          "save_to_directory": { "type": "string", "description": "Also save the full-size PNG into this absolute host folder. Never overwrites a file." },
           "max_width": { "type": "integer", "minimum": image::MIN_WIDTH, "description": "Scale the picture down to this width in pixels." },
           "format": { "type": "string", "enum": ["png", "jpeg"], "description": "Default png." },
           "quality": { "type": "integer", "minimum": 1, "maximum": 100, "description": "JPEG quality. Default 80." },
@@ -496,11 +503,14 @@ async fn screenshot(a: PictureArgs) -> Result<Outcome, ApiError> {
   let engine = engine();
   let id = open_app(&a.app_id).await?.id;
   let png = engine.picture(&id).await.map_err(ApiError::from_command)?;
-  let path = if a.save {
-    let saved = engine.save_picture(&id, png.clone()).await;
-    Some(saved.map_err(ApiError::from_command)?)
-  } else {
-    None
+  let path = match a.save_to_directory {
+    Some(folder) => Some(
+      engine
+        .save_picture(&id, png.clone(), PathBuf::from(folder))
+        .await
+        .map_err(ApiError::from_command)?,
+    ),
+    None => None,
   };
   let quality = a.quality.unwrap_or(image::DEFAULT_QUALITY);
   let fitted = image::fit(&png, a.max_width, a.format, quality).map_err(ApiError::failed)?;
@@ -576,7 +586,7 @@ mod tests {
   }
 
   #[test]
-  fn paths_licence_and_actions_are_checked() {
+  fn paths_license_and_actions_are_checked() {
     let refused = |name: &str, value: Value| assert!(parse(name, value).is_err(), "{name}");
     refused("add_computer_app", json!({ "paths": [] }));
     refused("add_computer_app", json!({ "paths": ["a.apk"] }));
@@ -587,7 +597,15 @@ mod tests {
     );
     refused(
       "control_computer_app",
+      json!({ "app_id": "x", "action": "screenshot" }),
+    );
+    refused(
+      "control_computer_app",
       json!({ "app_id": "x", "action": "tap", "arguments": "text=Save" }),
+    );
+    refused(
+      "screenshot_computer_app",
+      json!({ "app_id": "x", "save_to_directory": "shots" }),
     );
     refused(
       "screenshot_computer_app",
