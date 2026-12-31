@@ -6,10 +6,12 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import {
   asFailure,
+  type CompatIntent,
   dropApp,
   mergeApps,
   nameOfFile,
   newFailure,
+  openApps,
   putApp,
 } from "@/hooks/compat-model";
 import {
@@ -33,9 +35,6 @@ import {
  * of the backend keep it current. A command never writes its own result into
  * a screen, so a change by an agent looks the same as one by the user.
  */
-
-/** A tap that waits for the first event of the backend. */
-type CompatIntent = "open" | "close";
 
 /** A file that is being added: it has a place in the grid before its name. */
 interface CompatArrival {
@@ -196,7 +195,12 @@ function receive(given: CompatApp) {
   const previous = state.apps.find((entry) => entry.id === app.id);
   const failure = newFailure(previous, app);
   set({ apps: putApp(state.apps, app) });
-  settle(app.id);
+  // An event about something else, such as the size, is no answer to a tap.
+  const answered =
+    state.intents[app.id] === "open"
+      ? app.state !== "stopped"
+      : app.state !== "running";
+  if (answered || failure) settle(app.id);
   if (failure) {
     reportProblem({ appId: app.id, name: app.name, failure, paths: [] });
   } else if (app.state === "running") {
@@ -348,12 +352,18 @@ function fail(id: string, cause: unknown) {
   reportProblem({ appId: id, name, failure, paths: [] });
 }
 
+/** What the user asked for last, for each app. */
+const wishes = new Map<string, CompatIntent>();
+
 /** Start an app, or bring the window of a running one to the front. */
 export async function openApp(id: string): Promise<void> {
   forgetProblem(id);
+  wishes.set(id, "open");
   intend(id, "open");
   try {
     await call("compat_open", { id });
+    // The backend can take a close before the open of an earlier tap.
+    if (wishes.get(id) === "close") await call("compat_close", { id });
   } catch (cause) {
     fail(id, cause);
   } finally {
@@ -362,6 +372,7 @@ export async function openApp(id: string): Promise<void> {
 }
 
 export async function closeApp(id: string): Promise<void> {
+  wishes.set(id, "close");
   intend(id, "close");
   try {
     await call("compat_close", { id });
@@ -403,10 +414,12 @@ function whenStopped(id: string): Promise<void> {
 
 export async function closeAllApps(): Promise<void> {
   await Promise.all(
-    state.apps
-      .filter((app) => app.state === "running" || app.state === "starting")
-      .map((app) => closeApp(app.id)),
+    openApps(state.apps, state.intents).map((app) => closeApp(app.id)),
   );
+}
+
+export function hasOpenApps(): boolean {
+  return openApps(state.apps, state.intents).length > 0;
 }
 
 /**

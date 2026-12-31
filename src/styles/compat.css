@@ -9,6 +9,8 @@
 .app-grid {
   display: grid;
   grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  /* One long name makes every row as tall, so the icons keep their rhythm. */
+  grid-auto-rows: 1fr;
   row-gap: 1rem;
 }
 

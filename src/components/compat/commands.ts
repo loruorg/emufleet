@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 
 import type { CommandEntry } from "@/components/command-palette/registry";
 import { addFiles, chooseApps, launchApp } from "@/components/compat/actions";
-import { closeAllApps } from "@/hooks/use-compat";
+import { closeAllApps, hasOpenApps } from "@/hooks/use-compat";
 import type { CompatApp } from "@/types/compat";
 
 /** Open each app by its name, add one, close them all. */
@@ -10,7 +10,6 @@ export function appCommands(
   t: TFunction,
   apps: readonly CompatApp[],
 ): CommandEntry[] {
-  const open = apps.some((app) => app.state !== "stopped");
   return [
     ...apps.map(
       (app, index): CommandEntry => ({
@@ -51,7 +50,7 @@ export function appCommands(
       order: 901,
       title: t("compat.commands.closeAll"),
       keywords: t("compat.commands.closeKeywords").split(" "),
-      enabled: () => open,
+      enabled: hasOpenApps,
       run: (ctx) => {
         ctx.close();
         void closeAllApps();
