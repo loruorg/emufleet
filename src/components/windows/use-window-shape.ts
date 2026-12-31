@@ -1,7 +1,7 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /** A size that rests this long is final, also when no pointer is seen. */
 const REST_MS = 400;
@@ -20,13 +20,21 @@ function fit(ratio: number) {
  * it is not known.
  */
 export function useWindowShape(ratio: number | null, fullScreen: boolean) {
+  const wasFull = useRef(false);
   useEffect(() => {
+    if (fullScreen) wasFull.current = true;
     if (ratio === null || fullScreen) return;
-    fit(ratio);
+    // After full screen the system gives the window its old size back, a
+    // moment later. Until that size rests, the window is as large as the
+    // display, and a fit would keep it so.
+    let restoring = wasFull.current;
+    wasFull.current = false;
+    if (!restoring) fit(ratio);
     let timer = 0;
     const settle = () => {
       window.clearTimeout(timer);
       timer = 0;
+      restoring = false;
       fit(ratio);
     };
     const onResize = () => {
@@ -34,7 +42,7 @@ export function useWindowShape(ratio: number | null, fullScreen: boolean) {
       timer = window.setTimeout(settle, REST_MS);
     };
     const onPointer = (event: PointerEvent) => {
-      if (timer !== 0 && event.buttons === 0) settle();
+      if (timer !== 0 && !restoring && event.buttons === 0) settle();
     };
     window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onPointer);
