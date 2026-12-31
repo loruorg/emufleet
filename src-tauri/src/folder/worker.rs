@@ -1,6 +1,7 @@
 //! Keeps one emulator and its folder the same while the emulator runs: one
 //! thread that sleeps until a side changes.
 
+use super::flush::{self, Flush, Fresh};
 use super::guest::{self, RESERVE};
 use super::host::{self, Unreadable};
 use super::names;
@@ -42,6 +43,10 @@ const UNWATCHED: Duration = Duration::from_secs(10);
 const MAX_STILLBORN: usize = 3;
 const AGAIN: Duration = Duration::from_millis(700);
 const LONGEST_AGAIN: Duration = Duration::from_secs(12);
+/// How long the folder is calm before the record is written.
+const CALM: Duration = Duration::from_secs(2);
+/// How often it is written during a long copy.
+const LONG_COPY: Duration = Duration::from_secs(30);
 const RETRY: Duration = Duration::from_secs(30);
 const LONGEST_RETRY: Duration = Duration::from_secs(600);
 
@@ -95,14 +100,18 @@ pub struct Worker {
   answer: Option<Answer>,
   /// Both sides knew the last common state when this round began.
   pub(super) trusted: bool,
-  /// Files that the record calls known since the last commit. They may not be
-  /// on the disk of the computer yet.
-  pub(super) fresh: Vec<(String, PathBuf)>,
-  /// The same for Android.
-  pub(super) unsettled: bool,
+  /// Files that the record calls known since the last flush began.
+  pub(super) fresh: Fresh,
+  flush: Option<Flush>,
+  /// The record in memory has more than the last flush.
+  unwritten: bool,
+  /// When the record changed last, and when the last flush began.
+  changed_at: Instant,
+  flushed_at: Instant,
+  /// The mark in Android that belongs to the record in memory. `None` with a
+  /// new connection, when only the record on the disk counts.
+  current: Option<String>,
   pub(super) progress: Option<Progress>,
-  pub(super) committed: Instant,
-  dirty: bool,
   /// The last trouble in the log, so that it is there once.
   trouble: String,
 }
@@ -134,10 +143,12 @@ impl Worker {
       answer: None,
       trusted: false,
       fresh: Vec::new(),
-      unsettled: false,
+      flush: None,
+      unwritten: false,
+      changed_at: Instant::now(),
+      flushed_at: Instant::now(),
+      current: None,
       progress: None,
-      committed: Instant::now(),
-      dirty: false,
       trouble: String::new(),
     }
   }
@@ -149,11 +160,12 @@ impl Worker {
       while self.link.runs() {
         self.link.settle();
         let Some(path) = self.link.path() else {
+          self.end_flush();
           manager::detach(&self.record_file);
           break;
         };
         if self.link.rest.is_asked() {
-          self.session = None;
+          self.hang_up(&mut record);
           self.link.rest.answer();
           self.wait(Instant::now() + LOOK);
           self.due = Instant::now();
@@ -163,26 +175,33 @@ impl Worker {
           self.wait(Instant::now() + LOOK);
           continue;
         }
+        if let Some(known) = &mut record
+          && let Err(e) = self.collect_flush(known)
+        {
+          self.waits_for(&e);
+          self.hang_up(&mut record);
+          self.look_again(LOOK);
+        }
         if Instant::now() < self.due {
+          if let Some(record) = &record
+            && self.changed_at.elapsed() >= CALM
+          {
+            self.write_down(record);
+          }
           self.wait(self.due);
           continue;
         }
         self.due = Instant::now() + SAFETY;
         if let Err(e) = self.round(&path, &mut record) {
-          let trouble = e.to_string();
-          // A stop, a pause and a change of the setting end a round, too.
-          if self.link.go_on().is_ok() && trouble != self.trouble {
-            log::info!("the folder of {} waits: {trouble}", self.link.device_id());
-            self.trouble = trouble;
-          }
+          self.waits_for(&e);
           if self.progress.take().is_some() {
             self.show(Status::Idle);
           }
-          self.session = None;
+          self.hang_up(&mut record);
           self.due = Instant::now() + LOOK;
         }
       }
-      self.session = None;
+      self.hang_up(&mut record);
       if manager::leave(&self.link, &self.signals) {
         self.link.rest.answer();
         return;
@@ -190,6 +209,123 @@ impl Worker {
       record = Record::load(&self.record_file);
       self.due = Instant::now();
     }
+  }
+
+  /// Say once in the log what holds the folder up. A stop, a pause and a change
+  /// of the setting end a round, too.
+  fn waits_for(&mut self, error: &io::Error) {
+    let trouble = error.to_string();
+    if self.link.go_on().is_ok() && trouble != self.trouble {
+      log::info!("the folder of {} waits: {trouble}", self.link.device_id());
+      self.trouble = trouble;
+    }
+  }
+
+  /// Close all connections. What the record in memory has beyond the one on
+  /// the disk is not proven any more: Android may come back as it was before.
+  fn hang_up(&mut self, record: &mut Option<Record>) {
+    self.session = None;
+    self.current = None;
+    if let Some(flush) = self.flush.take() {
+      flush.hang_up();
+    }
+    *record = Record::load(&self.record_file);
+    self.fresh.clear();
+    self.unwritten = false;
+  }
+
+  /// End the flush, so that it does not write to the record after this. The
+  /// next one has its files again.
+  fn end_flush(&mut self) {
+    if let Some(flush) = self.flush.take() {
+      let ended = flush.cancel();
+      self.fresh.extend(ended.fresh);
+      if ended.mark.is_some() {
+        self.current = ended.mark;
+      }
+    }
+  }
+
+  /// Change the record on the disk at once, and the one in memory with it. The
+  /// one in memory must not go to the disk like this: it runs ahead.
+  pub(super) fn amend(&mut self, record: &mut Record, change: impl Fn(&mut Record)) -> Io<()> {
+    self.end_flush();
+    change(record);
+    self.note_change();
+    match Record::load(&self.record_file) {
+      Some(mut written) => {
+        change(&mut written);
+        written.save(&self.record_file).map_err(io::Error::other)
+      }
+      None => Ok(()),
+    }
+  }
+
+  pub(super) fn note_change(&mut self) {
+    self.unwritten = true;
+    self.changed_at = Instant::now();
+  }
+
+  /// Begin to write the record down, when there is something new in it.
+  fn write_down(&mut self, record: &Record) {
+    if !self.unwritten || self.flush.is_some() || self.current.is_none() {
+      return;
+    }
+    self.start_flush(record);
+  }
+
+  fn start_flush(&mut self, record: &Record) {
+    let job = flush::Job {
+      link: self.link.clone(),
+      serial: self.serial.clone(),
+      record: record.clone(),
+      file: self.record_file.clone(),
+      owner: owner_of(&record.path),
+      from: self.current.as_ref().unwrap_or(&record.mark).clone(),
+      fresh: std::mem::take(&mut self.fresh),
+      done: self.sender.clone(),
+    };
+    self.flushed_at = Instant::now();
+    match Flush::start(job) {
+      Ok(flush) => {
+        self.flush = Some(flush);
+        self.unwritten = false;
+      }
+      Err(e) => log::warn!("the record of a folder cannot be written: {e}"),
+    }
+  }
+
+  /// Take over what a flush has done.
+  fn collect_flush(&mut self, record: &mut Record) -> Io<()> {
+    let Some(flush) = self.flush.take_if(|flush| flush.is_done()) else {
+      return Ok(());
+    };
+    let mark = flush.mark().to_string();
+    self.fresh.extend(flush.finish()?);
+    record.mark.clone_from(&mark);
+    self.current = Some(mark);
+    Ok(())
+  }
+
+  /// The same in the middle of a long copy.
+  pub(super) fn flush_now_and_then(&mut self, record: &mut Record) -> Io<()> {
+    self.collect_flush(record)?;
+    if self.trusted && self.flush.is_none() && self.flushed_at.elapsed() >= LONG_COPY {
+      self.start_flush(record);
+    }
+    Ok(())
+  }
+
+  /// Android has the mark of the state that the record has.
+  pub(super) fn is_ours(&self, mark: &str, record: &Record) -> bool {
+    self
+      .flush
+      .as_ref()
+      .is_some_and(|flush| flush.mark() == mark)
+      || self.current.as_deref().map_or_else(
+        || !record.mark.is_empty() && record.mark == mark,
+        |current| current == mark,
+      )
   }
 
   /// Sleep until `until`, or until something happens.
@@ -226,6 +362,8 @@ impl Worker {
         self.due = self.due.min(soon);
       }
       Signal::Wake => self.due = Instant::now(),
+      // The loop collects it.
+      Signal::Flushed => {}
       Signal::Answer(answer) => {
         self.answer = Some(answer);
         self.later.clear();
@@ -252,12 +390,12 @@ impl Worker {
       if let Some(old) = record.as_mut() {
         self.clear_out(old)?;
       }
+      self.end_flush();
       record::remove(&self.record_file);
-      *record = None;
+      self.hang_up(record);
       self.seen = Seen::default();
       self.unread.clear();
       self.host_watch = None;
-      self.session = None;
       self.connect()?;
     }
 
@@ -309,7 +447,9 @@ impl Worker {
     self.watch_staying(record, &computer, &android, mark.is_none());
     let mut trust = Trust {
       computer: record.identity == identity,
-      android: mark.is_some_and(|(mark, _)| mark == record.mark),
+      android: mark
+        .as_ref()
+        .is_some_and(|(mark, _)| self.is_ours(mark, record)),
     };
 
     if plan::is_suddenly_empty(&computer, record) {
@@ -317,8 +457,7 @@ impl Worker {
         None => {
           if !record.emptied {
             // Before anything else comes into the folder.
-            record.doubt_empty();
-            record.save(&self.record_file).map_err(io::Error::other)?;
+            self.amend(record, Record::doubt_empty)?;
           }
           self.show(Status::Empty);
           return Ok(());
@@ -336,11 +475,11 @@ impl Worker {
         }
       }
       record.emptied = false;
-      self.dirty = true;
+      self.note_change();
     } else if !computer.files.is_empty() && (record.emptied || record.empty_on_purpose) {
       record.emptied = false;
       record.empty_on_purpose = false;
-      self.dirty = true;
+      self.note_change();
     }
     self.trusted = trust.computer && trust.android;
 
@@ -401,7 +540,7 @@ impl Worker {
         Status::Staying { .. } => staying_names(record).into_iter().collect(),
         _ => BTreeSet::new(),
       };
-      self.dirty |= !known.is_empty();
+      self.note_change();
       record.told.extend(known);
     }
     if !self.trusted {
@@ -427,13 +566,14 @@ impl Worker {
     }
     // Without trust, a part of the work that waits needs the doubt again in
     // the next round. A new mark would end it.
-    let whole = self.trusted || !waits;
-    if !quiet || !trust.android {
-      self.commit(record, path, whole)?;
-    } else if self.dirty {
-      self.dirty = false;
-      if let Err(e) = record.save(&self.record_file) {
-        log::warn!("{e}");
+    if self.trusted || !waits {
+      if !trust.android {
+        // From here on the record in memory is what Android has.
+        self.end_flush();
+        self.current = Some(self.write_mark(path)?);
+        self.note_change();
+      } else if self.current.is_none() {
+        self.current = mark.map(|(mark, _)| mark);
       }
     }
 
@@ -550,33 +690,7 @@ impl Worker {
     })
   }
 
-  /// Write the common state down. First, all that it calls known goes to the
-  /// disks of both sides: a file that a power cut or a killed emulator empties
-  /// or takes away must not look like a change or a deletion of the user. Then
-  /// Android gets the new mark, and then the record. When EmuFleet is killed in
-  /// between, the marks differ and nothing is deleted at the next start.
-  ///
-  /// Without `whole` the mark stays, and with it the doubt.
-  pub(super) fn commit(&mut self, record: &mut Record, path: &str, whole: bool) -> Io<()> {
-    let fresh = std::mem::take(&mut self.fresh);
-    let paths: Vec<PathBuf> = fresh.iter().map(|(_, path)| path.clone()).collect();
-    for ((key, _), durable) in fresh.iter().zip(host::make_durable(&paths)) {
-      if !durable {
-        record.files.remove(key);
-      }
-    }
-    if self.unsettled {
-      guest::settle(&self.serial, &|| self.link.go_on())?;
-      self.unsettled = false;
-    }
-    if whole {
-      record.mark = self.write_mark(path)?;
-    }
-    self.committed = Instant::now();
-    self.dirty = false;
-    record.save(&self.record_file).map_err(io::Error::other)
-  }
-
+  /// Give Android a mark for the state that is in memory only.
   fn write_mark(&mut self, path: &str) -> Io<String> {
     let mark = uuid::Uuid::new_v4().simple().to_string();
     let text = format!("{mark} {}\n", owner_of(path));
@@ -611,7 +725,9 @@ impl Worker {
             .get(key)
             .is_some_and(|entry| entry.stat() == staying.version))
     });
-    self.dirty |= record.staying.len() != before;
+    if record.staying.len() != before {
+      self.note_change();
+    }
   }
 
   fn watch_computer(&mut self, root: &Path, identity: &str) {
@@ -808,7 +924,7 @@ impl Worker {
       .collect();
     if dirs != record.dirs {
       record.dirs = dirs;
-      self.dirty = true;
+      self.note_change();
     }
   }
 
@@ -959,7 +1075,7 @@ pub fn now() -> i64 {
 
 /// Which folder a mark in Android is for. The path itself could name the
 /// user, and each app can read the mark.
-fn owner_of(path: &str) -> String {
+pub(super) fn owner_of(path: &str) -> String {
   short_digest(path)
 }
 

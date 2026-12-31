@@ -22,11 +22,12 @@
 //!   Android for some weeks ([`guest::put_away`]). A copy in Android is removed
 //!   at once only while its original is here. And the record calls a file known
 //!   only when both sides have it on their disk, so an emulator that is killed
-//!   or a power cut never looks like a deletion ([`worker`], `commit`).
+//!   or a power cut never looks like a deletion ([`flush`]).
 //! - Half a file is seen. On both sides a file has a hidden name until it is
 //!   whole, and a rename gives it its own.
 
 mod allowed;
+mod flush;
 mod guest;
 mod host;
 mod link;
