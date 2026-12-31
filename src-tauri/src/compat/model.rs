@@ -90,7 +90,11 @@ pub enum FailureKind {
   Network,
   DiskSpace,
   Cancelled,
+  /// The files of the app are gone.
   NotFound,
+  FolderMissing,
+  DeviceMissing,
+  RouteMissing,
   Other,
 }
 
@@ -203,6 +207,17 @@ pub enum Outcome {
 pub struct Added {
   pub app: App,
   pub outcome: Outcome,
+}
+
+/// Something that went wrong while nobody waited for an answer.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+  /// The entry, when there is one.
+  pub app_id: Option<String>,
+  /// The name of the app or of the file.
+  pub name: String,
+  pub failure: Failure,
 }
 
 /// The files of one drop, by app.

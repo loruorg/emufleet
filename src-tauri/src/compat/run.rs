@@ -1,12 +1,13 @@
 //! Open and close an app, follow it while it runs, and change its options.
 
+use super::apk;
 use super::calls::{self, Ended, Event, Start};
 use super::driver::{Driver, Events};
 use super::engine::{Engine, blocking};
-use super::host::OnDevice;
+use super::host::{Change, OnDevice};
 use super::library::{Found, now};
-use super::live::{Closing, End, Opening};
-use super::model::{App, Failure, FailureKind, Network, Options, Target, Theme};
+use super::live::{Closing, End, Opening, RunsWith};
+use super::model::{App, Failure, FailureKind, Network, Options, Problem, Target, Theme};
 use super::route;
 use crate::capture::history::{self, CaptureEntry};
 use crate::capture::{self, NamePlan};
@@ -20,8 +21,10 @@ use std::time::Duration;
 /// An app that draws nothing this long after its start still counts as
 /// running. Its window is there.
 const SHOWN_AFTER: Duration = Duration::from_secs(5);
-/// BareAPK gives an app 3 seconds to save and stops it after 5.
-const CLOSE_LIMIT: Duration = Duration::from_secs(10);
+/// How long a request waits for an app that is closing.
+const CLOSE_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+/// The event of an end comes together with the answer of a stop.
+const LAST_EVENT: Duration = Duration::from_secs(2);
 /// Log lines kept for the report of a crash.
 const LOG_LINES: usize = 80;
 
@@ -70,7 +73,11 @@ impl Engine {
   pub async fn open(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
     loop {
       let found = self.library.find(id)?;
-      match self.live.open(id, found.entry.options.clone()) {
+      let runs_with = RunsWith {
+        options: found.entry.options.clone(),
+        version_code: found.package.version_code,
+      };
+      match self.live.open(id, runs_with) {
         Opening::Under => return Ok(()),
         Opening::Front(session) => {
           let driver = self.running_driver().ok_or_else(calls::gone)?;
@@ -253,14 +260,24 @@ impl Engine {
     Some(calls::gone().detail(driver.last_words()))
   }
 
-  /// A person dropped an app on the window of another one.
+  /// A person dropped an app on the window of another one. Nobody waits for
+  /// the answer, so a failure goes to the main window.
   async fn open_dropped(self: &Arc<Self>, path: PathBuf) {
-    let opened = match self.take_in(vec![path]).await {
-      Ok(added) => self.open(&added.app.id).await,
-      Err(failure) => Err(failure),
+    let file = apk::file_name(&path);
+    let (app_id, name, failure) = match self.take_in(vec![path]).await {
+      Err(failure) => (None, file, failure),
+      Ok(added) => match self.open(&added.app.id).await {
+        Err(failure) => (Some(added.app.id), added.app.name, failure),
+        Ok(()) => return,
+      },
     };
-    if let Err(failure) = opened {
-      log::warn!("could not open an app that was dropped on a window: {failure}");
+    log::warn!("could not open an app that was dropped on a window: {failure}");
+    if let Some(host) = self.host() {
+      host.tell(Change::Problem(Problem {
+        app_id,
+        name,
+        failure,
+      }));
     }
   }
 
@@ -334,10 +351,13 @@ impl Engine {
         engine.tell(&id);
       }
       engine.discard_old_versions(&package).await;
+      engine.prepare_once(&package).await;
     });
   }
 
-  /// Close an app and wait until it is gone. It has 3 seconds to save.
+  /// Close an app. It has 3 seconds to save, and this waits until it is gone.
+  /// An app that BareAPK is still starting stays "closing" until that start
+  /// has an answer: only then nobody uses its data any more.
   pub async fn close(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
     let found = self.library.find(id)?;
     let Closing::Stop { attempt, session } = self.live.close(id) else {
@@ -346,18 +366,19 @@ impl Engine {
     self.tell(id);
     let is_elsewhere = matches!(found.entry.options.target, Target::Device { .. });
     match (session, self.running_driver()) {
-      (Some(session), Some(driver)) => match calls::stop(&driver, &session).await {
-        Err(failure) if failure.kind != FailureKind::NotFound => return Err(failure),
-        // It is gone, and its last event is on the way.
-        _ => _ = self.live.gone(id, Duration::from_secs(2)).await,
-      },
+      (Some(session), Some(driver)) => {
+        match calls::stop(&driver, &session).await {
+          Err(failure) if failure.kind != FailureKind::NotFound => return Err(failure),
+          // It is gone, and its last event is on the way.
+          _ => _ = self.live.gone(id, LAST_EVENT).await,
+        }
+        self.end(&found, attempt, None);
+        self.live.gone(id, LAST_EVENT).await;
+      }
       // The emulator goes on, and nobody waits for the app on it.
-      (None, _) if is_elsewhere => {}
+      (None, _) if is_elsewhere => self.end(&found, attempt, None),
       _ => _ = self.live.gone(id, CLOSE_LIMIT).await,
     }
-    self.end(&found, attempt, None);
-    // Somebody else can be at the end of it right now.
-    self.live.gone(id, Duration::from_secs(2)).await;
     Ok(())
   }
 
@@ -379,11 +400,18 @@ impl Engine {
   }
 
   async fn change_running(&self, id: &str, options: &Options) {
-    let (Some((attempt, session)), Some(driver), Some(runs_with)) = (
+    let (
+      Some((attempt, session)),
+      Some(driver),
+      Some(RunsWith {
+        options: runs_with, ..
+      }),
+    ) = (
       self.live.session(id),
       self.running_driver(),
-      self.live.options(id),
-    ) else {
+      self.live.runs_with(id),
+    )
+    else {
       return;
     };
     if options.theme != runs_with.theme && options.theme != Theme::System {
@@ -425,7 +453,7 @@ impl Engine {
     self.library.find(id)?;
     match (self.running_driver(), self.live.session(id)) {
       (Some(driver), Some((_, session))) => Ok((driver, session)),
-      _ => Err(Failure::not_found("The app is not open. Open it first.")),
+      _ => Err(Failure::other("The app is not open. Open it first.")),
     }
   }
 
@@ -479,8 +507,16 @@ fn check_folder(folder: Option<&str>) -> Result<(), Failure> {
     return Ok(());
   };
   let path = Path::new(folder);
-  if path.is_absolute() && path.is_dir() {
-    return Ok(());
+  if !path.is_dir() {
+    return Err(
+      Failure::new(
+        FailureKind::FolderMissing,
+        "The folder of this app is not there. Choose another one.",
+      )
+      .detail(folder),
+    );
   }
-  Err(Failure::not_found("The folder of this app is not there. Choose another one.").detail(folder))
+  crate::folder::check(path)
+    .map(drop)
+    .map_err(|refusal| Failure::other(refusal).detail(folder))
 }

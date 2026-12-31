@@ -57,6 +57,7 @@ fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
   .expect("link");
   let program = Program {
     path: folder("EMUFLEET_TEST_BAREAPK"),
+    version: "0.1.0".to_string(),
     arguments: Vec::new(),
   };
   (
@@ -353,7 +354,7 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
 
   for session in sessions() {
     let killed = std::process::Command::new("kill")
-      .args(["-SEGV", &session.to_string()])
+      .args(["-KILL", &session.to_string()])
       .status();
     assert!(killed.is_ok_and(|status| status.success()));
   }
@@ -432,11 +433,11 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
     .await
     .expect("picture");
   assert!(has("/first"), "the page did not come through the route");
-  let target = proxy.last_target().expect("target");
-  assert!(
-    target.starts_with("hello.test"),
-    "the name was looked up here: {target}"
-  );
+  // An address would mean that the name was looked up around the route.
+  let page = format!("hello.test:{port}");
+  let targets = proxy.targets();
+  println!("the route carried {targets:?}");
+  assert!(targets.contains(&page), "the page is not among them");
 
   // A running app changes at once, and each change closes the way before it.
   assert!(!network(&app.id, Network::Off).await.needs_restart);
@@ -448,6 +449,7 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   assert!(!network(&app.id, route(&good)).await.needs_restart);
   visit(&app.id, "/again").await;
   assert!(has("/again"), "the route did not come back");
+  println!("in the end the route carried {:?}", proxy.targets());
   engine.close(&app.id).await.expect("close");
   engine.shut_down();
 }

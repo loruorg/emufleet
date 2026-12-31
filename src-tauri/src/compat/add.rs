@@ -39,8 +39,9 @@ impl Engine {
         file_name(missing)
       )));
     }
-    let _one_at_a_time = self.adding.lock().await;
+    // Before the lock: a file that takes long to read holds nobody up.
     let facts = self.facts(&files).await?;
+    let _one_at_a_time = self.adding.lock().await;
     let known = self.library.package(&facts.package);
     if let Some(known) = &known {
       let has_files = self
@@ -56,6 +57,7 @@ impl Engine {
       if facts.version_code == known.version_code && has_files {
         return self.added(&facts.package, Outcome::Exists);
       }
+      self.check_maker(known, &facts).await?;
     }
 
     let (package, version_code) = (facts.package.clone(), facts.version_code);
@@ -70,6 +72,8 @@ impl Engine {
       version: facts.version,
       version_code,
       files: names,
+      signers: facts.maker.map(|maker| maker.signers),
+      prepared: false,
       copies: if is_new {
         vec![Entry::new(new_entry_id(), Options::default())]
       } else {
@@ -97,7 +101,6 @@ impl Engine {
     if !is_new {
       self.discard_old_versions(&package).await;
     }
-    self.prepare(&package);
     self.added(
       &package,
       if is_new {
@@ -120,6 +123,47 @@ impl Engine {
     })
   }
 
+  /// Refuse a version from somebody else: it would get all data of the app.
+  async fn check_maker(&self, known: &Package, new: &Facts) -> Result<(), Failure> {
+    let was_opened = known
+      .copies
+      .iter()
+      .any(|entry| entry.last_opened_at.is_some());
+    let Some(maker) = &new.maker else {
+      // Nobody can look at a signature before setup, and there is no data.
+      return if was_opened || known.signers.is_some() {
+        Err(calls::setup_needed())
+      } else {
+        Ok(())
+      };
+    };
+    let old = match &known.signers {
+      Some(signers) => Some(signers.clone()),
+      None => self.signers_of(known).await,
+    };
+    let is_same = match &old {
+      Some(old) => maker.may_replace(old),
+      None => !was_opened,
+    };
+    if is_same {
+      return Ok(());
+    }
+    Err(Failure::other(
+      "This app is from another maker than the one you have. Remove that one first.",
+    ))
+  }
+
+  /// Who made the version that is here.
+  async fn signers_of(&self, known: &Package) -> Option<Vec<String>> {
+    let files = self
+      .folders
+      .files(&known.package, known.version_code, &known.files)
+      .ok()?;
+    let driver = self.driver().await.ok()?;
+    let maker = calls::inspect(&driver, &files).await.ok()?.maker()?;
+    Some(maker.signers)
+  }
+
   /// What the files are. BareAPK knows best and draws the icon. Before setup
   /// EmuFleet reads them itself.
   async fn facts(&self, files: &[PathBuf]) -> Result<Facts, Failure> {
@@ -130,7 +174,7 @@ impl Engine {
       };
       match read {
         Ok(app) => {
-          let icon = app.icon();
+          let (icon, maker) = (app.icon(), app.maker());
           return Ok(Facts {
             version: if app.version_name.is_empty() {
               app.version_code.to_string()
@@ -141,6 +185,7 @@ impl Engine {
             label: app.label,
             version_code: app.version_code,
             icon,
+            maker,
           });
         }
         Err(failure) if failure.kind == FailureKind::NotAnApp => {
@@ -175,19 +220,19 @@ impl Engine {
           continue;
         }
       };
-      let icon = app.icon();
-      if app.label != package.label {
-        let name = package.package.clone();
-        let named = Package {
-          label: app.label,
-          ..package.clone()
-        };
-        if let Err(failure) = self.library.put(named) {
-          log::warn!("could not save the name of {name}: {failure}");
+      let signers = app.maker().map(|maker| maker.signers);
+      if app.label != package.label || signers != package.signers {
+        let name = &package.package;
+        let described =
+          self
+            .library
+            .describe(name, package.version_code, &app.label, signers.as_deref());
+        if let Err(failure) = described {
+          log::warn!("could not save what {name} is: {failure}");
         }
-        self.tell_all(&name);
+        self.tell_all(name);
       }
-      if let Some(png) = icon {
+      if let Some(png) = app.icon() {
         self.set_icon(&package.package, package.version_code, &png);
       }
     }
@@ -253,27 +298,21 @@ impl Engine {
 
   async fn remove_now(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
     self.close(id).await?;
+    if self.live.state(id) != AppState::Stopped {
+      return Err(Failure::other(
+        "The app is still closing. Try again in a moment.",
+      ));
+    }
     let _no_add = self.adding.lock().await;
-    let package = self.library.find(id)?.package.package;
-    {
-      let (folders, package, id) = (self.folders.clone(), package.clone(), id.to_string());
-      blocking(move || folders.discard_data(&package, &id)).await??;
+    let package = self.library.begin_removal(id)?.package.package;
+    if let Err(failure) = self.discard_data(&package, id).await {
+      if let Err(error) = self.library.cancel_removal(id) {
+        log::warn!("a removal that did not work stays in the list: {error}");
+      }
+      return Err(failure);
     }
     self.library.remove(id)?;
     self.forget_size(id);
-    {
-      let (folders, package, id) = (self.folders.clone(), package.clone(), id.to_string());
-      tauri::async_runtime::spawn(async move {
-        for wait in LOOK_AGAIN {
-          tokio::time::sleep(wait).await;
-          let (folders, package, id) = (folders.clone(), package.clone(), id.clone());
-          let discarded = blocking(move || folders.discard_data(&package, &id)).await;
-          if let Err(error) | Ok(Err(error)) = discarded {
-            log::warn!("could not remove the last data of an app: {error}");
-          }
-        }
-      });
-    }
     if self.library.package(&package).is_none() {
       self.forget_icon(&package);
       self.discard_versions(&package, None).await;
@@ -281,6 +320,41 @@ impl Engine {
     if let Some(host) = self.host() {
       host.tell(Change::Removed(id.to_string()));
     }
+    let (engine, id) = (self.clone(), id.to_string());
+    tauri::async_runtime::spawn(async move {
+      for wait in LOOK_AGAIN {
+        tokio::time::sleep(wait).await;
+        if let Err(error) = engine.discard_data(&package, &id).await {
+          log::warn!("could not remove the last data of an app: {error}");
+          return;
+        }
+      }
+      engine.library.is_removed(&id);
+    });
     Ok(())
+  }
+
+  async fn discard_data(&self, package: &str, id: &str) -> Result<(), Failure> {
+    let (folders, package, id) = (self.folders.clone(), package.to_string(), id.to_string());
+    blocking(move || folders.discard_data(&package, &id)).await?
+  }
+
+  /// Finish the removals that a quit or a crash cut off.
+  pub(super) async fn finish_removals(&self) {
+    let _no_add = self.adding.lock().await;
+    for removing in self.library.removing() {
+      let gone = self.discard_data(&removing.package, &removing.id).await;
+      if let Err(failure) = gone.and_then(|()| self.library.remove(&removing.id)) {
+        log::warn!("a removed app still has data: {failure}");
+        continue;
+      }
+      self.library.is_removed(&removing.id);
+      if self.library.package(&removing.package).is_none() {
+        self.discard_versions(&removing.package, None).await;
+      }
+      if let Some(host) = self.host() {
+        host.tell(Change::Removed(removing.id));
+      }
+    }
   }
 }

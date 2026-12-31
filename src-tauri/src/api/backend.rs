@@ -95,7 +95,8 @@ fn status_for_kind(kind: &str) -> u16 {
   match kind {
     "notFound" | "not_found" => 404,
     "notRunning" | "running" | "readOnly" | "wrongState" | "wrongDevice" | "busy"
-    | "deviceUnreachable" | "assigned" | "setup_needed" | "missing_abi" | "cancelled" => 409,
+    | "deviceUnreachable" | "assigned" | "setup_needed" | "missing_abi" | "cancelled"
+    | "folder_missing" | "device_missing" | "route_missing" => 409,
     "rejected" | "invalid" | "invalidCoordinate" | "invalidOptions" | "invalidSentence"
     | "not_an_app" => 400,
     "noSdk" | "unreachable" | "network" => 503,

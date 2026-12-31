@@ -1,12 +1,12 @@
-//! Makes the first start of an app as fast as the next ones.
+//! Makes the later starts of an app fast.
 //!
 //! `bareapk prepare` runs an app without a window and a network and keeps
-//! what a start needs. It happens in the background, for one app at a time
-//! and with a low priority. Nothing waits for it: an app that is opened
-//! meanwhile starts at once.
+//! what a start needs. An app never runs before a person or an agent has
+//! opened it, so this comes after the first close of each version. It happens
+//! in the background, for one app at a time and with a low priority. Nothing
+//! waits for it: an app that is opened meanwhile starts at once.
 
 use super::engine::{Engine, blocking, lock};
-use super::library::Package;
 use super::model::AppState;
 use super::program::Program;
 use crate::runtime::proc::{kill_and_reap, user_command};
@@ -64,50 +64,49 @@ fn command(program: &Program, data: &Path, files: &[PathBuf]) -> Command {
 }
 
 impl Engine {
-  /// Prepare an app that is new or has a new version.
-  pub(super) fn prepare(self: &Arc<Self>, package: &str) {
-    let (engine, name) = (self.clone(), package.to_string());
-    tauri::async_runtime::spawn(async move {
-      let _turn = engine.preparer.turn.lock().await;
-      // It can be gone by now, and an app that is open prepares itself.
-      let Some(package) = engine.library.package(&name) else {
-        return;
-      };
-      let is_open = |package: &Package| {
-        let mut entries = package.copies.iter();
-        entries.any(|entry| engine.live.state(&entry.id) != AppState::Stopped)
-      };
-      if is_open(&package) || !engine.is_ready().await {
-        return;
-      }
-      let Ok(files) = engine
-        .folders
-        .files(&package.package, package.version_code, &package.files)
-      else {
-        return;
-      };
-      let worker = engine.clone();
-      if let Err(failure) = blocking(move || worker.run_prepare(&name, &files)).await {
-        log::warn!("could not prepare an app: {failure}");
-      }
-    });
+  /// Prepare a version that was opened and has closed, once.
+  pub(super) async fn prepare_once(self: &Arc<Self>, name: &str) {
+    let _turn = self.preparer.turn.lock().await;
+    let Some(package) = self.library.package(name) else {
+      return;
+    };
+    let mut entries = package.copies.iter();
+    let is_open = entries.any(|entry| self.live.state(&entry.id) != AppState::Stopped);
+    let was_opened = package.copies.iter().any(|e| e.last_opened_at.is_some());
+    if package.prepared || is_open || !was_opened || !self.is_ready().await {
+      return;
+    }
+    let Ok(files) = self
+      .folders
+      .files(name, package.version_code, &package.files)
+    else {
+      return;
+    };
+    let (engine, app) = (self.clone(), name.to_string());
+    match blocking(move || engine.run_prepare(&app, &files)).await {
+      // A failure is no reason to try after each close.
+      Ok(true) => self.library.is_prepared(name, package.version_code),
+      Ok(false) => {}
+      Err(failure) => log::warn!("could not prepare {name}: {failure}"),
+    }
   }
 
-  fn run_prepare(&self, name: &str, files: &[PathBuf]) {
+  /// True when it came to an end, good or bad.
+  fn run_prepare(&self, name: &str, files: &[PathBuf]) -> bool {
     let Some(program) = self.programs.find() else {
-      return;
+      return false;
     };
     let began = Instant::now();
     {
       let mut running = lock(&self.preparer.running);
       if self.is_quitting() {
-        return;
+        return false;
       }
       match command(&program, self.folders.root(), files).spawn() {
         Ok(child) => *running = Some(child),
         Err(error) => {
           log::warn!("could not prepare {name}: {error}");
-          return;
+          return true;
         }
       }
     }
@@ -116,21 +115,21 @@ impl Engine {
       let mut running = lock(&self.preparer.running);
       // The quit has taken it.
       let Some(child) = running.as_mut() else {
-        return;
+        return false;
       };
       match child.try_wait() {
         Ok(None) if began.elapsed() < LIMIT => {}
         Ok(Some(status)) if status.success() => {
           log::info!("prepared {name} in {:.1?}", began.elapsed());
           running.take();
-          return;
+          return true;
         }
         // The app opens without it too, only slower the first time.
         ended => {
           log::warn!("{name} was not prepared: {ended:?}");
           kill_and_reap(child);
           running.take();
-          return;
+          return true;
         }
       }
     }

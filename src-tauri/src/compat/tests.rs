@@ -15,6 +15,7 @@ use super::program::{Program, Programs};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -36,57 +37,55 @@ fn png() -> String {
   base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nfake")
 }
 
-/// Not a test: the program that the engine starts in place of BareAPK.
-#[test]
-#[ignore = "the fake driver of the other tests"]
-fn fake_driver() {
-  let arguments: Vec<String> = std::env::args().collect();
-  let Some(at) = arguments.iter().position(|a| a == "--data") else {
-    return;
-  };
-  let data = PathBuf::from(&arguments[at + 1]);
-  let plan =
-    |word: &str| std::fs::read_to_string(data.join("plan")).is_ok_and(|plan| plan.contains(word));
-  let platform = |installed: bool| {
+/// What the fake does is in its file `plan`, as words.
+struct Fake {
+  data: PathBuf,
+  sessions: AtomicU64,
+  setup: Mutex<Option<Value>>,
+}
+
+impl Fake {
+  fn plan(&self, word: &str) -> bool {
+    std::fs::read_to_string(self.data.join("plan")).is_ok_and(|plan| plan.contains(word))
+  }
+
+  fn platform(&self, installed: bool) -> Value {
     let size = (!installed).then_some(1000);
     json!({ "installed": installed, "api": 34, "abis": ["arm64-v8a"], "download_size": size })
-  };
-  if arguments.iter().any(|a| a == "prepare") {
-    std::fs::write(data.join("prepared"), arguments.last().expect("file")).expect("prepared");
-    return;
   }
-  let mut sessions = 0;
-  let mut setup = None;
-  for line in std::io::stdin().lock().lines() {
-    let request: Value = serde_json::from_str(&line.expect("line")).expect("request");
-    let mut seen = std::fs::OpenOptions::new()
-      .create(true)
-      .append(true)
-      .open(data.join("seen"))
-      .expect("seen");
-    writeln!(seen, "{request}").expect("write");
-    let id = &request["id"];
-    let params = &request["params"];
+
+  /// `hold <method>` keeps an answer back until the word is gone.
+  fn answer(&self, request: &Value) {
+    let (id, params) = (&request["id"], &request["params"]);
+    let method = request["method"].as_str().expect("method");
+    // A program reads the file when it is asked, not when it answers.
+    let apk = params["apk"].as_str().filter(|_| method == "inspect");
+    let facts = apk.map(|apk| super::apk::read(&[apk.into()]));
+    while self.plan(&format!("hold {method}")) {
+      std::thread::sleep(Duration::from_millis(5));
+    }
     let good = |result: Value| say(&json!({ "id": id, "result": result }));
     let bad = |kind: &str, message: &str| {
       say(&json!({ "id": id, "error": { "kind": kind, "message": message, "abi": "x86_64" } }));
     };
     let event = |app: &str, event: Value| say(&json!({ "app": app, "event": event }));
-    match request["method"].as_str().expect("method") {
+    match method {
       "version" => good(json!("0.1.0")),
-      "inspect" => match super::apk::read(&[params["apk"].as_str().expect("apk").into()]) {
+      "inspect" if self.plan("no inspect") => bad("not_found", "there is no method like this"),
+      "inspect" => match facts.expect("apk") {
         Ok(facts) => good(json!({
-          "package": facts.package, "label": facts.label, "version_name": "1.5",
-          "version_code": if plan("newer") { 99 } else { facts.version_code },
-          "icon": plan("icon").then(png),
+          "package": facts.package,
+          "label": if self.plan("real name") { "Real Name".to_string() } else { facts.label },
+          "version_name": "1.5",
+          "version_code": if self.plan("newer") { 99 } else { facts.version_code },
+          "icon": self.plan("icon").then(png),
+          "signers": [if self.plan("other maker") { "bb" } else { "aa" }],
+          "lineage": if self.plan("new key of the maker") { json!(["aa"]) } else { json!([]) },
         })),
         Err(failure) => bad("invalid_request", &failure.message),
       },
-      "platform" => good(platform(!plan("no platform"))),
+      "platform" => good(self.platform(!self.plan("no platform"))),
       "setup" => {
-        if plan("slow setup") {
-          setup = Some(id.clone());
-        }
         for step in [
           json!({ "event": "waiting" }),
           json!({ "event": "download", "done": 500, "total": 1000 }),
@@ -94,26 +93,29 @@ fn fake_driver() {
         ] {
           say(&json!({ "request": id, "event": step }));
         }
-        if setup.is_none() {
-          good(platform(true));
+        if self.plan("slow setup") {
+          *self.setup.lock().expect("setup") = Some(id.clone());
+        } else {
+          good(self.platform(true));
         }
       }
       "cancel_setup" => {
-        good(json!({ "cancelled": true }));
-        if let Some(setup) = setup.take() {
+        let running = self.setup.lock().expect("setup").take();
+        good(json!({ "cancelled": running.is_some() }));
+        if let Some(setup) = running {
           let ended = json!({ "kind": "ended", "message": "stopped by the caller" });
           say(&json!({ "id": setup, "error": ended }));
         }
       }
-      "start" if plan("missing abi") => bad("missing_abi", "no libraries for x86_64"),
-      "start" if plan("no start") => bad("ended", "the app has crashed:\njava.lang.Error: early"),
-      "start" if plan("never") => {}
+      "start" if self.plan("missing abi") => bad("missing_abi", "no libraries for x86_64"),
+      "start" if self.plan("no start") => {
+        bad("ended", "the app has crashed:\njava.lang.Error: early");
+      }
       "start" => {
-        sessions += 1;
-        let app = sessions.to_string();
+        let app = (self.sessions.fetch_add(1, Ordering::SeqCst) + 1).to_string();
         // Events can be faster than the answer.
         event(&app, json!({ "event": "started", "package": "x" }));
-        if !plan("late picture") {
+        if !self.plan("late picture") {
           event(&app, json!({ "event": "first_frame", "after_ms": 9 }));
         }
         good(json!({ "id": app, "package": "x" }));
@@ -129,17 +131,13 @@ fn fake_driver() {
         match params["action"].as_str().expect("action") {
           "fake" => event(app, arguments.clone()),
           "die" => std::process::exit(3),
-          "show_window" if plan("no focus") => {
-            bad(
+          "show_window" if self.plan("no focus") => {
+            return bad(
               "unsupported",
               "the system did not give the window the focus",
             );
-            continue;
           }
-          "screenshot" | "icon" => {
-            good(json!({ "png": png() }));
-            continue;
-          }
+          "screenshot" | "icon" => return good(json!({ "png": png() })),
           _ => {}
         }
         good(json!({ "ok": true }));
@@ -147,8 +145,45 @@ fn fake_driver() {
       _ => bad("not_found", "there is no method like this"),
     }
   }
+}
+
+/// Not a test: the program that the engine starts in place of BareAPK.
+#[test]
+#[ignore = "the fake driver of the other tests"]
+fn fake_driver() {
+  let arguments: Vec<String> = std::env::args().collect();
+  let Some(at) = arguments.iter().position(|a| a == "--data") else {
+    return;
+  };
+  let data = PathBuf::from(&arguments[at + 1]);
+  if arguments.iter().any(|a| a == "prepare") {
+    std::fs::write(data.join("prepared"), arguments.last().expect("file")).expect("prepared");
+    return;
+  }
+  let fake = Arc::new(Fake {
+    data,
+    sessions: AtomicU64::new(0),
+    setup: Mutex::default(),
+  });
+  for line in std::io::stdin().lock().lines() {
+    let request: Value = serde_json::from_str(&line.expect("line")).expect("request");
+    let mut seen = std::fs::OpenOptions::new()
+      .create(true)
+      .append(true)
+      .open(fake.data.join("seen"))
+      .expect("seen");
+    writeln!(seen, "{request}").expect("write");
+    let method = request["method"].as_str().expect("method");
+    // Only a held answer needs a thread. The others keep their order.
+    if fake.plan(&format!("hold {method}")) {
+      let fake = fake.clone();
+      std::thread::spawn(move || fake.answer(&request));
+    } else {
+      fake.answer(&request);
+    }
+  }
   // The end of the input: a real driver ends its apps now.
-  std::fs::write(data.join("finished"), "").expect("finished");
+  std::fs::write(fake.data.join("finished"), "").expect("finished");
   std::process::exit(0);
 }
 
@@ -182,6 +217,7 @@ struct Bench {
 fn fake_program() -> Program {
   Program {
     path: std::env::current_exe().expect("exe"),
+    version: "0.1.0".to_string(),
     arguments: [
       "compat::tests::fake_driver",
       "--exact",
@@ -208,6 +244,54 @@ impl Bench {
       folder,
       engine,
       ears,
+    }
+  }
+
+  /// EmuFleet quits and starts again on the same data.
+  fn again(self) -> Self {
+    self.engine.shut_down();
+    // The empty bench that stays behind has nothing to end.
+    let folder = tempfile::tempdir().expect("folder");
+    let engine = Engine::new(
+      Folders::new(folder.path().join("compat")),
+      Programs::Managed(folder.path().join("none")),
+    );
+    let mut old = self;
+    let folder = std::mem::replace(&mut old.folder, folder);
+    old.engine = engine;
+    let data = folder.path().join("compat");
+    let next = Engine::new(Folders::new(data), Programs::Fixed(fake_program()));
+    let ears = Arc::new(Ears::default());
+    next.bind(ears.clone());
+    Self {
+      folder,
+      engine: next,
+      ears,
+    }
+  }
+
+  fn data(&self) -> PathBuf {
+    self.folder.path().join("compat")
+  }
+
+  /// Data that a person would miss.
+  fn save_something(&self, app: &App) -> PathBuf {
+    let file = self.profile(app).join("messages");
+    std::fs::create_dir_all(self.profile(app)).expect("profile");
+    std::fs::write(&file, "Dear all").expect("data");
+    file
+  }
+
+  /// Time for work in the background that must not happen.
+  async fn wait_a_moment(&self) {
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+  }
+
+  async fn asked(&self, method: &str) {
+    let deadline = std::time::Instant::now() + WAIT;
+    while self.seen(method).is_empty() {
+      assert!(std::time::Instant::now() < deadline, "no {method}");
+      tokio::time::sleep(Duration::from_millis(5)).await;
     }
   }
 
@@ -392,23 +476,6 @@ async fn a_window_that_may_not_come_to_the_front_is_no_failure() {
 }
 
 #[tokio::test]
-async fn a_new_app_is_prepared_when_there_are_android_files() {
-  let bench = Bench::new();
-  let prepared = bench.folder.path().join("compat").join("prepared");
-  bench.plan("no platform");
-  bench.added().await;
-  bench.engine.start_setup(true, None).expect("setup");
-  assert_eq!(bench.setup_ends().await, Setup::Done);
-  let deadline = std::time::Instant::now() + WAIT;
-  while !exists(&prepared) {
-    assert!(std::time::Instant::now() < deadline, "not prepared");
-    tokio::time::sleep(Duration::from_millis(10)).await;
-  }
-  let file = std::fs::read_to_string(&prepared).expect("prepared");
-  assert!(file.ends_with("base.apk"), "{file}");
-}
-
-#[tokio::test]
 async fn the_options_reach_the_start_and_the_running_app() {
   let bench = Bench::new();
   let app = bench.added().await;
@@ -422,7 +489,10 @@ async fn the_options_reach_the_start_and_the_running_app() {
     ..Options::default()
   };
   let missing = bench.engine.set_options(&app.id, options.clone()).await;
-  assert_eq!(missing.expect_err("no folder").kind, FailureKind::NotFound);
+  assert_eq!(
+    missing.expect_err("no folder").kind,
+    FailureKind::FolderMissing
+  );
   std::fs::create_dir(&shared).expect("shared");
   bench
     .engine
@@ -479,7 +549,10 @@ async fn a_route_that_is_gone_never_becomes_a_direct_connection() {
     ..Options::default()
   };
   let refused = bench.engine.set_options(&app.id, options.clone()).await;
-  assert_eq!(refused.expect_err("no route").kind, FailureKind::Network);
+  assert_eq!(
+    refused.expect_err("no route").kind,
+    FailureKind::RouteMissing
+  );
   // It was there when it was chosen.
   bench
     .engine
@@ -487,7 +560,7 @@ async fn a_route_that_is_gone_never_becomes_a_direct_connection() {
     .edit(&app.id, |entry| entry.options = options.clone())
     .expect("edit");
   let failure = bench.engine.open(&app.id).await.expect_err("no route");
-  assert_eq!(failure.kind, FailureKind::Network);
+  assert_eq!(failure.kind, FailureKind::RouteMissing);
   assert!(bench.seen("start").is_empty());
   let app = bench.engine.app(&app.id).expect("app");
   assert_eq!((app.state, app.failure), (AppState::Stopped, Some(failure)));
@@ -568,7 +641,7 @@ async fn when_the_driver_dies_no_app_runs_and_the_next_open_works() {
 async fn a_start_that_the_driver_does_not_survive_ends() {
   let bench = Bench::new();
   let app = bench.added().await;
-  bench.plan("never");
+  bench.plan("hold start");
   let opening = {
     let (engine, id) = (bench.engine.clone(), app.id.clone());
     tokio::spawn(async move { engine.open(&id).await })
@@ -908,4 +981,356 @@ async fn quitting_ends_the_apps_and_blames_nobody() {
   assert_eq!(app.failure, None);
   let late = bench.engine.open(&app.id).await.expect_err("too late");
   assert_eq!(late.kind, FailureKind::Cancelled);
+}
+
+#[tokio::test]
+async fn an_app_runs_only_after_somebody_opened_it() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.start_setup(true, None).expect("setup");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  let prepared = bench.data().join("prepared");
+  bench.wait_a_moment().await;
+  assert!(!exists(&prepared), "the app ran before anyone opened it");
+
+  bench.engine.open(&app.id).await.expect("open");
+  bench.engine.close(&app.id).await.expect("close");
+  let deadline = std::time::Instant::now() + WAIT;
+  while !exists(&prepared) {
+    assert!(
+      std::time::Instant::now() < deadline,
+      "not prepared after the first close"
+    );
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  // Once is enough for a version.
+  std::fs::remove_file(&prepared).expect("remove");
+  bench.engine.open(&app.id).await.expect("open");
+  bench.engine.close(&app.id).await.expect("close");
+  bench.wait_a_moment().await;
+  assert!(!exists(&prepared), "prepared twice");
+}
+
+#[tokio::test]
+async fn a_damaged_list_costs_nobody_their_data() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let messages = bench.save_something(&app);
+  let list = bench.data().join("library.json");
+  bench.engine.shut_down();
+  std::fs::write(&list, "{ broken").expect("damage");
+  std::fs::write(bench.data().join("library.json.bak"), "{ broken").expect("damage");
+  let bench = bench.again();
+  let told = bench
+    .engine
+    .apps()
+    .await
+    .expect_err("a word about the list");
+  assert!(told.message.contains("list of apps"), "{told}");
+  // The person goes on, and the next start finds a list that is whole.
+  bench.engine.add(vec![bench.apk()]).await.expect("add");
+  let bench = bench.again();
+  bench.wait_a_moment().await;
+  assert!(exists(&messages), "the data went with the list");
+  let _ = bench.engine.apps().await;
+  let apps = bench.engine.apps().await.expect("apps");
+  assert!(apps.iter().any(|known| known.id == app.id), "{apps:?}");
+}
+
+#[tokio::test]
+async fn a_list_that_is_gone_comes_back_from_its_backup() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench
+    .engine
+    .rename(&app.id, "Work")
+    .expect("a second write");
+  let list = bench.data().join("library.json");
+  bench.engine.shut_down();
+  std::fs::write(&list, "{ broken").expect("damage");
+  // The first start reads the backup and changes nothing.
+  let bench = bench.again();
+  assert!(bench.engine.app(&app.id).is_ok());
+  let bench = bench.again();
+  assert!(
+    bench.engine.app(&app.id).is_ok(),
+    "the second start has no list"
+  );
+}
+
+#[tokio::test]
+async fn an_app_added_during_the_cleanup_stays() {
+  let bench = Bench::new();
+  let stranger = bench
+    .data()
+    .join("profiles")
+    .join("org.other")
+    .join("0123456789ab");
+  bench.added().await;
+  std::fs::create_dir_all(&stranger).expect("a new entry that the list does not know yet");
+  let bench = bench.again();
+  bench.wait_a_moment().await;
+  assert!(exists(&stranger));
+}
+
+#[tokio::test]
+async fn an_app_removed_after_setup_does_not_come_back() {
+  let bench = Bench::new();
+  bench.plan("no platform, no inspect");
+  let app = bench.added().await;
+  bench.plan("no platform, real name, hold inspect");
+  bench.engine.start_setup(true, None).expect("setup");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  let deadline = std::time::Instant::now() + WAIT;
+  while bench.seen("inspect").len() < 2 {
+    assert!(std::time::Instant::now() < deadline, "setup reads the app");
+    tokio::time::sleep(Duration::from_millis(5)).await;
+  }
+  bench.engine.remove(&app.id).await.expect("remove");
+  bench.plan("real name");
+  bench.wait_a_moment().await;
+  assert_eq!(bench.engine.apps().await.expect("apps"), []);
+}
+
+#[tokio::test]
+async fn one_app_never_runs_twice_on_the_same_data() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let messages = bench.save_something(&app);
+  bench.plan("hold start");
+  let opening = {
+    let (engine, id) = (bench.engine.clone(), app.id.clone());
+    tokio::spawn(async move { engine.open(&id).await })
+  };
+  bench.asked("start").await;
+  let _ = bench.engine.close(&app.id).await;
+  assert!(opening.await.expect("join").is_err());
+  assert_eq!(
+    bench.engine.app(&app.id).expect("app").state,
+    AppState::Closing
+  );
+  assert!(
+    bench.engine.remove(&app.id).await.is_err(),
+    "its data is in use"
+  );
+  assert!(exists(&messages));
+  assert!(
+    bench.engine.open(&app.id).await.is_err(),
+    "the first start is not over"
+  );
+  assert_eq!(bench.seen("start").len(), 1);
+
+  bench.plan("");
+  bench
+    .until(&app.id, "the end of the first start", |app| {
+      app.state == AppState::Stopped
+    })
+    .await;
+  assert_eq!(bench.seen("stop").len(), 1);
+  bench.engine.open(&app.id).await.expect("open");
+}
+
+#[tokio::test]
+async fn a_cancel_before_the_download_stops_it() {
+  for _ in 0..4 {
+    let bench = Bench::new();
+    bench.plan("no platform, slow setup, hold platform");
+    bench.engine.start_setup(true, None).expect("setup");
+    bench.asked("platform").await;
+    bench.engine.cancel_setup();
+    bench.plan("no platform, slow setup");
+    assert_eq!(bench.setup_ends().await, Setup::Idle);
+    assert_eq!(bench.seen("setup").len(), 0);
+  }
+}
+
+#[tokio::test]
+async fn an_older_program_runs_until_the_new_one_is_there() {
+  let folder = tempfile::tempdir().expect("folder");
+  let name = format!("bareapk{}", std::env::consts::EXE_SUFFIX);
+  for version in ["0.0.8", "0.0.9"] {
+    std::fs::create_dir_all(folder.path().join(version)).expect("version");
+    std::fs::write(folder.path().join(version).join(&name), "x").expect("program");
+  }
+  let programs = Programs::Managed(folder.path().to_path_buf());
+  let found = programs.find().expect("a program");
+  assert_eq!(found.path, folder.path().join("0.0.9").join(&name));
+  assert!(!programs.is_current());
+  programs.discard_old();
+  assert!(programs.find().is_some(), "the only program is gone");
+
+  let pinned = folder.path().join(&super::program::pins().version);
+  std::fs::create_dir_all(&pinned).expect("version");
+  std::fs::write(pinned.join(&name), "x").expect("program");
+  assert_eq!(programs.find().expect("a program").path, pinned.join(&name));
+  programs.discard_old();
+  assert!(!exists(&folder.path().join("0.0.9")) && exists(&pinned));
+}
+
+#[tokio::test]
+async fn an_update_from_another_maker_is_refused() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.plan("newer, other maker");
+  let refused = bench
+    .engine
+    .add(vec![bench.apk()])
+    .await
+    .expect_err("refused");
+  assert!(refused.message.contains("another maker"), "{refused}");
+  assert_eq!(
+    bench.engine.app(&app.id).expect("app").version_code,
+    app.version_code
+  );
+  // A maker can change the key and says so.
+  bench.plan("newer, other maker, new key of the maker");
+  let updated = bench.engine.add(vec![bench.apk()]).await.expect("update");
+  assert_eq!(updated.outcome, Outcome::Updated);
+}
+
+#[tokio::test]
+async fn no_app_gets_a_disk_the_home_folder_or_the_files_of_emufleet() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let mut refused = vec![
+    crate::paths::config_dir(),
+    crate::paths::config_dir().join("compat"),
+  ];
+  std::fs::create_dir_all(&refused[1]).expect("own");
+  refused.extend(dirs::home_dir().filter(|home| home.is_dir()));
+  if cfg!(unix) {
+    refused.push("/".into());
+  }
+  for folder in refused {
+    let options = Options {
+      folder: Some(folder.to_string_lossy().into_owned()),
+      ..Options::default()
+    };
+    let answer = bench.engine.set_options(&app.id, options).await;
+    assert!(answer.is_err(), "{} was taken", folder.display());
+  }
+}
+
+#[test]
+fn an_archive_full_of_junk_ends_soon() {
+  let folder = tempfile::tempdir().expect("folder");
+  let junk = testing::zip(
+    &folder.path().join("one.zip"),
+    &[("0.apk", &vec![0; 16 << 20])],
+  );
+  let mut one = zip::ZipArchive::new(std::fs::File::open(junk).expect("open")).expect("zip");
+  let path = folder.path().join("junk.apks");
+  let mut out = zip::ZipWriter::new(std::fs::File::create(&path).expect("create"));
+  for number in 0..5000 {
+    let entry = one.by_index_raw(0).expect("entry");
+    out
+      .raw_copy_file_rename(entry, format!("{number}.apk"))
+      .expect("copy");
+  }
+  out.finish().expect("finish");
+  let began = std::time::Instant::now();
+  assert!(super::apk::read(&[path]).is_err());
+  assert!(
+    began.elapsed() < Duration::from_secs(8),
+    "{:?}",
+    began.elapsed()
+  );
+}
+
+#[tokio::test]
+async fn an_update_of_an_open_app_waits_for_its_next_start() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  bench.plan("newer");
+  let updated = bench.engine.add(vec![bench.apk()]).await.expect("update");
+  assert!(updated.app.needs_restart, "the window has the old version");
+  bench.engine.close(&app.id).await.expect("close");
+  bench.engine.open(&app.id).await.expect("open");
+  assert!(!bench.engine.app(&app.id).expect("app").needs_restart);
+}
+
+#[tokio::test]
+async fn a_computer_without_a_program_is_not_supported() {
+  let empty = tempfile::tempdir().expect("folder");
+  let bench = Bench::with(Programs::Managed(empty.path().join("program")));
+  let status = bench.engine.status().await;
+  assert_eq!(status.supported, Programs::pin().is_some());
+}
+
+#[tokio::test]
+async fn what_is_missing_has_a_kind_of_its_own() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let kind = |failure: &Failure| json!(failure)["kind"].clone();
+  let options = |folder: Option<&Path>, network: Network| Options {
+    folder: folder.map(|folder| folder.to_string_lossy().into_owned()),
+    network,
+    ..Options::default()
+  };
+  let away = bench.folder.path().join("usb");
+  std::fs::create_dir(&away).expect("folder");
+  let with_folder = options(Some(&away), Network::Off);
+  bench
+    .engine
+    .set_options(&app.id, with_folder)
+    .await
+    .expect("set");
+  std::fs::remove_dir(&away).expect("the disk is out");
+  let failure = bench.engine.open(&app.id).await.expect_err("no folder");
+  assert_eq!(kind(&failure), "folder_missing");
+  let route = Network::Route {
+    route_id: "gone".into(),
+  };
+  let refused = bench
+    .engine
+    .set_options(&app.id, options(None, route))
+    .await;
+  assert_eq!(kind(&refused.expect_err("no route")), "route_missing");
+}
+
+#[tokio::test]
+async fn a_drop_on_a_window_that_fails_reaches_the_main_window() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  bench.engine.open(&app.id).await.expect("open");
+  let letter = bench.folder.path().join("letter.apk");
+  std::fs::write(&letter, "Dear all").expect("write");
+  let event = json!({ "event": "open_app", "path": letter });
+  bench.fake(&app.id, "fake", event).await;
+  let deadline = std::time::Instant::now() + WAIT;
+  let problem = loop {
+    let heard = bench.ears.heard.lock().expect("ears").clone();
+    let problem = heard.into_iter().find_map(|change| match change {
+      Change::Problem(problem) => Some(problem),
+      _ => None,
+    });
+    if let Some(problem) = problem {
+      break problem;
+    }
+    assert!(std::time::Instant::now() < deadline, "no word about it");
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  };
+  assert_eq!(
+    (problem.app_id.as_deref(), problem.name.as_str()),
+    (None, "letter.apk")
+  );
+  assert_eq!(problem.failure.kind, FailureKind::NotAnApp);
+}
+
+#[tokio::test]
+async fn a_removal_that_was_cut_off_is_finished_at_the_next_start() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let messages = bench.save_something(&app);
+  bench.engine.library.begin_removal(&app.id).expect("begin");
+  let bench = bench.again();
+  let deadline = std::time::Instant::now() + WAIT;
+  while exists(&messages) || bench.engine.app(&app.id).is_ok() {
+    assert!(
+      std::time::Instant::now() < deadline,
+      "the removal is not finished"
+    );
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
 }

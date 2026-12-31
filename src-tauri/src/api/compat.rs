@@ -11,7 +11,7 @@ use super::tools::{
   Effect, ParseError, Tool, args, invalid, object, require_absolute, require_text,
 };
 use crate::compat::engine;
-use crate::compat::model::{Added, App, Network, Options, Target, Theme};
+use crate::compat::model::{Added, App, AppState, Network, Options, Target, Theme};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -385,6 +385,17 @@ async fn app(key: &str) -> Result<App, ApiError> {
   find(&apps, key)
 }
 
+async fn open_app(key: &str) -> Result<App, ApiError> {
+  let app = app(key).await?;
+  if app.state != AppState::Running {
+    return Err(ApiError::conflict(format!(
+      "{} is not open. Call open_computer_app first.",
+      app.name
+    )));
+  }
+  Ok(app)
+}
+
 /// An app without its picture, which is long and says nothing to an agent.
 fn plain(app: App) -> Value {
   let mut value = json!(app);
@@ -425,7 +436,7 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
       to_json(plain(engine.app(&id).map_err(ApiError::from_command)?))
     }
     CompatOp::Control(a) => {
-      let id = app(&a.app_id).await?.id;
+      let id = open_app(&a.app_id).await?.id;
       let arguments = a.arguments.unwrap_or_else(|| json!({}));
       let answer = engine
         .act(&id, &a.action, arguments)
@@ -483,7 +494,7 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
 
 async fn screenshot(a: PictureArgs) -> Result<Outcome, ApiError> {
   let engine = engine();
-  let id = app(&a.app_id).await?.id;
+  let id = open_app(&a.app_id).await?.id;
   let png = engine.picture(&id).await.map_err(ApiError::from_command)?;
   let path = if a.save {
     let saved = engine.save_picture(&id, png.clone()).await;
@@ -512,7 +523,6 @@ async fn screenshot(a: PictureArgs) -> Result<Outcome, ApiError> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::compat::model::AppState;
 
   #[test]
   fn every_name_has_a_tool() {

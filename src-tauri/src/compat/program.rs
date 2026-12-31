@@ -1,23 +1,26 @@
 //! Where the `bareapk` program is, and how EmuFleet gets it.
 //!
-//! A `bareapk` beside EmuFleet's own program comes first, for development and
-//! for packages that bring it. Else EmuFleet downloads the release that
-//! `program.json` pins, checks its SHA-256 and keeps the program in
-//! `<data root>/compat/program/<version>/`.
+//! `program.json` pins one release of BareAPK. A `bareapk` of that version
+//! beside EmuFleet's own program comes first, for development and for
+//! packages that bring it. Else EmuFleet downloads the release, checks its
+//! SHA-256 and keeps the program in `<data root>/compat/program/<version>/`.
+//! After an update of EmuFleet the version from before runs on until the new
+//! one is there.
 
 use super::model::{Failure, FailureKind};
+use crate::runtime::proc::{self, user_command};
 use crate::sdk::installer::{
   self, CancellationToken, downloaded_bytes, is_cancellation, verify_checksum_async,
 };
 use crate::sdk::repository::{Archive, ChecksumKind};
 use crate::sdk::unpack::{swap_into_place, sweep_dir, unique_sibling};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, SystemTime};
 
 const RELEASES: &str = "https://github.com/loruorg/bareapk/releases/download";
 const NAME: &str = if cfg!(windows) {
@@ -27,6 +30,7 @@ const NAME: &str = if cfg!(windows) {
 };
 /// What EmuFleet takes from the archive. The rest is for programmers.
 const WANTED: [&str; 3] = [NAME, "LICENSE", "NOTICE"];
+const VERSION_LIMIT: Duration = Duration::from_secs(15);
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
 /// `program.json`: the pinned release.
@@ -75,6 +79,7 @@ pub fn target() -> Option<&'static str> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Program {
   pub path: PathBuf,
+  pub version: String,
   /// Options before all others. Only tests have some.
   pub arguments: Vec<String>,
 }
@@ -89,24 +94,39 @@ pub enum Programs {
 }
 
 impl Programs {
+  /// The program to use now.
   pub fn find(&self) -> Option<Program> {
     let folder = match self {
       #[cfg(test)]
       Self::Fixed(program) => return Some(program.clone()),
       Self::Managed(folder) => folder,
     };
-    let beside = std::env::current_exe()
-      .ok()
-      .and_then(|exe| Some(exe.parent()?.join(NAME)));
-    let managed = folder.join(&pins().version).join(NAME);
-    [beside, Some(managed)]
-      .into_iter()
-      .flatten()
-      .find(|path| path.is_file())
-      .map(|path| Program {
-        path,
-        arguments: Vec::new(),
-      })
+    current(folder).or_else(|| {
+      // Not the pinned one, but better than none.
+      let mut others = versions(folder);
+      others.sort_by_key(|(order, _)| order.clone());
+      let (_, version) = others.pop()?;
+      Some(managed(folder, &version))
+    })
+  }
+
+  /// The program is the one that this EmuFleet wants.
+  pub fn is_current(&self) -> bool {
+    match self {
+      #[cfg(test)]
+      Self::Fixed(_) => true,
+      Self::Managed(folder) => current(folder).is_some(),
+    }
+  }
+
+  /// Remove the versions that an older EmuFleet used, and their downloads.
+  /// Only while no program runs.
+  pub fn discard_old(&self) {
+    if let Self::Managed(folder) = self
+      && current(folder).is_some()
+    {
+      discard_others(folder, &folder.join(&pins().version));
+    }
   }
 
   /// The archive for this computer.
@@ -156,16 +176,85 @@ impl Programs {
       );
     }
     let installed = folder.join(version);
-    let folder = folder.clone();
     tauri::async_runtime::spawn_blocking(move || {
       unpack(&partial, &installed)?;
       let _ = fs::remove_file(&partial);
-      discard_others(&folder, &installed);
       Ok(())
     })
     .await
     .map_err(|error| Failure::other("Could not unpack the program.").detail(error.to_string()))?
   }
+}
+
+fn managed(folder: &Path, version: &str) -> Program {
+  Program {
+    path: folder.join(version).join(NAME),
+    version: version.to_string(),
+    arguments: Vec::new(),
+  }
+}
+
+/// The pinned version: beside EmuFleet, or managed.
+fn current(folder: &Path) -> Option<Program> {
+  let pinned = &pins().version;
+  let beside = std::env::current_exe()
+    .ok()
+    .and_then(|exe| Some(exe.parent()?.join(NAME)))
+    .filter(|path| path.is_file() && version_of(path).as_ref() == Some(pinned));
+  if let Some(path) = beside {
+    return Some(Program {
+      path,
+      version: pinned.clone(),
+      arguments: Vec::new(),
+    });
+  }
+  let program = managed(folder, pinned);
+  program.path.is_file().then_some(program)
+}
+
+/// The versions that are installed, with a value to sort them by.
+fn versions(folder: &Path) -> Vec<(Vec<u64>, String)> {
+  let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+  entries
+    .filter(|entry| entry.path().join(NAME).is_file())
+    .filter_map(|entry| {
+      let name = entry.file_name().into_string().ok()?;
+      let order = name
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect::<Option<_>>()?;
+      Some((order, name))
+    })
+    .collect()
+}
+
+/// What a program says that it is. It is asked once for each file.
+fn version_of(path: &Path) -> Option<String> {
+  type Known = Mutex<HashMap<PathBuf, (Option<SystemTime>, Option<String>)>>;
+  static KNOWN: OnceLock<Known> = OnceLock::new();
+  let changed = fs::metadata(path).and_then(|meta| meta.modified()).ok();
+  let mut known = KNOWN
+    .get_or_init(Mutex::default)
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner);
+  if let Some((then, version)) = known.get(path)
+    && *then == changed
+  {
+    return version.clone();
+  }
+  let mut command = user_command(path);
+  command.arg("--version");
+  let version = proc::stdout_of(command, VERSION_LIMIT)
+    .and_then(|text| text.split_whitespace().last().map(str::to_string));
+  if version.as_ref() != Some(&pins().version) {
+    log::warn!(
+      "{} is version {version:?}, and this EmuFleet needs {}, so it is not used",
+      path.display(),
+      pins().version
+    );
+  }
+  known.insert(path.to_path_buf(), (changed, version.clone()));
+  version
 }
 
 async fn download(
@@ -278,7 +367,7 @@ fn write(from: &mut impl io::Read, folder: &Path, name: &str) -> io::Result<()> 
   Ok(())
 }
 
-/// Remove the versions that an older EmuFleet used, and their downloads.
+/// Remove everything but the installed version.
 fn discard_others(folder: &Path, installed: &Path) {
   for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
     let path = entry.path();

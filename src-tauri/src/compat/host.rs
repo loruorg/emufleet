@@ -1,7 +1,7 @@
 //! What the engine needs from the rest of EmuFleet: a window to tell, and
 //! the emulators. Tests have their own.
 
-use super::model::{App, Failure, FailureKind, Setup};
+use super::model::{App, Failure, FailureKind, Problem, Setup};
 use crate::adb::install::InstallOptions;
 use crate::commands;
 use crate::device::{DeviceStatus, DeviceStore};
@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const SETUP_EVENT: &str = "compat-setup";
 pub const APP_EVENT: &str = "compat-app";
 pub const REMOVED_EVENT: &str = "compat-app-removed";
+pub const PROBLEM_EVENT: &str = "compat-problem";
 
 /// A device that is starting gets this long. Its own deadline is shorter.
 const BOOT_LIMIT: Duration = Duration::from_secs(240);
@@ -24,6 +25,7 @@ pub enum Change {
   Setup(Setup),
   App(Box<App>),
   Removed(String),
+  Problem(Problem),
 }
 
 /// An app to run on an emulator.
@@ -55,6 +57,7 @@ impl Host for AppHandle {
       Change::Setup(setup) => self.emit(SETUP_EVENT, setup),
       Change::App(app) => self.emit(APP_EVENT, app),
       Change::Removed(id) => self.emit(REMOVED_EVENT, id),
+      Change::Problem(problem) => self.emit(PROBLEM_EVENT, problem),
     };
     if let Err(error) = sent {
       log::warn!("could not tell the windows about an app: {error}");
@@ -162,7 +165,10 @@ async fn boot(handle: &AppHandle, id: &str) -> Result<(), Failure> {
       .get(id)
       .map(|device| (device.status, device.error_message))
       .ok_or_else(|| {
-        Failure::not_found("The emulator for this app is not there any more. Choose another one.")
+        Failure::new(
+          FailureKind::DeviceMissing,
+          "The emulator for this app is not there any more. Choose another one.",
+        )
       })
   };
   let refused = |error: String| Failure::other("The emulator did not start.").detail(error);
