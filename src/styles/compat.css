@@ -33,6 +33,15 @@
   transition: transform var(--dur-state) var(--ease-out);
 }
 
+.app-letter {
+  background: var(--float);
+}
+
+/* On a sheet the float is the surface, so the tile steps down to the ground. */
+[data-slot="dialog-content"] .app-letter {
+  background: var(--ground);
+}
+
 .app-name {
   overflow-wrap: anywhere;
   line-height: 0.9375rem;
@@ -109,6 +118,7 @@ html[data-window-hidden="true"] .app-ring-arc {
 }
 
 .reopen-bar {
+  background: var(--ground);
   animation: reopen-bar 300ms var(--push-ease);
 }
 

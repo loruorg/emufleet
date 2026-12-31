@@ -30,7 +30,7 @@ export function AppIcon({
   return (
     <span
       aria-hidden="true"
-      className={cn("app-icon bg-float lip block", className)}
+      className={cn("app-icon app-letter lip block", className)}
     >
       <svg viewBox="0 0 60 60" aria-hidden="true" className="size-full">
         <text

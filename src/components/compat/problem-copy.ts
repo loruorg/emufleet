@@ -28,6 +28,15 @@ export function problemTitle(
   });
 }
 
+/** The same under the name of the app, where the name would be said twice. */
+export function problemNote(t: TFunction, failure: CompatFailure): string {
+  return t(
+    KNOWN.has(failure.kind)
+      ? `compat.problem.note.${failure.kind}`
+      : "compat.state.failed",
+  );
+}
+
 /** The backend's own sentence, where it says more than the title. */
 export function problemBody(failure: CompatFailure): string | null {
   return failure.kind === "disk_space" || !KNOWN.has(failure.kind)
