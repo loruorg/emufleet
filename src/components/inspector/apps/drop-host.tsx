@@ -158,13 +158,13 @@ export function DropHost() {
     let live = true;
     const handles: Promise<UnlistenFn>[] = [
       listenDrops(TauriEvent.DRAG_ENTER, (event) => {
-        if (!live || isFileDropClaimed()) return;
-        setDragging(true);
+        if (!live) return;
+        setDragging(!isFileDropClaimed());
         if (event.payload?.paths?.length) setPaths(event.payload.paths);
       }),
       listenDrops(TauriEvent.DRAG_OVER, (event) => {
-        if (!live || isFileDropClaimed()) return;
-        setDragging(true);
+        if (!live) return;
+        setDragging(!isFileDropClaimed());
         if (event.payload?.paths?.length) setPaths(event.payload.paths);
       }),
       listenDrops(TauriEvent.DRAG_LEAVE, () => {
