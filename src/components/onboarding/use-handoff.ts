@@ -29,7 +29,7 @@ export function useHandoff(
   glass: React.RefObject<HTMLDivElement | null>,
   content: React.RefObject<HTMLDivElement | null>,
 ): boolean {
-  const { openDevice } = useShell();
+  const { openDevice, refresh, refreshSdk } = useShell();
   const { opened } = useLayerState();
   const reduced = useMotionReduced();
   const [moving, setMoving] = useState(false);
@@ -43,7 +43,10 @@ export function useHandoff(
     if (handled.current === key) return;
     handled.current = key;
     if (!id) {
-      closeSetup();
+      // Another program ran this setup, such as the command line, so the
+      // window has not read yet what is there now. Until it has, the first
+      // run would open again.
+      void Promise.all([refreshSdk(), refresh()]).finally(closeSetup);
       return;
     }
     openDevice(id);
@@ -56,7 +59,17 @@ export function useHandoff(
       setMoving(false);
       closeSetup();
     });
-  }, [ended, opened, id, openDevice, reduced, glass, content]);
+  }, [
+    ended,
+    opened,
+    id,
+    openDevice,
+    refresh,
+    refreshSdk,
+    reduced,
+    glass,
+    content,
+  ]);
 
   return moving;
 }

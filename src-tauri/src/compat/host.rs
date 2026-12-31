@@ -33,11 +33,13 @@ pub enum Change {
 pub struct OnDevice {
   pub device_id: String,
   pub package: String,
-  pub version_code: i64,
   pub files: Vec<PathBuf>,
+  /// When the device got exactly these files, by its own clock.
+  pub installed_at: Option<String>,
 }
 
-pub type Done<'a> = BoxFuture<'a, Result<(), Failure>>;
+/// Answers when the device got the files that it has now.
+pub type Done<'a> = BoxFuture<'a, Result<Option<String>, Failure>>;
 
 pub trait Host: Send + Sync {
   fn tell(&self, change: Change);
@@ -112,13 +114,20 @@ mod wayland {
   }
 }
 
-async fn open_on_device(handle: &AppHandle, app: OnDevice) -> Result<(), Failure> {
+/// When the device got the app that it has. `None` without one.
+async fn installed_at(handle: &AppHandle, id: &str, package: &str) -> Option<String> {
+  let info = commands::adb_package_info(id.to_string(), package.to_string(), handle.state());
+  let info = info.await.ok()?;
+  info.last_update_time.filter(|_| info.installed)
+}
+
+async fn open_on_device(handle: &AppHandle, app: OnDevice) -> Result<Option<String>, Failure> {
   let id = app.device_id;
   boot(handle, &id).await?;
-  let known = commands::adb_package_info(id.clone(), app.package.clone(), handle.state()).await;
-  let has_it = known
-    .is_ok_and(|info| info.installed && info.version_code == u64::try_from(app.version_code).ok());
-  if !has_it {
+  // Two builds can have one version code, and a snapshot can bring an old
+  // build back. The time says which one the device has.
+  let mut now = installed_at(handle, &id, &app.package).await;
+  if now.is_none() || now != app.installed_at {
     let mut files = app
       .files
       .iter()
@@ -151,6 +160,7 @@ async fn open_on_device(handle: &AppHandle, app: OnDevice) -> Result<(), Failure
       };
       return Err(failure.detail(diagnosis.raw));
     }
+    now = installed_at(handle, &id, &app.package).await;
   }
   let launched = commands::launch_package(id, app.package, None, None, handle.state())
     .await
@@ -158,7 +168,7 @@ async fn open_on_device(handle: &AppHandle, app: OnDevice) -> Result<(), Failure
   if !launched.outcome.started {
     return Err(Failure::other(launched.message));
   }
-  Ok(())
+  Ok(now)
 }
 
 /// Have the device running.

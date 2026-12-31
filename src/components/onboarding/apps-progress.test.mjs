@@ -9,6 +9,7 @@ const running = (stage, done, total, rate = null) => ({
   done,
   total,
   rate,
+  offline: false,
 });
 
 test("the bar never goes back from one part to the next", () => {

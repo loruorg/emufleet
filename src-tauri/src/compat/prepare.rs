@@ -2,14 +2,14 @@
 //!
 //! `bareapk prepare` runs an app without a window and a network and keeps
 //! what a start needs. An app never runs before a person or an agent has
-//! opened it, so this comes after the first close of each version. It happens
+//! opened it, so this comes after the first close of each build. It happens
 //! in the background, for one app at a time and with a low priority. Nothing
 //! waits for it: an app that is opened meanwhile starts at once.
 
 use super::engine::{Engine, blocking, lock};
 use super::model::AppState;
 use super::program::Program;
-use crate::runtime::proc::{kill_and_reap, user_command};
+use crate::runtime::proc::{kill_and_reap, user_command, wait_until};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 /// BareAPK needs a minute for each of three runs at most.
 const LIMIT: Duration = Duration::from_secs(200);
+const STOP_LIMIT: Duration = Duration::from_millis(500);
 const LOOK_EVERY: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Default)]
@@ -30,7 +31,8 @@ impl Preparer {
   /// End the run that is under way, for the quit.
   pub fn stop(&self) {
     if let Some(mut child) = lock(&self.running).take() {
-      kill_and_reap(&mut child);
+      let _ = child.kill();
+      let _ = wait_until(&mut child, STOP_LIMIT);
     }
   }
 }
@@ -64,7 +66,7 @@ fn command(program: &Program, data: &Path, files: &[PathBuf]) -> Command {
 }
 
 impl Engine {
-  /// Prepare a version that was opened and has closed, once.
+  /// Prepare a build that was opened and has closed, once.
   pub(super) async fn prepare_once(self: &Arc<Self>, name: &str) {
     let _turn = self.preparer.turn.lock().await;
     let Some(package) = self.library.package(name) else {
@@ -76,16 +78,13 @@ impl Engine {
     if package.prepared || is_open || !was_opened || !self.is_ready().await {
       return;
     }
-    let Ok(files) = self
-      .folders
-      .files(name, package.version_code, &package.files)
-    else {
+    let Ok(files) = self.folders.files(name, package.build(), &package.files) else {
       return;
     };
     let (engine, app) = (self.clone(), name.to_string());
     match blocking(move || engine.run_prepare(&app, &files)).await {
       // A failure is no reason to try after each close.
-      Ok(true) => self.library.is_prepared(name, package.version_code),
+      Ok(true) => self.library.is_prepared(name, package.build()),
       Ok(false) => {}
       Err(failure) => log::warn!("could not prepare {name}: {failure}"),
     }

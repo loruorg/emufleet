@@ -308,6 +308,17 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
     assert_eq!(app.failure.expect("failure").kind, FailureKind::Other);
   }
   while sessions().len() + 8 > before {
+    if Instant::now() > deadline {
+      for session in sessions() {
+        let read = |file: &str| std::fs::read_to_string(format!("/proc/{session}/{file}"));
+        let state = read("status").unwrap_or_default();
+        let state = state
+          .lines()
+          .find(|line| line.starts_with("State"))
+          .unwrap_or("");
+        println!("{session}: {state} {:?}", read("wchan"));
+      }
+    }
     assert!(
       Instant::now() < deadline,
       "{} sessions outlive the driver",
@@ -324,13 +335,20 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
       .iter()
       .all(|app| engine.app(&app.id).is_ok_and(|app| app.failure.is_none()))
   );
+  let flushing = Instant::now();
+  let library = engine.library.clone();
+  tokio::task::spawn_blocking(move || library.flush())
+    .await
+    .expect("flush");
+  println!("the library is written after {:?}", flushing.elapsed());
   let began = Instant::now();
   let quitter = engine.clone();
   tokio::task::spawn_blocking(move || quitter.shut_down())
     .await
     .expect("quit");
   println!("eight apps are closed after {:?}", began.elapsed());
-  assert!(began.elapsed() < Duration::from_secs(6));
+  // The limits of a quit: 6 s for the apps and 2 s for the list.
+  assert!(began.elapsed() < Duration::from_secs(9));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -357,7 +375,7 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   picture(&engine, &app, &out.join("archive.png"))
     .await
     .expect("picture");
-  let same = engine.add(vec![file]).await.expect("the plain APK");
+  let same = engine.add(vec![archive]).await.expect("the archive again");
   assert_eq!(same.outcome, Outcome::Exists);
 
   for session in sessions() {
@@ -496,7 +514,7 @@ fn browser() -> PathBuf {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs BareAPK, its Android files, apps and a display"]
 async fn a_route_carries_an_app_and_nothing_goes_around_it() {
-  let (engine, out) = engine("route");
+  let (engine, _out) = engine("route");
   // Every server is on this computer. Only the proxy knows the name.
   let origin = testing::origin("hello").await;
   let proxy = testing::socks5(Some(testing::Login::new("user", "secret"))).await;
@@ -539,37 +557,47 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   };
 
   let app = add_offline(&engine, &browser()).await.expect("add");
-  network(&app.id, route(&good)).await;
-  engine.open(&app.id).await.expect("open");
-  visit(&app.id, "/first").await;
-  picture(&engine, &app, &out.join("route.png"))
-    .await
-    .expect("picture");
-  assert!(has("/first"), "the page did not come through the route");
-  // An address would mean that the name was looked up around the route.
   let page = format!("hello.test:{port}");
-  let targets = proxy.targets();
-  println!("the route carried {targets:?}");
-  assert!(targets.contains(&page), "the page is not among them");
+  // It starts on the route, or offline and gets the route while it runs. Its
+  // pages have to follow both ways.
+  for (round, start) in [route(&good), Network::Off].into_iter().enumerate() {
+    let path = |name: &str| format!("/{round}-{name}");
+    network(&app.id, start).await;
+    engine.open(&app.id).await.expect("open");
+    if round == 1 {
+      visit(&app.id, &path("early")).await;
+      assert!(
+        !has(&path("early")),
+        "an app that is offline reached a server"
+      );
+      assert!(!network(&app.id, route(&good)).await.needs_restart);
+    }
+    visit(&app.id, &path("first")).await;
+    assert!(
+      has(&path("first")),
+      "the page did not come through the route"
+    );
+    // An address would mean that the name was looked up around the route.
+    assert!(proxy.targets().contains(&page), "{:?}", proxy.targets());
 
-  // A running app changes at once from route to route. Its pages keep what
-  // they started with, so every other change says that it waits.
-  assert!(network(&app.id, Network::Off).await.needs_restart);
-  visit(&app.id, "/offline").await;
-  assert!(!has("/offline"), "an app that is offline reached a server");
-  assert!(!network(&app.id, route(&dead)).await.needs_restart);
-  visit(&app.id, "/dead").await;
-  assert!(!has("/dead"), "a dead route became a direct connection");
-  assert!(!network(&app.id, route(&good)).await.needs_restart);
-  visit(&app.id, "/again").await;
-  picture(&engine, &app, &out.join("again.png"))
-    .await
-    .expect("picture");
-  println!("the origin saw {:?}", origin.seen.lock().expect("seen"));
-  println!("the last targets are {:?}", proxy.targets());
-  assert!(has("/again"), "the route did not come back");
-  println!("in the end the route carried {:?}", proxy.targets());
-  engine.close(&app.id).await.expect("close");
+    assert!(!network(&app.id, Network::Off).await.needs_restart);
+    visit(&app.id, &path("offline")).await;
+    assert!(
+      !has(&path("offline")),
+      "an app that is offline reached a server"
+    );
+    assert!(!network(&app.id, route(&dead)).await.needs_restart);
+    visit(&app.id, &path("dead")).await;
+    assert!(
+      !has(&path("dead")),
+      "a dead route became a direct connection"
+    );
+    assert!(!network(&app.id, route(&good)).await.needs_restart);
+    visit(&app.id, &path("again")).await;
+    assert!(has(&path("again")), "the route did not come back");
+    engine.close(&app.id).await.expect("close");
+  }
+  println!("the route carried {:?}", proxy.targets());
   engine.shut_down();
 }
 
@@ -620,5 +648,60 @@ async fn somebody_else_cannot_update_a_real_app() {
   engine.remove(&app.id).await.expect("remove");
   let added = engine.add(vec![forged]).await.expect("add the forged one");
   assert_eq!(added.outcome, Outcome::Added);
+  engine.shut_down();
+}
+
+/// `EMUFLEET_TEST_BUILDS` has `one.apk` and `two.apk`: one version of an app,
+/// with one key and the same length. `assets/build` is not compressed and has
+/// `emufleet-build-one` or `emufleet-build-two`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, two builds of an app and a display"]
+async fn another_build_of_the_same_version_replaces_a_real_app() {
+  let (engine, out) = engine("builds");
+  let [one, two] = ["one.apk", "two.apk"].map(|name| folder("EMUFLEET_TEST_BUILDS").join(name));
+  let app = add_offline(&engine, &one).await.expect("add");
+  // What the app itself reads from its files.
+  let build = format!(
+    "p=$(pm path {}); echo $p; grep -ao 'emufleet-build-[a-z]*' ${{p#package:}}",
+    app.package
+  );
+  engine.open(&app.id).await.expect("open");
+  let wrote = shell(&engine, &app, &format!("echo kept > {MARK}; {build}")).await;
+  println!("the first build: {wrote:?}");
+  assert!(wrote.expect("shell").contains("emufleet-build-one"));
+
+  let updated = engine.add(vec![two.clone()]).await.expect("update");
+  assert_eq!(updated.outcome, Outcome::Updated);
+  assert_eq!(updated.app.state, AppState::Running);
+  assert!(updated.app.needs_restart);
+  let still = shell(&engine, &app, &build).await.expect("shell");
+  println!("the open window: {still:?}");
+  assert!(still.contains("emufleet-build-one"));
+  picture(&engine, &app, &out.join("open.png"))
+    .await
+    .expect("the open window works");
+
+  engine.close(&app.id).await.expect("close");
+  let opening = Instant::now();
+  engine.open(&app.id).await.expect("open again");
+  println!("the second build opens in {:?}", opening.elapsed());
+  let now = shell(&engine, &app, &format!("cat {MARK}; {build}")).await;
+  println!("after a new start: {now:?}");
+  let now = now.expect("shell");
+  assert!(now.contains("kept") && now.contains("emufleet-build-two"));
+  assert!(!engine.app(&app.id).expect("app").needs_restart);
+  picture(&engine, &app, &out.join("again.png"))
+    .await
+    .expect("picture");
+  let same = engine.add(vec![two]).await.expect("the same again");
+  assert_eq!(same.outcome, Outcome::Exists);
+
+  engine.close(&app.id).await.expect("close");
+  let folders = out.join("compat").join("apps").join(&app.package);
+  let deadline = Instant::now() + Duration::from_secs(20);
+  while std::fs::read_dir(&folders).expect("builds").count() > 1 {
+    assert!(Instant::now() < deadline, "the old build stays");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
   engine.shut_down();
 }

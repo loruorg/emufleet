@@ -3,7 +3,7 @@
 use super::apk;
 use super::calls;
 use super::driver::Driver;
-use super::files::{Folders, Leftover, new_entry_id};
+use super::files::{Build, Folders, Leftover, new_entry_id};
 use super::host::{Change, Host};
 use super::library::{Entry, Found, Library, Package};
 use super::live::Table;
@@ -12,13 +12,14 @@ use super::prepare::Preparer;
 use super::program::{self, Programs};
 use super::setup::Job;
 use crate::capture::png_data_url;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 /// Apps get 3 seconds to save, all at once, and then the driver has to go.
 const QUIT_LIMIT: Duration = Duration::from_secs(6);
+const WRITE_LIMIT: Duration = Duration::from_secs(2);
 
 pub struct Engine {
   pub(super) folders: Folders,
@@ -31,8 +32,8 @@ pub struct Engine {
   pub(super) adding: tokio::sync::Mutex<()>,
   driver: Mutex<Option<Arc<Driver>>>,
   starting: tokio::sync::Mutex<()>,
-  /// The picture of each version of an app, as a `data:` URL.
-  icons: Mutex<HashMap<(String, i64), Option<String>>>,
+  /// The picture of each build of an app, as a `data:` URL.
+  icons: Mutex<HashMap<(String, Build), Option<String>>>,
   /// Bytes on the disk, by entry.
   sizes: Mutex<HashMap<String, u64>>,
   host: OnceLock<Arc<dyn Host>>,
@@ -127,13 +128,12 @@ impl Engine {
       package: package.package.clone(),
       version: package.version.clone(),
       version_code: package.version_code,
-      icon: self.icon(&package.package, package.version_code),
+      icon: self.icon(&package.package, package.build()),
       added_at: entry.added_at,
       last_opened_at: entry.last_opened_at,
       needs_restart: state == AppState::Running
-        && runs_with.is_some_and(|with| {
-          with.options != entry.options || with.version_code != package.version_code
-        }),
+        && runs_with
+          .is_some_and(|with| with.options != entry.options || with.build != package.build()),
       state,
       options: entry.options.clone(),
       size_bytes: lock(&self.sizes).get(&entry.id).copied(),
@@ -141,21 +141,21 @@ impl Engine {
     }
   }
 
-  fn icon(&self, package: &str, version_code: i64) -> Option<String> {
+  fn icon(&self, package: &str, build: Build) -> Option<String> {
     lock(&self.icons)
-      .entry((package.to_string(), version_code))
+      .entry((package.to_string(), build))
       .or_insert_with(|| {
         self
           .folders
-          .icon(package, version_code)
+          .icon(package, build)
           .map(|png| png_data_url(&png))
       })
       .clone()
   }
 
-  /// Keep a picture for a version of an app and show it.
-  pub(super) fn set_icon(&self, package: &str, version_code: i64, png: &[u8]) {
-    if let Err(error) = self.folders.save_icon(package, version_code, png) {
+  /// Keep a picture for a build of an app and show it.
+  pub(super) fn set_icon(&self, package: &str, build: Build, png: &[u8]) {
+    if let Err(error) = self.folders.save_icon(package, build, png) {
       log::warn!("could not save the picture of {package}: {error}");
       return;
     }
@@ -163,8 +163,8 @@ impl Engine {
     self.tell_all(package);
   }
 
-  pub(super) fn has_icon(&self, package: &str, version_code: i64) -> bool {
-    self.icon(package, version_code).is_some()
+  pub(super) fn has_icon(&self, package: &str, build: Build) -> bool {
+    self.icon(package, build).is_some()
   }
 
   pub(super) fn forget_icon(&self, package: &str) {
@@ -240,7 +240,7 @@ impl Engine {
     let Found { package, entry } = found;
     let size = self
       .folders
-      .size(&package.package, package.version_code, &entry.id);
+      .size(&package.package, package.build(), &entry.id);
     lock(&self.sizes).insert(entry.id.clone(), size);
   }
 
@@ -351,7 +351,7 @@ impl Engine {
     self.quitting.store(true, Ordering::SeqCst);
     self.preparer.stop();
     let Some(driver) = lock(&self.driver).take() else {
-      self.library.flush();
+      self.write_last();
       return;
     };
     let open = self.open_count();
@@ -360,7 +360,22 @@ impl Engine {
     } else {
       log::warn!("the program of {open} Android app(s) did not end in time and was stopped");
     }
-    self.library.flush();
+    self.write_last();
+  }
+
+  /// Write the last changes. A stalled disk can take minutes, and the quit
+  /// does not wait for that: a write that is cut off leaves the list of
+  /// before.
+  fn write_last(&self) {
+    let library = self.library.clone();
+    let (done, is_done) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+      library.flush();
+      let _ = done.send(());
+    });
+    if is_done.recv_timeout(WRITE_LIMIT).is_err() {
+      log::warn!("the disk is too slow for the last changes of the list of apps");
+    }
   }
 
   /// The quit did not happen: apps can open again.
@@ -394,7 +409,7 @@ fn adopt(library: &Library, folders: &Folders) {
 }
 
 fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> {
-  let files = folders.files(&app.package, app.version_code, &app.files)?;
+  let files = folders.files(&app.package, app.build, &app.files)?;
   let facts = apk::read(&files)?;
   if facts.package != app.package {
     return Err(Failure::other(format!(
@@ -415,9 +430,11 @@ fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> 
     package: facts.package,
     label: facts.label,
     version: facts.version,
-    version_code: app.version_code,
+    version_code: app.build.version_code,
+    build_number: app.build.number,
     files: app.files.clone(),
     signers: None,
     prepared: false,
+    on_devices: BTreeMap::new(),
   })
 }

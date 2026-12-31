@@ -111,6 +111,8 @@ pub enum SetupEvent {
     done: u64,
     total: u64,
   },
+  /// The connection is lost. BareAPK tries again by itself.
+  Interrupted,
   /// Another setup on this computer runs first.
   Waiting,
   Prepare,

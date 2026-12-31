@@ -9,9 +9,11 @@
 //! written a moment later ([`Library::note`]): a busy disk must not hold an
 //! app back. A write never blocks a reader.
 
+use super::files::Build;
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
 use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -45,15 +47,31 @@ pub struct Package {
   pub label: String,
   pub version: String,
   pub version_code: i64,
-  /// File names in the folder of the version. The base is first.
+  /// Which build of the version it is, see [`Build::number`].
+  #[serde(default)]
+  pub build_number: u32,
+  /// File names in the folder of the build. The base is first.
   pub files: Vec<String>,
   /// SHA-256 of the certificates of its maker. `None` when nobody could look.
   #[serde(default)]
   pub signers: Option<Vec<String>>,
-  /// This version was made ready for fast starts.
+  /// This build was made ready for fast starts.
   #[serde(default)]
   pub prepared: bool,
+  /// The emulators that have this build, and when each one got it by its own
+  /// clock.
+  #[serde(default)]
+  pub on_devices: BTreeMap<String, String>,
   pub copies: Vec<Entry>,
+}
+
+impl Package {
+  pub fn build(&self) -> Build {
+    Build {
+      version_code: self.version_code,
+      number: self.build_number,
+    }
+  }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -345,12 +363,12 @@ impl Library {
     })
   }
 
-  /// Say what BareAPK knows about a version. It changes nothing when the app
-  /// is gone or has another version by now.
+  /// Say what BareAPK knows about a build. It changes nothing when the app is
+  /// gone or has another build by now.
   pub fn describe(
     &self,
     package: &str,
-    version_code: i64,
+    build: Build,
     label: &str,
     signers: Option<&[String]>,
   ) -> Result<(), Failure> {
@@ -358,7 +376,7 @@ impl Library {
       let known = contents
         .packages
         .iter_mut()
-        .find(|known| known.package == package && known.version_code == version_code);
+        .find(|known| known.package == package && known.build() == build);
       if let Some(known) = known {
         known.label = label.to_string();
         known.signers = signers.map(<[String]>::to_vec);
@@ -367,12 +385,29 @@ impl Library {
     })
   }
 
-  /// Remember that a version was made ready for fast starts.
-  pub fn is_prepared(self: &Arc<Self>, package: &str, version_code: i64) {
-    for known in &mut self.lock().packages {
-      if known.package == package && known.version_code == version_code {
-        known.prepared = true;
-      }
+  /// Remember that a build was made ready for fast starts.
+  pub fn is_prepared(self: &Arc<Self>, package: &str, build: Build) {
+    self.note_build(package, build, |known| known.prepared = true);
+  }
+
+  /// Remember when an emulator got a build.
+  pub fn is_on_device(self: &Arc<Self>, package: &str, build: Build, device: &str, at: String) {
+    self.note_build(package, build, |known| {
+      known.on_devices.insert(device.to_string(), at);
+    });
+  }
+
+  /// Change a build at once and write it a moment later. Nothing changes when
+  /// the app has another one by now.
+  fn note_build(self: &Arc<Self>, package: &str, build: Build, change: impl FnOnce(&mut Package)) {
+    {
+      let mut contents = self.lock();
+      let mut packages = contents.packages.iter_mut();
+      let known = packages.find(|known| known.package == package && known.build() == build);
+      let Some(known) = known else {
+        return;
+      };
+      change(known);
     }
     self.write_soon();
   }
@@ -464,9 +499,11 @@ mod tests {
       label: "Notes".into(),
       version: format!("{code}.0"),
       version_code: code,
+      build_number: 0,
       files: vec!["base.apk".into()],
       signers: None,
       prepared: false,
+      on_devices: BTreeMap::new(),
       copies: ids
         .iter()
         .enumerate()
@@ -599,20 +636,43 @@ mod tests {
 
   #[test]
   fn news_about_an_old_version_changes_nothing() {
+    let build = |version_code| Build {
+      version_code,
+      number: 0,
+    };
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
     library.put(package("org.a", 2, &["x"])).expect("put");
-    library.describe("org.a", 1, "Old", None).expect("old");
-    library.describe("org.b", 1, "Gone", None).expect("gone");
+    library
+      .describe("org.a", build(1), "Old", None)
+      .expect("old");
+    library
+      .describe("org.b", build(1), "Gone", None)
+      .expect("gone");
     assert_eq!(library.find("x").expect("x").name(), "Notes");
     assert_eq!(library.packages().len(), 1);
     let signers = ["aa".to_string()];
     library
-      .describe("org.a", 2, "New", Some(&signers))
+      .describe("org.a", build(2), "New", Some(&signers))
       .expect("new");
     let found = library.find("x").expect("x");
     assert_eq!(found.name(), "New");
     assert_eq!(found.package.signers.as_deref(), Some(&signers[..]));
+
+    // Another build of the same version is another one too.
+    let next = Build {
+      version_code: 2,
+      number: 1,
+    };
+    library.is_prepared("org.a", next);
+    library.is_on_device("org.a", next, "pixel", "noon".into());
+    let package = library.package("org.a").expect("package");
+    assert!(!package.prepared && package.on_devices.is_empty());
+    library.is_prepared("org.a", build(2));
+    library.is_on_device("org.a", build(2), "pixel", "noon".into());
+    let package = library.package("org.a").expect("package");
+    assert!(package.prepared);
+    assert_eq!(package.on_devices["pixel"], "noon");
   }
 
   #[test]

@@ -126,20 +126,22 @@ export function AppsSetup() {
 
   const left = running ? setupTimeLeft(running) : null;
   const line = running
-    ? running.stage === "download" && running.total > 0
-      ? [
-          t("onboarding.bytes", {
-            done: formatBytes(running.done),
-            total: formatBytes(running.total),
-          }),
-          running.rate ? formatRate(running.rate) : null,
-          left !== null
-            ? t("onboarding.left", { time: formatElapsed(left) })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : t(`onboarding.apps.stage.${running.stage}`)
+    ? running.offline
+      ? t("onboarding.apps.offline")
+      : running.stage === "download" && running.total > 0
+        ? [
+            t("onboarding.bytes", {
+              done: formatBytes(running.done),
+              total: formatBytes(running.total),
+            }),
+            running.rate ? formatRate(running.rate) : null,
+            left !== null
+              ? t("onboarding.left", { time: formatElapsed(left) })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : t(`onboarding.apps.stage.${running.stage}`)
     : null;
 
   const startLabel = chosen

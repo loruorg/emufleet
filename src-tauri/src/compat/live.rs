@@ -4,6 +4,7 @@
 //! number, or none, and changes nothing. So an app that is gone can never
 //! come back as running.
 
+use super::files::Build;
 use super::model::{AppState, Failure, Options};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,7 +28,7 @@ struct Live {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunsWith {
   pub options: Options,
-  pub version_code: i64,
+  pub build: Build,
 }
 
 #[derive(Debug)]
@@ -112,6 +113,14 @@ impl Table {
   /// What an app was started with, and what it has changed since.
   pub fn runs_with(&self, id: &str) -> Option<RunsWith> {
     self.apps().get(id).map(|live| live.runs_with.clone())
+  }
+
+  /// A start uses this instead.
+  pub fn starts_with(&self, id: &str, attempt: u64, runs_with: RunsWith) {
+    let mut apps = self.apps();
+    if let Some(live) = apps.get_mut(id).filter(|live| live.attempt == attempt) {
+      live.runs_with = runs_with;
+    }
   }
 
   /// The number of the start and the session of a running app.
@@ -247,7 +256,10 @@ mod tests {
   fn plain() -> RunsWith {
     RunsWith {
       options: Options::default(),
-      version_code: 1,
+      build: Build {
+        version_code: 1,
+        number: 0,
+      },
     }
   }
 

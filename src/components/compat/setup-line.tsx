@@ -18,6 +18,9 @@ export function SetupLine() {
 
   if (setup?.state === "running") {
     const share = setupFraction(setup);
+    const label = t(
+      setup.offline ? "compat.setup.offline" : "compat.setup.running",
+    );
     return (
       <div className="px-4 pb-5">
         <button
@@ -27,14 +30,12 @@ export function SetupLine() {
           data-pressable
         >
           <span className="flex items-baseline justify-between gap-3">
-            <span className="text-ink text-base">
-              {t("compat.setup.running")}
-            </span>
+            <span className="text-ink text-base">{label}</span>
             <span className="font-data text-muted text-xs">
               {formatPercent(share)}
             </span>
           </span>
-          <Meter value={share} label={t("compat.setup.running")} />
+          <Meter value={share} label={label} />
         </button>
       </div>
     );

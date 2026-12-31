@@ -14,6 +14,7 @@
  * - `plain`: no app has an icon yet
  * - `setup`: the Android files are missing
  * - `downloading`: setup runs, and `?hold=0.4` freezes it there
+ * - `cut-off`: the connection is lost at 30 %, and setup waits for it
  * - `setup-failed`, `offline`, `disk-full`: setup ends that way
  * - `slow`: a start is heard late, after a close of the same app
  * - `unread`: the library cannot be read
@@ -242,6 +243,7 @@ export function compatHandlers(
       done: 0,
       total,
       rate: null,
+      offline: false,
     });
     await sleep(400);
     if (offline)
@@ -260,6 +262,7 @@ export function compatHandlers(
         done,
         total,
         rate,
+        offline: has("cut-off") && share >= 0.3,
       });
       await sleep(250);
       if (frozen) done -= rate;
@@ -273,6 +276,7 @@ export function compatHandlers(
           done: step,
           total: 3,
           rate: null,
+          offline: false,
         });
         await sleep(200 / backend.speed);
       }

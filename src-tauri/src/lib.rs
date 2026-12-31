@@ -143,6 +143,7 @@ pub fn run() {
       for warning in warnings.into_iter().flatten() {
         log::error!("{warning}");
       }
+      windows::main_window::keep_on_display(app.handle());
       // Before anything can launch a device: route events need the handle,
       // and an old per-device proxy has to be a route before the first start.
       egress::events::bind(app.handle().clone());
@@ -615,7 +616,9 @@ pub fn run() {
       commands::compat_set_options,
       commands::compat_screenshot,
     ])
-    .build(tauri::generate_context!())
+    .build(windows::main_window::starts_dark(
+      tauri::generate_context!(),
+    ))
     .expect("error while building tauri application");
 
   app.run(|handle, event| match event {

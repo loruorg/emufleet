@@ -3,15 +3,18 @@
 use super::apk::{self, Facts, file_name};
 use super::calls;
 use super::engine::{Engine, blocking};
-use super::files::new_entry_id;
+use super::files::{Build, are_all_among, new_entry_id};
 use super::host::Change;
 use super::library::{Entry, Package};
 use super::model::{Added, App, AppState, Failure, FailureKind, Options, Outcome};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use tokio::sync::MutexGuard;
 
 impl Engine {
-  /// Add an app from its files. A newer version updates every entry.
+  /// Add an app from its files. A newer version, or another build of the same
+  /// one, updates every entry.
   pub async fn add(self: &Arc<Self>, paths: Vec<PathBuf>) -> Result<Added, Failure> {
     // The caller can go away. A copy that has begun is finished.
     let engine = self.clone();
@@ -32,27 +35,23 @@ impl Engine {
     }
     // Before the lock: a file that takes long to read holds nobody up.
     let facts = self.facts(&files).await?;
-    let _one_at_a_time = self.adding.lock().await;
+    let adding = self.adding.lock().await;
     let known = self.library.package(&facts.package);
     if let Some(known) = &known {
-      let has_files = self
-        .folders
-        .files(&known.package, known.version_code, &known.files)
-        .is_ok();
       if facts.version_code < known.version_code {
         return Err(Failure::other(format!(
           "{} {} is older than version {}, which you have. Remove the app first to go back.",
           known.label, facts.version, known.version
         )));
       }
-      if facts.version_code == known.version_code && has_files {
+      if facts.version_code == known.version_code && self.has_all(known, &files).await? {
         return self.added(&facts.package, Outcome::Exists);
       }
       self.check_maker(known, &facts).await?;
     }
 
     let (package, version_code) = (facts.package.clone(), facts.version_code);
-    let names = {
+    let (build, names) = {
       let (folders, package) = (self.folders.clone(), package.clone());
       blocking(move || folders.store(&package, version_code, &files)).await??
     };
@@ -62,9 +61,11 @@ impl Engine {
       label: facts.label,
       version: facts.version,
       version_code,
+      build_number: build.number,
       files: names,
       signers: facts.maker.map(|maker| maker.signers),
       prepared: false,
+      on_devices: BTreeMap::new(),
       copies: if is_new {
         vec![Entry::new(new_entry_id(), Options::default())]
       } else {
@@ -72,8 +73,12 @@ impl Engine {
       },
     };
     if let Err(failure) = self.save(move |library| library.put(next)).await {
-      let keep = known.map(|known| known.version_code);
-      self.discard_versions(&package, keep).await;
+      let files = self.folders.clone();
+      let name = package.clone();
+      if let Err(error) | Ok(Err(error)) = blocking(move || files.discard_build(&name, build)).await
+      {
+        log::warn!("could not remove files that nobody needs: {error}");
+      }
       return Err(failure);
     }
     self.forget_icon(&package);
@@ -86,12 +91,10 @@ impl Engine {
       self.forget_size(&entry.id);
     }
     match facts.icon {
-      Some(png) => self.set_icon(&package, version_code, &png),
+      Some(png) => self.set_icon(&package, build, &png),
       None => self.tell_all(&package),
     }
-    if !is_new {
-      self.discard_old_versions(&package).await;
-    }
+    self.discard_old_builds(&package, &adding).await;
     self.added(
       &package,
       if is_new {
@@ -112,6 +115,18 @@ impl Engine {
       app: self.app(&first.id)?,
       outcome,
     })
+  }
+
+  /// The app has each of these files already. A part of them is no news too.
+  async fn has_all(&self, known: &Package, files: &[PathBuf]) -> Result<bool, Failure> {
+    let Ok(here) = self
+      .folders
+      .files(&known.package, known.build(), &known.files)
+    else {
+      return Ok(false);
+    };
+    let files = files.to_vec();
+    blocking(move || are_all_among(&files, &here)).await
   }
 
   /// Refuse a version from somebody else: it would get all data of the app.
@@ -148,7 +163,7 @@ impl Engine {
   async fn signers_of(&self, known: &Package) -> Option<Vec<String>> {
     let files = self
       .folders
-      .files(&known.package, known.version_code, &known.files)
+      .files(&known.package, known.build(), &known.files)
       .ok()?;
     let driver = self.driver().await.ok()?;
     let maker = calls::inspect(&driver, &files).await.ok()?.maker()?;
@@ -192,12 +207,12 @@ impl Engine {
   /// Get the name and the picture of apps that were added before setup.
   pub(super) async fn fill_in(self: &Arc<Self>) {
     for package in self.library.packages() {
-      if self.has_icon(&package.package, package.version_code) {
+      if self.has_icon(&package.package, package.build()) {
         continue;
       }
       let Ok(files) = self
         .folders
-        .files(&package.package, package.version_code, &package.files)
+        .files(&package.package, package.build(), &package.files)
       else {
         continue;
       };
@@ -217,12 +232,7 @@ impl Engine {
         let (known, label) = (package.clone(), app.label.clone());
         let described = self
           .save(move |library| {
-            library.describe(
-              &known.package,
-              known.version_code,
-              &label,
-              signers.as_deref(),
-            )
+            library.describe(&known.package, known.build(), &label, signers.as_deref())
           })
           .await;
         if let Err(failure) = described {
@@ -231,14 +241,15 @@ impl Engine {
         self.tell_all(name);
       }
       if let Some(png) = app.icon() {
-        self.set_icon(&package.package, package.version_code, &png);
+        self.set_icon(&package.package, package.build(), &png);
       }
     }
   }
 
-  /// Remove the versions that nothing needs. A running app keeps its files,
-  /// so this also runs when an app ends.
-  pub(super) async fn discard_old_versions(&self, package: &str) {
+  /// Remove the builds that nothing needs. A running app keeps its files, so
+  /// this also runs when an app ends. It needs the lock of an add: the files of
+  /// a new build are there before the list names them.
+  pub(super) async fn discard_old_builds(&self, package: &str, _adding: &MutexGuard<'_, ()>) {
     let Some(known) = self.library.package(package) else {
       return;
     };
@@ -250,15 +261,15 @@ impl Engine {
       return;
     }
     self
-      .discard_versions(&known.package, Some(known.version_code))
+      .discard_builds(&known.package, Some(known.build()))
       .await;
   }
 
-  /// Remove the files of versions, and what BareAPK made out of them. What
-  /// stays costs only space.
-  async fn discard_versions(&self, package: &str, keep: Option<i64>) {
+  /// Remove the files of builds, and what BareAPK made out of them. What stays
+  /// costs only space.
+  async fn discard_builds(&self, package: &str, keep: Option<Build>) {
     let (folders, name) = (self.folders.clone(), package.to_string());
-    let gone = match blocking(move || folders.discard_versions(&name, keep)).await {
+    let gone = match blocking(move || folders.discard_builds(&name, keep)).await {
       Ok(Ok(gone)) => gone,
       Err(error) | Ok(Err(error)) => {
         log::warn!("could not remove old files of {package}: {error}");
@@ -325,7 +336,7 @@ impl Engine {
     self.forget_size(id);
     if self.library.package(&package).is_none() {
       self.forget_icon(&package);
-      self.discard_versions(&package, None).await;
+      self.discard_builds(&package, None).await;
     }
     if let Some(host) = self.host() {
       host.tell(Change::Removed(id.to_string()));
@@ -354,7 +365,7 @@ impl Engine {
       }
       self.library.is_removed(&removing.id);
       if self.library.package(&removing.package).is_none() {
-        self.discard_versions(&removing.package, None).await;
+        self.discard_builds(&removing.package, None).await;
       }
       if let Some(host) = self.host() {
         host.tell(Change::Removed(removing.id));

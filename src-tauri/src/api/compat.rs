@@ -270,7 +270,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "add_computer_app",
       title: "Add app to this computer",
-      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version updates the app and keeps its data. outcome is added, updated or exists.",
+      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app and keeps its data. outcome is added, updated or exists.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(
@@ -323,7 +323,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "update_computer_app",
       title: "Change app on this computer",
-      description: "Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once, and so does another route in place of its route. Other changes wait for its next start, and needsRestart is true until then.",
+      description: "Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(
