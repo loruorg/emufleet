@@ -16,6 +16,8 @@
 //! - Android goes back in time, with a snapshot or a wipe, and its missing
 //!   files count as deleted. Android holds a mark of the last common state, and
 //!   the record holds the same mark. When they differ, nothing is deleted.
+//! - The emulator hangs. It cannot save its state while a file connection is
+//!   open, so the worker closes all of them first ([`hold_still`], [`end`]).
 //! - Half a file is seen. On both sides a file has a hidden name until it is
 //!   whole, and a rename gives it its own.
 
@@ -34,5 +36,7 @@ mod wire;
 mod worker;
 
 use link::Link;
-pub use manager::{changed, confirm, device_ready, forget, get, resume, set, stop_all};
+pub use manager::{
+  changed, confirm, device_ready, end, forget, get, hold_still, resume, set, stop_all,
+};
 pub use state::DeviceFolder;

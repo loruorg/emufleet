@@ -5,8 +5,43 @@ use crate::device::{Device, DeviceStatus, DeviceStore};
 use crate::devsettings::SettingsStore;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::{AppHandle, Manager};
+
+/// How others ask a worker to close its connections to the emulator, and how
+/// it answers. An emulator that saves its state with an open file connection
+/// hangs and ends.
+#[derive(Debug, Default)]
+pub struct Rest {
+  asked: AtomicUsize,
+  closed: AtomicBool,
+}
+
+impl Rest {
+  pub fn ask(&self) {
+    // The last answer was to another question, except while one still holds.
+    if self.asked.fetch_add(1, Ordering::SeqCst) == 0 {
+      self.closed.store(false, Ordering::SeqCst);
+    }
+  }
+
+  pub fn release(&self) {
+    self.asked.fetch_sub(1, Ordering::SeqCst);
+  }
+
+  pub fn is_asked(&self) -> bool {
+    self.asked.load(Ordering::SeqCst) > 0
+  }
+
+  /// All connections are closed, and stay so while somebody asks.
+  pub fn answer(&self) {
+    self.closed.store(true, Ordering::SeqCst);
+  }
+
+  pub fn is_answered(&self) -> bool {
+    self.closed.load(Ordering::SeqCst)
+  }
+}
 
 #[derive(Clone)]
 pub struct Link {
@@ -18,6 +53,7 @@ pub struct Link {
   stop: Arc<AtomicBool>,
   /// The setting changed since the worker read it.
   changed: Arc<AtomicBool>,
+  pub rest: Arc<Rest>,
 }
 
 impl Link {
@@ -29,7 +65,12 @@ impl Link {
       started: device.boot_started_at.clone(),
       stop: Arc::default(),
       changed: Arc::default(),
+      rest: Arc::default(),
     }
+  }
+
+  pub fn port(&self) -> u16 {
+    self.port
   }
 
   pub fn device_id(&self) -> &str {
@@ -72,6 +113,8 @@ impl Link {
       "stopped"
     } else if self.changed.load(Ordering::SeqCst) {
       "the folder changed"
+    } else if self.rest.is_asked() {
+      "the emulator saves its state"
     } else if self.is_paused() {
       "the emulator is paused"
     } else {
@@ -95,5 +138,27 @@ impl Link {
 
   pub fn is_same(&self, other: &Self) -> bool {
     Arc::ptr_eq(&self.stop, &other.stop)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn an_old_answer_does_not_count_for_a_new_question() {
+    let rest = Rest::default();
+    rest.ask();
+    assert!(rest.is_asked() && !rest.is_answered());
+    rest.answer();
+    // A second question while the first one holds finds all closed.
+    rest.ask();
+    assert!(rest.is_answered());
+    rest.release();
+    assert!(rest.is_asked());
+    rest.release();
+    assert!(!rest.is_asked());
+    rest.ask();
+    assert!(!rest.is_answered());
   }
 }

@@ -19,6 +19,10 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// How long a quit waits for copies to end cleanly.
 const QUIT: Duration = Duration::from_secs(2);
+/// How long an emulator that saves its state waits for a worker.
+const REST: Duration = Duration::from_secs(5);
+/// How long adb and Android take to see that a connection is closed.
+const CLOSING: Duration = Duration::from_millis(300);
 
 struct Running {
   link: Link,
@@ -233,6 +237,66 @@ pub fn detach(file: &Path) {
       record::remove(file);
     }
   }
+}
+
+/// The folder of one emulator has no connection while this is held.
+pub struct Still(Option<(Link, Sender<Signal>)>);
+
+impl Drop for Still {
+  fn drop(&mut self) {
+    if let Some((link, signals)) = self.0.take() {
+      link.rest.release();
+      // It is gone when nobody listens.
+      let _ = signals.send(Signal::Wake);
+    }
+  }
+}
+
+/// Close the connections of a folder before the emulator on this console port
+/// saves or loads its state.
+pub async fn hold_still(port: u16) -> Still {
+  let worker = shared()
+    .workers
+    .values()
+    .find(|running| running.link.port() == port)
+    .map(|running| (running.link.clone(), running.signals.clone()));
+  let Some((link, signals)) = worker else {
+    return Still(None);
+  };
+  link.rest.ask();
+  wait_for_rest(&link, &signals).await;
+  Still(Some((link, signals)))
+}
+
+/// End the folder's work before the emulator on this console port stops.
+pub async fn end(port: u16) {
+  let worker = shared()
+    .workers
+    .values()
+    .find(|running| running.link.port() == port)
+    .map(|running| (running.link.clone(), running.signals.clone()));
+  if let Some((link, signals)) = worker {
+    link.rest.ask();
+    link.stop();
+    wait_for_rest(&link, &signals).await;
+  }
+}
+
+async fn wait_for_rest(link: &Link, signals: &Sender<Signal>) {
+  // It is gone when nobody listens, and has answered then.
+  let _ = signals.send(Signal::Wake);
+  let until = Instant::now() + REST;
+  while !link.rest.is_answered() {
+    if Instant::now() > until {
+      log::warn!(
+        "the folder of {} did not close its connections in time",
+        link.device_id()
+      );
+      return;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+  tokio::time::sleep(CLOSING).await;
 }
 
 /// Forget an emulator that is deleted.

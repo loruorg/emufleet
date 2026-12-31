@@ -736,8 +736,10 @@ pub fn console_kill(sdk_path: &Path, console_port: u16, timeout: Duration) -> bo
   matches!(proc::run(cmd, timeout), Ok(output) if output.success)
 }
 
-/// Async twin of [`console_kill`].
+/// Async twin of [`console_kill`]. The emulator saves its Quick Boot state
+/// before it goes, so its folder lets go of it first.
 pub async fn console_kill_async(sdk_path: &Path, console_port: u16, timeout: Duration) -> bool {
+  crate::folder::end(console_port).await;
   let mut cmd = adb_command(sdk_path, &port_pool::serial_for(console_port));
   cmd.args(["emu", "kill"]);
   matches!(proc::run_async(cmd, timeout).await, Ok(output) if output.success)

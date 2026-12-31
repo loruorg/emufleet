@@ -141,6 +141,13 @@ impl Worker {
           manager::detach(&self.record_file);
           break;
         };
+        if self.link.rest.is_asked() {
+          self.session = None;
+          self.link.rest.answer();
+          self.wait(Instant::now() + LOOK);
+          self.due = Instant::now();
+          continue;
+        }
         if self.link.is_paused() {
           self.wait(Instant::now() + LOOK);
           continue;
@@ -164,7 +171,9 @@ impl Worker {
           self.due = Instant::now() + LOOK;
         }
       }
+      self.session = None;
       if manager::leave(&self.link, &self.signals) {
+        self.link.rest.answer();
         return;
       }
       record = Record::load(&self.record_file);
