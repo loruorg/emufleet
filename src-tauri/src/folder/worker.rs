@@ -3,7 +3,7 @@
 
 use super::guest::{self, RESERVE};
 use super::host::{self, Unreadable};
-use super::plan::{self, Copy, Plan, Removal, Trust, Verdicts};
+use super::plan::{self, Copy, Plan, Trust, Verdicts};
 use super::record::{self, Common, Record, Stat};
 use super::state::Status;
 use super::steps::Progress;
@@ -350,6 +350,13 @@ impl Worker {
       self.dirty |= !known.is_empty();
       record.told.extend(known);
     }
+    if !(trust.computer && trust.android) {
+      record.keep_proven(&computer, &android);
+      if !trust.computer {
+        // The history is that of another folder.
+        record.past.clear();
+      }
+    }
     record.identity = identity;
     self.settle_dirs(record, &computer, &android);
     let quiet = plan.is_quiet();
@@ -634,26 +641,26 @@ impl Worker {
     }
   }
 
-  /// A deletion waits until the file was missing for [`MISSING`].
+  /// Deletions wait until no new one came for [`MISSING`]. Android can delete
+  /// a whole folder file by file, and the last to go is then our own mark.
   fn hold_deletions(&mut self, plan: &mut Plan) {
     let now = Instant::now();
-    let going: Vec<String> = plan
+    let going: BTreeSet<&str> = plan
       .delete_android
       .iter()
       .chain(&plan.trash_computer)
-      .map(|removal| removal.key.clone())
+      .map(|removal| removal.key.as_str())
       .collect();
-    self.missing.retain(|key, _| going.contains(key));
-    let mut held = false;
-    let mut ripe = |removal: &Removal| {
-      let since = *self.missing.entry(removal.key.clone()).or_insert(now);
-      let ripe = now.duration_since(since) >= MISSING;
-      held |= !ripe;
-      ripe
-    };
-    plan.delete_android.retain(&mut ripe);
-    plan.trash_computer.retain(&mut ripe);
-    if held {
+    self.missing.retain(|key, _| going.contains(key.as_str()));
+    for key in going {
+      self.missing.entry(key.to_string()).or_insert(now);
+    }
+    let newest = self.missing.values().max();
+    if newest.is_some_and(|since| now.duration_since(*since) < MISSING) {
+      plan.delete_android.clear();
+      plan.trash_computer.clear();
+      plan.rmdir_android.clear();
+      plan.rmdir_computer.clear();
       self.look_again(MISSING);
     }
   }

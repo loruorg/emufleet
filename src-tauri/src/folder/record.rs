@@ -2,6 +2,7 @@
 //! states before it. With it a file that is missing on one side is known as
 //! deleted there, not as new on the other.
 
+use super::tree::{Entry, Tree};
 use crate::store::atomic_json;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,6 +70,27 @@ impl Record {
     if let Some(before) = self.files.remove(key) {
       self.remember(key, before.android);
     }
+  }
+
+  /// One side does not know the last common state any more. What is not on
+  /// both sides as it was then is no common state: the next round would take
+  /// a file that could not be copied yet for one that was deleted.
+  pub fn keep_proven(&mut self, computer: &Tree, android: &Tree) {
+    let unproven: Vec<String> = self
+      .files
+      .iter()
+      .filter(|(key, common)| {
+        computer.files.get(*key).map(Entry::stat) != Some(common.computer)
+          || android.files.get(*key).map(Entry::stat) != Some(common.android)
+      })
+      .map(|(key, _)| key.clone())
+      .collect();
+    for key in unproven {
+      self.forget(&key);
+    }
+    self
+      .dirs
+      .retain(|key| computer.dirs.contains_key(key) && android.dirs.contains_key(key));
   }
 
   fn remember(&mut self, key: &str, version: Stat) {

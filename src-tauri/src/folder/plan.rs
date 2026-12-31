@@ -746,6 +746,33 @@ mod tests {
     assert!(plan.aside_android.is_empty() && plan.aside_computer.is_empty());
   }
 
+  /// The copy after a snapshot can fail, or wait for a file that is still
+  /// being written. The round after that has the trust back.
+  #[test]
+  fn a_copy_that_failed_after_a_snapshot_is_not_a_deletion_later() {
+    let mut r = record(&[("a", 1, 10), ("b", 1, 10)]);
+    let c = computer(&[("a", 1, 10), ("b", 1, 10)]);
+    let a = android(&[("b", 1, 10)]);
+    assert_eq!(keys(&run(&c, &a, &r, ROLLED_BACK).to_android), ["a"]);
+    r.keep_proven(&c, &a);
+    let next = run(&c, &a, &r, BOTH);
+    assert!(next.trash_computer.is_empty());
+    assert_eq!(keys(&next.to_android), ["a"]);
+    assert!(r.files.contains_key("b"));
+  }
+
+  #[test]
+  fn a_copy_that_failed_after_a_new_folder_is_not_a_deletion_later() {
+    let mut r = record(&[("a", 1, 10), ("d/b", 1, 10)]);
+    let c = computer(&[("a", 1, 10)]);
+    let a = android(&[("a", 1, 10), ("d/b", 1, 10)]);
+    assert_eq!(keys(&run(&c, &a, &r, OTHER_FOLDER).to_computer), ["d/b"]);
+    r.keep_proven(&c, &a);
+    let next = run(&c, &a, &r, BOTH);
+    assert!(next.delete_android.is_empty() && next.rmdir_android.is_empty());
+    assert_eq!(keys(&next.to_computer), ["d/b"]);
+  }
+
   #[test]
   fn another_folder_at_the_path_deletes_nothing_in_android() {
     let r = record(&[("a", 1, 10), ("b", 1, 10)]);

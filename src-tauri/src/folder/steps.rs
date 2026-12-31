@@ -81,16 +81,21 @@ impl Worker {
     self.command(commands)?;
     for (entry, to) in &plan.aside_computer {
       let (from, to) = (host::at(root, &entry.rel), host::at(root, to));
-      if host::look(&from)? == Some((entry.size, entry.time)) && host::look(&to)?.is_none() {
-        std::fs::rename(from, to)?;
+      let same = matches!(host::look(&from), Ok(now) if now == Some((entry.size, entry.time)));
+      // Without the new name, the copy that comes for the old one is refused.
+      if same
+        && matches!(host::look(&to), Ok(None))
+        && let Err(e) = std::fs::rename(from, to)
+      {
+        log::info!("a file did not get another name on the computer: {e}");
       }
     }
     for (from, to) in &plan.folders_computer {
-      // When it does not work, each file moves alone.
+      let above = host::make_dirs(root, parent(to));
       let (from, to) = (host::at(root, from), host::at(root, to));
-      if let Some(above) = to.parent()
-        && host::look(&to)?.is_none()
-        && std::fs::create_dir_all(above).is_ok()
+      // When it does not work, each file moves alone.
+      if above.is_ok()
+        && matches!(host::look(&to), Ok(None))
         && let Err(e) = std::fs::rename(&from, &to)
       {
         log::info!("a folder did not move on the computer: {e}");
