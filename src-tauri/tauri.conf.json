@@ -16,7 +16,7 @@
         "width": 430,
         "height": 880,
         "minWidth": 360,
-        "minHeight": 640,
+        "minHeight": 420,
         "maxWidth": 544,
         "preventOverflow": true,
         "resizable": true,

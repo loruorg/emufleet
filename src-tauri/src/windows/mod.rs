@@ -16,6 +16,7 @@ pub mod corners;
 pub mod frame;
 #[cfg(target_os = "linux")]
 mod linux;
+pub mod main_window;
 pub mod place;
 pub mod prefs;
 

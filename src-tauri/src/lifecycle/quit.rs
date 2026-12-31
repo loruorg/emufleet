@@ -364,6 +364,7 @@ pub fn show_window(app: &AppHandle) {
   if let Some(window) = app.get_webview_window(crate::windows::MAIN) {
     let _ = window.show();
     let _ = window.unminimize();
+    crate::windows::main_window::keep_on_display(app);
     let _ = window.set_focus();
   }
 }
