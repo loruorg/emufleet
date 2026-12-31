@@ -11,6 +11,10 @@ Rust backend in `src-tauri/` and a Next.js static-export frontend in `src/`.
 - Run focused checks for the files changed, then the normal lint/build gates in
   proportion to the change.
 - Every interactive control must work, and no content may be clipped.
+- What a person gives the app starts all of its work at once: a dropped or
+  chosen app is downloaded for, set up and prepared with no other press, no
+  question and no setup screen between. What they have to know (a size, a
+  license) stands where they drop it.
 - The app sends no telemetry, analytics or crash reports. Do not add any. A new
   network destination must be listed in `PRIVACY.md`.
 
