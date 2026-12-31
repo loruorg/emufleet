@@ -130,11 +130,7 @@ pub fn open<R: Runtime>(
   });
   let to = if let Some((center, long, monitor)) = there {
     let scale = monitor.scale_factor();
-    Shape::new(ratio, scale, floats).centered(
-      center,
-      long * scale,
-      &work_area(&monitor),
-    )
+    Shape::new(ratio, scale, floats).centered(center, long * scale, &work_area(&monitor))
   } else {
     let monitor = display(main.as_ref().unwrap_or(window))?;
     let open = held().len();
