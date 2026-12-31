@@ -428,11 +428,7 @@ mod tests {
     let (x, y) = turned.center();
     assert!((x - 800.0).abs() <= 1.0 && (y - 500.0).abs() <= 1.0);
 
-    let back = upright.turned(
-      turned,
-      level.long((turned.width, turned.height)),
-      &DISPLAY,
-    );
+    let back = upright.turned(turned, level.long((turned.width, turned.height)), &DISPLAY);
     assert_eq!(back, now);
   }
 
