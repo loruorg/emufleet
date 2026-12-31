@@ -35,10 +35,6 @@
 
 /* ---- The window ---------------------------------------------------------- */
 
-body:has(.device-window[data-floats="true"]) {
-  background: transparent;
-}
-
 /* The screen is as large as the window allows at its own shape. While the
  * window has another shape (a drag, a turn), the rest is see-through. */
 .device-window {

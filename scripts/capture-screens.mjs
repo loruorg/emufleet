@@ -3,11 +3,12 @@
  * Capture the app's screens from `next dev` with the dev harness (fixture
  * backend in `src/dev/`), in headless Chromium.
  *
- *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms]
+ *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433]
  *
  * Starts `next dev` on a free port, saves one PNG per scene and theme to
  * `<out-dir>`, then stops the server and the browser. The main window is
  * 430 x 880 at 2x; the device window and the fleet wall use their own sizes.
+ * `--size` gives the main window another one, for a low screen.
  */
 
 import { spawn } from "node:child_process";
@@ -600,17 +601,26 @@ const SCENES = [
 ];
 
 function parseArgs(argv) {
-  const args = { out: null, only: null, themes: ["dark", "light"], wait: 0 };
+  const args = {
+    out: null,
+    only: null,
+    themes: ["dark", "light"],
+    wait: 0,
+    main: MAIN,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--only") args.only = argv[++i].split(",");
     else if (arg === "--theme") args.themes = [argv[++i]];
     else if (arg === "--wait") args.wait = Number(argv[++i]);
-    else if (!args.out) args.out = arg;
+    else if (arg === "--size") {
+      const [width, height] = argv[++i].split("x").map(Number);
+      args.main = { width, height };
+    } else if (!args.out) args.out = arg;
   }
   if (!args.out) {
     console.error(
-      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms]",
+      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433]",
     );
     process.exit(2);
   }
@@ -749,7 +759,7 @@ async function main() {
     const worker = async () => {
       for (let shot = shots.shift(); shot; shot = shots.shift()) {
         const { theme, scene } = shot;
-        const viewport = scene.viewport ?? MAIN;
+        const viewport = scene.viewport ?? args.main;
         const context = await browser.newContext({
           viewport,
           deviceScaleFactor: 2,

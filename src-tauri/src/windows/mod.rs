@@ -16,6 +16,7 @@ pub mod corners;
 pub mod frame;
 #[cfg(target_os = "linux")]
 mod linux;
+pub mod main_window;
 pub mod place;
 pub mod prefs;
 
@@ -105,8 +106,11 @@ fn ratio_of((width, height): (u16, u16)) -> f64 {
   f64::from(width) / f64::from(height)
 }
 
+/// The ground of the app, in its dark theme.
+const GROUND: tauri::window::Color = tauri::window::Color(0, 0, 0, 255);
+
 /// The look the fleet window shares with the main one: on macOS the window
-/// buttons sit over the page's own top bar.
+/// buttons sit over the page's own top bar. On Windows it starts dark.
 fn styled<'a, R: Runtime, M: Manager<R>>(
   builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
@@ -115,6 +119,8 @@ fn styled<'a, R: Runtime, M: Manager<R>>(
     .title_bar_style(tauri::TitleBarStyle::Overlay)
     .hidden_title(true)
     .traffic_light_position(tauri::LogicalPosition::new(16.0, 24.0));
+  #[cfg(windows)]
+  let builder = builder.background_color(GROUND);
   builder
 }
 
@@ -166,7 +172,13 @@ fn build_device(app: &AppHandle, label: &str, device: &Device) -> Result<(), Str
   let floats = true;
   // No shadow: the system draws it around the window, not around the screen
   // and the strip.
-  let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("device".into()))
+  let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("device".into()));
+  // Windows paints a frame into the surface of the window, for example after
+  // it was in the task bar, and a see-through page shows it. So there is no
+  // such surface.
+  #[cfg(windows)]
+  let builder = builder.no_redirection_bitmap(true);
+  let window = builder
     .title(&device.display_name)
     .decorations(false)
     .transparent(true)
