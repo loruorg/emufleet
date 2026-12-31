@@ -4,8 +4,9 @@ EmuFleet has no account and no telemetry. Your devices, apps and settings stay
 on your computer, and we do not receive them.
 
 To do its work, the app connects to other companies: to Google for the Android
-tools and system images, to GitHub for updates and components, and to the
-proxies and VPNs that you add. When you check a route, it asks a public service
+files that apps need, the Android tools and system images, to GitHub for
+updates and for BareAPK, the program that runs the apps, and to the proxies and
+VPNs that you add. When you check a route, it asks a public service
 for the address of that route. Android and the apps on your devices make their
 own connections, as on a phone.
 
