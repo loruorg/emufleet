@@ -5114,6 +5114,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "adb": {
+                    "description": "Let adb, Appium and Android Studio on this computer connect to the app. The answer has the address in adbAddress. It stays the same, and works while the app is open.",
+                    "type": "boolean"
+                  },
                   "app_id": {
                     "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
                     "type": "string"
