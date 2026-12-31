@@ -121,8 +121,8 @@
       "readyToast": "Android apps can open now",
       "fix": {
         "network": {
-          "title": "No connection",
-          "body": "EmuFleet cannot reach Google's download server. Check your network, or try another one: Google refuses some networks.",
+          "title": "The download stopped",
+          "hint": "It goes on from where it stopped. Google refuses some networks, so another one can help.",
           "action": "Try again"
         },
         "disk_space": {

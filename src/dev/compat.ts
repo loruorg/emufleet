@@ -284,7 +284,15 @@ export function compatHandlers(
   }
 
   if (has("downloading")) void filled.then(() => runSetup(null));
-  let refuses = has("fails") || has("unsupported") || has("missing-abi");
+  const lacks = (
+    [
+      ["folder-missing", "folder_missing", "The folder is not there."],
+      ["device-missing", "device_missing", "The emulator is not there."],
+      ["route-missing", "route_missing", "The proxy is not there."],
+    ] as const
+  ).find(([name]) => has(name));
+  let refuses =
+    has("fails") || has("unsupported") || has("missing-abi") || !!lacks;
 
   const stopped = async (app: CompatApp, reason: CompatFailure) => {
     app.state = "stopped";
@@ -372,6 +380,7 @@ export function compatHandlers(
       }
       if (refuses) {
         refuses = false;
+        if (lacks) return stopped(app, failure(lacks[1], lacks[2]));
         if (has("missing-abi"))
           return stopped(
             app,
