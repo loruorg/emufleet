@@ -1,0 +1,310 @@
+//! Android's side: listing, and the shell commands that finish a copy.
+//!
+//! A file goes to [`names::OWN_DIR`] first and gets its name when it is
+//! whole, so an app never sees half a file, also when EmuFleet is killed.
+
+use super::names::{self, OWN_DIR};
+use super::record::Stat;
+use super::tree::{Entry, Tree};
+use super::wire::{self, Files, GoOn};
+use crate::adb::serial::Serial;
+use crate::adb::shell::quote_arg;
+use std::io;
+
+/// The folder, as Android has it.
+pub const ROOT: &str = "/sdcard/Computer";
+/// Space that stays free, so that Android itself goes on.
+pub const RESERVE: u64 = 300 * 1024 * 1024;
+/// The first version of Android whose storage tells the media library about
+/// each file by itself.
+const INDEXES_BY_ITSELF: u32 = 30;
+/// Beyond this many folders the command that watches them is too long.
+const MAX_WATCHED: usize = 400;
+const MAX_DEPTH: usize = 64;
+
+pub fn at(rel: &str) -> String {
+  if rel.is_empty() {
+    ROOT.to_string()
+  } else {
+    format!("{ROOT}/{rel}")
+  }
+}
+
+/// Where files wait until they are whole.
+pub fn part_dir() -> String {
+  format!("{ROOT}/{OWN_DIR}/part")
+}
+
+pub fn mark_file() -> String {
+  format!("{ROOT}/{OWN_DIR}/mark")
+}
+
+/// Everything in the folder.
+pub fn walk(files: &mut Files, go_on: GoOn) -> io::Result<Tree> {
+  let mut tree = Tree::default();
+  let mut queue = vec![(String::new(), 0usize)];
+  let mut own = false;
+  while let Some((rel, depth)) = queue.pop() {
+    let mut nodes = files.list(&at(&rel), go_on)?;
+    nodes.sort_by(|a, b| a.name.cmp(&b.name));
+    for node in nodes {
+      own |= node.name == OWN_DIR && rel.is_empty();
+      if names::stays_out(&node.name) {
+        continue;
+      }
+      let path = super::host::join(&rel, &node.name);
+      if node.folder && depth < MAX_DEPTH {
+        tree.add_dir(path.clone());
+        queue.push((path, depth + 1));
+      } else if node.file {
+        tree.add_file(Entry {
+          rel: path,
+          size: node.size,
+          time: node.time,
+        });
+      }
+    }
+  }
+  // Our own folder is always there. Without it, the list was not whole.
+  if own {
+    Ok(tree)
+  } else {
+    Err(io::Error::other("Android's storage is not ready"))
+  }
+}
+
+/// Put commands together into as few calls as their length allows.
+pub fn batches(commands: impl IntoIterator<Item = String>) -> Vec<String> {
+  let mut out: Vec<String> = Vec::new();
+  for command in commands {
+    match out.last_mut() {
+      Some(last) if last.len() + command.len() + 1 < wire::MAX_COMMAND => {
+        last.push(';');
+        last.push_str(&command);
+      }
+      _ => out.push(command),
+    }
+  }
+  out
+}
+
+pub fn run(
+  serial: &Serial,
+  commands: impl IntoIterator<Item = String>,
+  go_on: GoOn,
+) -> io::Result<()> {
+  for batch in batches(commands) {
+    let said = wire::shell(serial, &batch, go_on)?;
+    if !said.trim().is_empty() {
+      // Each step is checked by what is there afterwards. These words can
+      // hold file names, so only their number goes to the log.
+      log::info!("a folder command on {serial} said {} bytes", said.len());
+    }
+  }
+  Ok(())
+}
+
+/// Make the folder ready and drop what a killed run left. False while the
+/// storage is not there yet.
+pub fn prepare(serial: &Serial, go_on: GoOn) -> io::Result<bool> {
+  let part = part_dir();
+  let said = wire::shell(
+    serial,
+    &format!("mkdir -p {ROOT}/{OWN_DIR} 2>&1 && rm -rf {part} && mkdir {part} && echo ready"),
+    go_on,
+  )?;
+  Ok(said.trim() == "ready")
+}
+
+/// Android's version, and how many seconds its clock is ahead.
+pub fn facts(serial: &Serial, now: i64, go_on: GoOn) -> io::Result<(u32, i64)> {
+  let said = wire::shell(serial, "getprop ro.build.version.sdk; date +%s", go_on)?;
+  let mut lines = said.lines().map(str::trim);
+  let sdk = lines.next().and_then(|line| line.parse().ok()).unwrap_or(0);
+  let ahead = lines
+    .next()
+    .and_then(|line| line.parse::<i64>().ok())
+    .map_or(0, |then| then - now);
+  // A few seconds are the time that the question took.
+  Ok((sdk, if ahead.abs() > 5 { ahead } else { 0 }))
+}
+
+/// Free bytes of the shared storage.
+pub fn free(serial: &Serial, go_on: GoOn) -> io::Result<u64> {
+  let said = wire::shell(serial, "df -k /sdcard", go_on)?;
+  parse_free(&said).ok_or_else(|| io::Error::other("Android did not say how much space is free"))
+}
+
+/// The fourth column of `df -k`, in bytes. Pure.
+fn parse_free(text: &str) -> Option<u64> {
+  let kib: u64 = text
+    .lines()
+    .rfind(|line| !line.trim().is_empty())?
+    .split_whitespace()
+    .nth(3)?
+    .parse()
+    .ok()?;
+  Some(kib * 1024)
+}
+
+/// Tell the media library of an old Android about changed files.
+pub fn index(serial: &Serial, sdk: u32, go_on: GoOn) -> io::Result<()> {
+  if sdk >= INDEXES_BY_ITSELF {
+    return Ok(());
+  }
+  wire::shell(
+    serial,
+    "am startservice -n com.android.providers.media/.MediaScannerService --es volume external",
+    go_on,
+  )?;
+  Ok(())
+}
+
+/// Give whole files their names. `new` are in one waiting folder and go to
+/// one folder, where none of them may replace a file.
+pub fn place_new(waiting: &str, rel_dir: &str) -> String {
+  let to = quote_arg(&at(rel_dir));
+  // Without names in a batch the pattern stays as it is, and `mv` says so.
+  format!("mkdir -p {to}; mv -n {waiting}/* {to}/; rm -rf {waiting}")
+}
+
+/// Replace a file, when it is still the one that the plan saw.
+pub fn place_over(waiting: &str, rel: &str, expected: Stat) -> String {
+  let to = quote_arg(&at(rel));
+  format!(
+    "[ \"$(stat -c '%s %Y' {to})\" = '{} {}' ] && mv -f {waiting} {to}",
+    expected.size, expected.time
+  )
+}
+
+/// Give a file another name, when no file has it.
+pub fn rename(from: &str, to: &str) -> String {
+  let dir = to.rsplit_once('/').map_or("", |(dir, _)| dir);
+  format!(
+    "mkdir -p {}; mv -n {} {}",
+    quote_arg(&at(dir)),
+    quote_arg(&at(from)),
+    quote_arg(&at(to))
+  )
+}
+
+pub fn remove(rel: &str) -> String {
+  format!("rm -f {}", quote_arg(&at(rel)))
+}
+
+pub fn make_dir(rel: &str) -> String {
+  format!("mkdir -p {}", quote_arg(&at(rel)))
+}
+
+pub fn remove_dir(rel: &str) -> String {
+  format!("rmdir {} 2>/dev/null", quote_arg(&at(rel)))
+}
+
+pub fn digest(rel: &str) -> String {
+  format!("sha256sum {}", quote_arg(&at(rel)))
+}
+
+/// Move what is left of another folder out of the way, to `Download`.
+pub fn set_apart(name: &str) -> String {
+  let to = quote_arg(&format!("/sdcard/Download/{name}"));
+  format!(
+    "rm -rf {ROOT}/{OWN_DIR}; cd {ROOT} && {{ d={to}; n=2; \
+     while [ -e \"$d\" ]; do d={to}\" $n\"; n=$((n+1)); done; \
+     for f in * .[!.]*; do [ -e \"$f\" ] && mkdir -p \"$d\" && mv -n \"$f\" \"$d\"/; done; \
+     cd /; rmdir {ROOT}; }}"
+  )
+}
+
+/// The command that prints a line for each change in these folders. It ends
+/// when its input does, which is when EmuFleet or the connection is gone.
+/// `None` when there are too many folders.
+pub fn watch_command(tree: &Tree) -> Option<String> {
+  if tree.dirs.len() > MAX_WATCHED {
+    return None;
+  }
+  let mut command = "inotifyd -".to_string();
+  for rel in std::iter::once("").chain(tree.dirs.values().map(String::as_str)) {
+    // Changed, closed after writing, moved in and out, new, deleted.
+    command.push(' ');
+    command.push_str(&quote_arg(&format!("{}:cwmynd", at(rel))));
+  }
+  command.push_str(" & p=$!; cat >/dev/null; kill $p");
+  (command.len() < 4 * wire::MAX_COMMAND - 1024).then_some(command)
+}
+
+/// Whether a line of [`watch_command`] is about a file that takes part.
+pub fn is_change(line: &str) -> bool {
+  let mut parts = line.trim_end_matches(['\r', '\n']).split('\t');
+  let (Some(_), Some(_)) = (parts.next(), parts.next()) else {
+    return false;
+  };
+  parts.next().is_none_or(|name| !names::stays_out(name))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn every_name_is_quoted() {
+    assert_eq!(
+      remove("it's $HOME `x`.png"),
+      r"rm -f '/sdcard/Computer/it'\''s $HOME `x`.png'"
+    );
+    assert_eq!(
+      place_over(
+        "/w/1",
+        "a b.txt",
+        Stat {
+          size: 3,
+          time: 1_700_000_000
+        }
+      ),
+      "[ \"$(stat -c '%s %Y' '/sdcard/Computer/a b.txt')\" = '3 1700000000' ] \
+       && mv -f /w/1 '/sdcard/Computer/a b.txt'"
+    );
+  }
+
+  #[test]
+  fn commands_are_joined_up_to_the_limit() {
+    let commands: Vec<_> = (0..2000).map(|n| remove(&format!("file {n}"))).collect();
+    let calls = batches(commands.clone());
+    assert!(calls.len() > 1 && calls.len() < 20, "{}", calls.len());
+    assert!(calls.iter().all(|call| call.len() <= wire::MAX_COMMAND));
+    let joined: usize = calls.iter().map(|call| call.split(';').count()).sum();
+    assert_eq!(joined, commands.len());
+  }
+
+  #[test]
+  fn the_free_space_of_both_forms_of_df_is_read() {
+    let new = "Filesystem     1K-blocks   Used Available Use% Mounted on\n\
+               /dev/fuse        6082144 892460   5047472  16% /storage/emulated\n";
+    assert_eq!(parse_free(new), Some(5_047_472 * 1024));
+    let old = "Filesystem     1K-blocks  Used Available Use% Mounted on\r\n\
+               /data/media      6094400 63752   6014264   2% /storage/emulated\r\n";
+    assert_eq!(parse_free(old), Some(6_014_264 * 1024));
+    assert_eq!(parse_free("df: /sdcard: No such file or directory"), None);
+  }
+
+  #[test]
+  fn events_of_hidden_files_do_not_count() {
+    assert!(is_change("n\t/sdcard/Computer\ta.txt\n"));
+    assert!(is_change("y\t/sdcard/Computer/sub\tü 1.png\r\n"));
+    assert!(!is_change("n\t/sdcard/Computer\t.pending-1-a.jpg\n"));
+    assert!(!is_change("inotifyd: not found"));
+  }
+
+  #[test]
+  fn the_watch_covers_the_folder_and_the_folders_in_it() {
+    let mut tree = Tree::default();
+    tree.add_dir("My photos".into());
+    let command = watch_command(&tree).expect("command");
+    assert!(command.starts_with(
+      "inotifyd - /sdcard/Computer:cwmynd '/sdcard/Computer/My photos:cwmynd' & p=$!"
+    ));
+    for n in 0..500 {
+      tree.add_dir(format!("d{n}"));
+    }
+    assert_eq!(watch_command(&tree), None);
+  }
+}

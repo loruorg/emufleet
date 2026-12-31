@@ -26,6 +26,7 @@ pub mod backend;
 pub mod bridge;
 mod config;
 mod extras;
+mod folder;
 mod hardware;
 mod image;
 mod input;

@@ -13,7 +13,7 @@ From nothing to an Android device that a script or an AI agent controls.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
   Scoop or Nix. One button then downloads the emulator and starts a Pixel.
 - Main difference: it needs no Android Studio, Java or SDK setup, and it has a
-  local HTTP API and an MCP server with 60 tools for scripts and AI agents.
+  local HTTP API and an MCP server with 61 tools for scripts and AI agents.
 
 ## 1. Install EmuFleet
 

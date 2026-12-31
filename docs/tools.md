@@ -1,6 +1,6 @@
 # Tool reference
 
-EmuFleet has 60 tools. An MCP client calls one with `tools/call`, and a script
+EmuFleet has 61 tools. An MCP client calls one with `tools/call`, and a script
 calls the same one with `POST /v1/tools/{name}` and the arguments as JSON:
 
 ```sh
@@ -325,6 +325,16 @@ Copy host files to a running device. Photos and videos go to Pictures, Movies or
 |---|---|
 | `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
 | `paths` | array of strings, required. Absolute host paths of files. |
+
+### set_folder
+
+Give a device a folder of this computer. In Android it is /sdcard/Computer, and while the device runs, new, changed and deleted files go both ways within seconds. A file deleted in Android goes to this computer's trash. path null takes the folder away and deletes nothing. Without path, returns the folder and its state.
+
+| Argument | Type and meaning |
+|---|---|
+| `device_id` | string, required. Device id from list_devices, or the device's exact display name. |
+| `confirm` | boolean. Yes to what the message asks: copy a very large folder, or copy the files back after the folder became empty. |
+| `path` | string or null. Absolute path of a folder, or null for no folder. |
 
 ## Shell and logs
 

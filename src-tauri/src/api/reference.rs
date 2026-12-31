@@ -62,6 +62,7 @@ const AREAS: &[(&str, &[&str])] = &[
       "push_file",
       "pull_file",
       "import_media",
+      "set_folder",
     ],
   ),
   ("Shell and logs", &["shell", "logcat_tail"]),
@@ -118,7 +119,7 @@ const ENUM_SHOWN: usize = 8;
 const INTRO: &str = "\
 # Tool reference
 
-EmuFleet has 60 tools. An MCP client calls one with `tools/call`, and a script
+EmuFleet has 61 tools. An MCP client calls one with `tools/call`, and a script
 calls the same one with `POST /v1/tools/{name}` and the arguments as JSON:
 
 ```sh

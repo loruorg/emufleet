@@ -51,7 +51,7 @@ use crate::devsettings::{
   boot::BootState, clipboard, locale, mappings::Mappings, props, root_toggle,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// The device record for an id.
 fn record(id: &str, devices: &DeviceStore) -> SettingsResult<Device> {
@@ -183,9 +183,12 @@ pub async fn device_settings_warning(
 #[tauri::command]
 pub async fn forget_device_settings(
   id: String,
+  app: AppHandle,
   settings: State<'_, SettingsStore>,
 ) -> Result<(), String> {
-  settings.forget(&id)
+  settings.forget(&id)?;
+  crate::folder::changed(&app, &id);
+  Ok(())
 }
 
 // ---------------------------------------------------------------------------

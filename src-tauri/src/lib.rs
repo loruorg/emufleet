@@ -198,6 +198,7 @@ pub fn run() {
         // Opening the gate is what holds the frontend's own mount-time
         // `refresh_device_status` back until here; the ordering is not the
         // watcher's alone to keep, because that command runs a full tick too.
+        folder::resume(&handle);
         handle
           .state::<runtime::watcher::WatcherState>()
           .mark_reconciled();
@@ -586,6 +587,9 @@ pub fn run() {
       commands::import_media,
       // The folder of an emulator.
       commands::dropped_folder,
+      commands::device_folder,
+      commands::set_device_folder,
+      commands::confirm_device_folder,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application");

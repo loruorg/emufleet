@@ -1,6 +1,6 @@
 # MCP server
 
-EmuFleet has an MCP server with 60 tools. An AI agent uses them to create,
+EmuFleet has an MCP server with 61 tools. An AI agent uses them to create,
 start and control Android devices on this computer. The server is part of the
 app, listens on `127.0.0.1` only, and is off until you turn on "Local API and
 MCP" in Connect or run `emufleet api on`.
@@ -59,7 +59,7 @@ The token is in the [token file](api.md#authentication) of the app.
 | Images and profiles | `list_images`, `install_image`, `list_device_profiles` |
 | Screen and input | `screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `rotate`, `shake_device`, `open_url`, `start_recording`, `stop_recording` |
 | Gallery and eco | `import_media`, `set_eco_mode` |
-| Apps and files | `install_apk`, `list_apps`, `launch_app`, `uninstall_app`, `push_file`, `pull_file` |
+| Apps and files | `install_apk`, `list_apps`, `launch_app`, `uninstall_app`, `push_file`, `pull_file`, `set_folder` |
 | Shell and logs | `shell`, `logcat_tail` |
 | Hardware | `battery`, `list_sensors`, `set_sensor`, `set_location`, `set_network` |
 | Snapshots | `list_snapshots`, `save_snapshot`, `load_snapshot`, `delete_snapshot` |
@@ -76,7 +76,9 @@ orientation turns a quarter turn. `pause_device` freezes the VM; adb commands
 to a paused device fail until `resume_device`. `open_url` sends an
 `android.intent.action.VIEW` intent and fails when no app opens the link.
 `import_media` copies photos and videos to the gallery folders and other files
-to Download. `set_eco_mode` returns the devices in the background now.
+to Download. `set_folder` gives a device a folder of this computer, which is
+`/sdcard/Computer` in Android and stays the same on both sides while the device
+runs. `set_eco_mode` returns the devices in the background now.
 
 `delete_device`, `wipe_device`, `uninstall_app`, `delete_snapshot`, `shell`,
 `save_snapshot`, `load_snapshot`, `delete_route` and `delete_macro` are marked

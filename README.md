@@ -40,7 +40,7 @@ telemetry.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
   Scoop or Nix. One button then downloads the emulator and starts a Pixel.
 - Main difference: it needs no Android Studio, Java or SDK setup, and it has a
-  local HTTP API and an MCP server with 60 tools for scripts and AI agents.
+  local HTTP API and an MCP server with 61 tools for scripts and AI agents.
 
 ## One click to a running device
 
@@ -95,7 +95,7 @@ After that, EmuFleet opens straight to your fleet.
   gallery. Open a link or deep link on the device.
 - Per-device routes through HTTP, HTTPS, SOCKS, Shadowsocks, VLESS, VMess,
   Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
-- A local API and MCP server with 60 tools for scripts and AI agents. One tap
+- A local API and MCP server with 61 tools for scripts and AI agents. One tap
   adds EmuFleet to 31 AI clients. See [docs/quickstart.md](docs/quickstart.md),
   [docs/mcp.md](docs/mcp.md) and [docs/api.md](docs/api.md).
 - Light and dark themes, keyboard shortcuts and a command palette.
@@ -114,7 +114,7 @@ After that, EmuFleet opens straight to your fleet.
 | Systems | macOS (Apple silicon and Intel), Windows, Linux | Windows and macOS |
 | Android | Every version Google publishes images for | Android 7.1 to 13 in BlueStacks 5. Android 16 in the BlueStacks Desktop beta for Windows and macOS |
 | Game controls, macros, multi-instance sync | Yes | Yes |
-| For scripts and AI agents | Local HTTP API and MCP server with 60 tools | A skill file for Claude and Codex over ADB, in BlueStacks Desktop |
+| For scripts and AI agents | Local HTTP API and MCP server with 61 tools | A skill file for Claude and Codex over ADB, in BlueStacks Desktop |
 
 Checked on 30 December 2026. Sources and more detail:
 [emufleet.com/vs/bluestacks](https://emufleet.com/vs/bluestacks).
@@ -168,7 +168,7 @@ emufleet check                      # what setup still needs
 emufleet setup --accept-licenses    # emulator, system image and a first device
 emufleet api on                     # local HTTP API and MCP server
 emufleet connect claude-code        # add the MCP server to an AI client
-emufleet call list_devices          # run one of the 60 tools
+emufleet call list_devices          # run one of the 61 tools
 ```
 
 A coding agent starts with `emufleet instructions`, which prints
