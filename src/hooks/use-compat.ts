@@ -35,10 +35,10 @@ import {
  */
 
 /** A tap that waits for the first event of the backend. */
-export type CompatIntent = "open" | "close";
+type CompatIntent = "open" | "close";
 
 /** A file that is being added: it has a place in the grid before its name. */
-export interface CompatArrival {
+interface CompatArrival {
   key: number;
   name: string;
 }
@@ -166,7 +166,7 @@ export async function reloadCompat(): Promise<void> {
   }
 }
 
-export async function reloadCompatStatus(): Promise<void> {
+async function reloadCompatStatus(): Promise<void> {
   try {
     set({ status: (await call("compat_status")) ?? null });
   } catch (cause) {
