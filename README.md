@@ -21,7 +21,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.gif">
-  <img alt="A fleet at work: three synced phones replay a macro, a racing game runs on game controls, a tablet follows a GPS route and an AI client calls the MCP server" src="docs/assets/hero-light.gif">
+  <img alt="The EmuFleet window with a grid of app icons, and Weather, Chess and Music open in windows of their own" src="docs/assets/hero-light.gif">
 </picture>
 
 Drop an APK on EmuFleet and the app opens like any other program, with no
@@ -60,7 +60,7 @@ computer. There is no phone to boot.
 - Each app has its own theme, sound, notifications, microphone and internet
   access, which can go through one of your proxies or VPNs.
 
-Apps that need Google Play services or Play Integrity do not run this way.
+Apps that need Google Play services do not run this way.
 EmuFleet then offers to open the app in an emulator.
 
 Web pages with scripts inside an app need Chrome, Chromium, Edge or Brave on the
@@ -132,7 +132,7 @@ it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
-  <img alt="Library, new device, location and apps screens" src="docs/assets/screens-light.png">
+  <img alt="Android versions, New emulator, Location and Apps screens" src="docs/assets/screens-light.png">
 </picture>
 
 ## EmuFleet and BlueStacks
