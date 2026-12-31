@@ -885,7 +885,7 @@ mod tests {
         }),
         Op::StartDevice(tools::StartArgs {
           device_id: "d1".into(),
-          headless: false,
+          headless: true,
         }),
         Op::LoadSnapshot(tools::SnapshotArgs {
           device_id: "d1".into(),

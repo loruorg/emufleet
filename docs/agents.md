@@ -73,6 +73,8 @@ emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
 emufleet call stop_device   '{"device_id": "Pixel 10"}'
 ```
 
+- `start_device` opens no window. To show the device to the user, call
+  `open_window` with its `device_id`.
 - `tap` with `text` presses the element in the window in front that shows it.
   When no element does, the error lists the texts that are there.
 - `tap` with `x` and `y`, and `swipe`, take fractions of the screen from 0 to 1.

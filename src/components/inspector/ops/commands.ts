@@ -19,6 +19,7 @@ import {
   takeFleetScreenshot,
   takeScreenshot,
 } from "@/hooks/use-ops";
+import { startHeadless } from "@/hooks/use-settings";
 import {
   peekAvailability,
   peekNewestNamed,
@@ -313,7 +314,7 @@ export function useOpsCommands(t: TFunction) {
               total: devices.length,
             }),
           );
-          await runBatch({ kind: "start", headless: false }, devices);
+          await runBatch({ kind: "start", headless: startHeadless() }, devices);
           await refresh();
         },
       },
