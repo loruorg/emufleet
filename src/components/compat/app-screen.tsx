@@ -18,7 +18,7 @@ import { useLayer } from "@/components/phone/layer";
 import { Group, Pill, Row, Screen, Switch } from "@/components/phone/screen";
 import { StatusDot } from "@/components/phone/status-dot";
 import { useEgress } from "@/components/routes/store";
-import { Segmented } from "@/components/settings/primitives";
+import { CopyButton, Segmented } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
 import {
   Select,
@@ -128,6 +128,19 @@ function Details({ app }: { app: CompatApp }) {
           />
         ) : null}
       </Group>
+
+      {here ? (
+        <Group>
+          <Toggle
+            label={t("compat.options.adb")}
+            checked={options.adb}
+            onChange={(adb) => change({ adb })}
+          />
+          {app.adbAddress ? (
+            <Command text={`adb connect ${app.adbAddress}`} />
+          ) : null}
+        </Group>
+      ) : null}
 
       <Group>
         <Fact label={t("compat.facts.version")}>{app.version}</Fact>
@@ -347,6 +360,19 @@ function Choice({
         </SelectContent>
       </Select>
     </Row>
+  );
+}
+
+/** A line for a terminal, to copy. */
+function Command({ text }: { text: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-2 py-1 pr-2 pl-4">
+      <code className="font-data text-muted min-w-0 text-xs wrap-anywhere select-text">
+        {text}
+      </code>
+      <CopyButton value={text} label={t("compat.options.copyAdb")} />
+    </div>
   );
 }
 

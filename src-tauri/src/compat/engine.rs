@@ -1,5 +1,6 @@
 //! The engine: the library, the one driver, and what the interface sees.
 
+use super::adb;
 use super::apk;
 use super::calls;
 use super::driver::Driver;
@@ -7,7 +8,7 @@ use super::files::{Build, Folders, Leftover, new_entry_id};
 use super::host::{Change, Host};
 use super::library::{Entry, Found, Library, Package};
 use super::live::Table;
-use super::model::{App, AppState, Failure, Options, Plan};
+use super::model::{App, AppState, Failure, Options, Plan, Target};
 use super::prepare::Preparer;
 use super::program::{self, Programs};
 use super::setup::Job;
@@ -146,6 +147,10 @@ impl Engine {
       state,
       setting_up: self.is_setting_up(found),
       options: entry.options.clone(),
+      adb_address: entry
+        .adb_port
+        .filter(|_| entry.options.adb && entry.options.target == Target::Computer)
+        .map(adb::address),
       size_bytes: lock(&self.sizes).get(&entry.id).copied(),
       failure: entry.failure.clone(),
     }

@@ -613,6 +613,38 @@ async fn the_options_reach_the_start_and_the_running_app() {
 }
 
 #[tokio::test]
+async fn adb_finds_an_app_at_the_address_that_a_person_sees() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  assert_eq!(app.adb_address, None);
+  let options = Options {
+    adb: true,
+    ..Options::default()
+  };
+  let app = bench.engine.set_options(&app.id, options.clone()).await;
+  let app = app.expect("options");
+  let address = app.adb_address.expect("address");
+  bench.engine.open(&app.id).await.expect("open");
+  let port = bench.seen("start")[0]["adb_port"].clone();
+  assert_eq!(address, format!("127.0.0.1:{port}"));
+  bench.engine.close(&app.id).await.expect("close");
+
+  // Another program took the port, so the app gets the next one.
+  let taken = std::net::TcpListener::bind(&address).expect("bind");
+  bench.engine.open(&app.id).await.expect("open again");
+  let app = bench.engine.app(&app.id).expect("app");
+  let next = app.adb_address.expect("next address");
+  assert_ne!(next, address);
+  let port = bench.seen("start")[1]["adb_port"].clone();
+  assert_eq!(next, format!("127.0.0.1:{port}"));
+  drop(taken);
+
+  let off = bench.engine.set_options(&app.id, Options::default()).await;
+  let off = off.expect("off");
+  assert_eq!((off.adb_address, off.needs_restart), (None, true));
+}
+
+#[tokio::test]
 async fn a_route_that_is_gone_never_becomes_a_direct_connection() {
   let bench = Bench::new();
   let app = bench.added().await;

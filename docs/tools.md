@@ -76,6 +76,7 @@ Rename an app or change how it runs. Only the given fields change. Theme and net
 | Argument | Type and meaning |
 |---|---|
 | `app_id` | string, required. App id from list_computer_apps, or the app's exact name or package name when only one app has it. |
+| `adb` | boolean. Let adb, Appium and Android Studio on this computer connect to the app. The answer has the address in adbAddress. It stays the same, and works while the app is open. |
 | `device_id` | string or null. Open the app on this emulator, by its id from list_devices or its name. null opens it on this computer. |
 | `folder` | string or null. Absolute path of a folder of this computer. The app sees it as /sdcard/Computer. null shares none. |
 | `microphone` | boolean. Let the app hear the microphone of this computer. |

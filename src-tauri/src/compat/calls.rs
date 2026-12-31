@@ -40,6 +40,9 @@ pub struct Start {
   pub proxy: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub shared_folder: Option<String>,
+  /// Where adb can connect to the app, on 127.0.0.1.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub adb_port: Option<u16>,
 }
 
 impl Start {

@@ -63,6 +63,8 @@ pub struct Options {
   pub notifications: bool,
   pub microphone: bool,
   pub network: Network,
+  /// Let adb connect to the app, and with it Appium and Android Studio.
+  pub adb: bool,
 }
 
 impl Default for Options {
@@ -75,6 +77,7 @@ impl Default for Options {
       notifications: true,
       microphone: false,
       network: Network::Computer,
+      adb: false,
     }
   }
 }
@@ -201,6 +204,8 @@ pub struct App {
   /// What the app needs is still on its way, so it cannot open yet.
   pub setting_up: bool,
   pub options: Options,
+  /// Where adb finds the app while it is open. Null when it may not connect.
+  pub adb_address: Option<String>,
   /// A changed option waits for the next start.
   pub needs_restart: bool,
   /// The app's files and its data. Null until it was measured.
@@ -315,6 +320,7 @@ mod tests {
       "notifications": true,
       "microphone": false,
       "network": { "kind": "route", "routeId": "r1" },
+      "adb": false,
     });
     assert_eq!(serde_json::to_value(&options).expect("json"), value);
     assert_eq!(
