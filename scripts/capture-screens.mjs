@@ -141,6 +141,17 @@ const SCENES = [
     wait: 1200,
   },
   {
+    name: "apps-adb",
+    query: "scene=fleet",
+    act: async (page) => {
+      await appSheet("Weather")(page);
+      await press("^Details$")(page);
+      await page.getByRole("switch", { name: "Appium and adb" }).click();
+      await page.getByRole("button", { name: "Copy the command" }).click();
+    },
+    wait: 600,
+  },
+  {
     name: "apps-crash",
     query: "scene=fleet&compat=fails",
     act: openApp("Maps"),
