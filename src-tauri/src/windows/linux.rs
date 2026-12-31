@@ -13,6 +13,7 @@ use gtk::gdk::{self, EventType};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Once, mpsc};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
@@ -30,6 +31,14 @@ const RIGHT_EDGE: f64 = 16.0;
 /// How long to wait for the main thread, the only one that may read GTK.
 const MAIN_THREAD_WAIT: Duration = Duration::from_secs(2);
 
+/// Set when a device window opens, from the main thread.
+static WAYLAND: AtomicBool = AtomicBool::new(false);
+
+/// On Wayland an app cannot learn or set the place of its windows.
+pub fn on_wayland() -> bool {
+  WAYLAND.load(Ordering::Relaxed)
+}
+
 fn screen_floats(screen: &gdk::Screen) -> bool {
   screen.is_composited() && screen.rgba_visual().is_some()
 }
@@ -39,6 +48,8 @@ fn screen_floats(screen: &gdk::Screen) -> bool {
 pub fn desktop_floats<R: Runtime>(app: &AppHandle<R>) -> bool {
   let (answer, asked) = mpsc::channel();
   let sent = app.run_on_main_thread(move || {
+    let wayland = gdk::Display::default().is_some_and(|display| display.backend().is_wayland());
+    WAYLAND.store(wayland, Ordering::Relaxed);
     let _ = answer.send(gdk::Screen::default().is_some_and(|screen| screen_floats(&screen)));
   });
   sent.is_ok() && asked.recv_timeout(MAIN_THREAD_WAIT).unwrap_or(false)

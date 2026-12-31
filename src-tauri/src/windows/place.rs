@@ -121,22 +121,29 @@ pub fn open<R: Runtime>(
 ) -> Result<(), String> {
   let main = app.get_webview_window(MAIN);
   let there = kept.and_then(|place| {
-    let monitor = window.monitor_from_point(place.x, place.y).ok().flatten()?;
-    Some((place, monitor))
+    let center = place.center?;
+    let monitor = window
+      .monitor_from_point(center.0, center.1)
+      .ok()
+      .flatten()?;
+    Some((center, place.long, monitor))
   });
-  let to = if let Some((place, monitor)) = there {
+  let to = if let Some((center, long, monitor)) = there {
     let scale = monitor.scale_factor();
     Shape::new(ratio, scale, floats).centered(
-      (place.x, place.y),
-      place.long * scale,
+      center,
+      long * scale,
       &work_area(&monitor),
     )
   } else {
     let monitor = display(main.as_ref().unwrap_or(window))?;
     let open = held().len();
-    Shape::new(ratio, monitor.scale_factor(), floats).beside(
+    let scale = monitor.scale_factor();
+    let shape = Shape::new(ratio, scale, floats);
+    shape.beside(
       main.as_ref().and_then(|main| rect(main).ok()),
       open,
+      kept.map_or(shape.new_long(), |place| place.long * scale),
       &work_area(&monitor),
     )
   };
@@ -273,6 +280,14 @@ pub fn note(app: &AppHandle, label: &str) {
   });
 }
 
+/// Whether the system tells where a window is on the desktop.
+fn knows_place() -> bool {
+  #[cfg(target_os = "linux")]
+  return !super::linux::on_wayland();
+  #[cfg(not(target_os = "linux"))]
+  true
+}
+
 /// Write where a window is now, if it moved since the last time.
 pub fn keep<R: Runtime>(window: &WebviewWindow<R>) {
   let label = window.label();
@@ -291,7 +306,7 @@ pub fn keep<R: Runtime>(window: &WebviewWindow<R>) {
     .map_err(|e| e.to_string())
     .and_then(|scale| {
       let shape = shape_of(label, scale).ok_or("The window is closed.")?;
-      prefs::put_place(device_id, shape.place(rect(window)?))
+      prefs::put_place(device_id, shape.place(rect(window)?, knows_place()))
     });
   if let Err(error) = kept {
     log::warn!("the place of {label} was not kept: {error}");

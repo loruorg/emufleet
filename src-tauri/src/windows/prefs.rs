@@ -161,8 +161,7 @@ mod tests {
   fn a_choice_and_a_place_do_not_replace_each_other() {
     let id = "prefs-test-place";
     let spot = Place {
-      x: 400.0,
-      y: 300.0,
+      center: Some((400.0, 300.0)),
       long: 720.0,
     };
     put_place(id, spot).expect("place");

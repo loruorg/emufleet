@@ -144,9 +144,10 @@ impl Edge {
 /// the long side, so it also fits a device that starts the other way round.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Place {
-  /// The center of the window on the desktop, in physical pixels.
-  pub x: f64,
-  pub y: f64,
+  /// The center of the window on the desktop, in physical pixels. `None`
+  /// where the system does not tell it (Wayland).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub center: Option<(f64, f64)>,
   /// The long side of the screen, in logical pixels.
   pub long: f64,
 }
@@ -226,10 +227,11 @@ impl Shape {
     Rect::around(center, self.window(width)).inside(area)
   }
 
-  /// A new window: to the right of the main window, else to its left, else in
-  /// the middle. Each window that is open already moves it a little.
-  pub fn beside(&self, main: Option<Rect>, open: usize, area: &Rect) -> Rect {
-    let size = self.window(self.limited(self.width_of_long(self.new_long()), area));
+  /// A window for a screen with this long side: to the right of the main
+  /// window, else to its left, else in the middle. Each window that is open
+  /// already moves it a little.
+  pub fn beside(&self, main: Option<Rect>, open: usize, long: f64, area: &Rect) -> Rect {
+    let size = self.window(self.limited(self.width_of_long(long), area));
     let gap = BESIDE * self.scale;
     let shift = CASCADE * self.scale * open as f64;
     let spot = main.and_then(|main| {
@@ -312,12 +314,11 @@ impl Shape {
     }
   }
 
-  /// What to keep of a window.
-  pub fn place(&self, window: Rect) -> Place {
-    let (x, y) = window.center();
+  /// What to keep of a window. `known` is false where the system does not
+  /// tell where a window is.
+  pub fn place(&self, window: Rect, known: bool) -> Place {
     Place {
-      x,
-      y,
+      center: known.then(|| window.center()),
       long: self.long((window.width, window.height)) / self.scale,
     }
   }
@@ -360,16 +361,16 @@ mod tests {
   #[test]
   fn a_new_window_is_the_screen_the_gap_and_the_strip() {
     let shape = Shape::new(PHONE, 1.0, true);
-    let window = shape.beside(None, 0, &DISPLAY);
+    let window = shape.beside(None, 0, shape.new_long(), &DISPLAY);
     assert_eq!((window.width, window.height), (324.0 + 62.0, 720.0 + 10.0));
     assert_shape(&shape, window);
 
-    let solid = Shape::new(PHONE, 1.0, false).beside(None, 0, &DISPLAY);
+    let solid = Shape::new(PHONE, 1.0, false).beside(None, 0, 720.0, &DISPLAY);
     assert_eq!((solid.width, solid.height), (324.0 + 52.0, 720.0));
 
     let tablet = Shape::new(1.6, 2.0, true);
     let area = rect(0.0, 0.0, (3200.0, 2000.0));
-    let window = tablet.beside(None, 0, &area);
+    let window = tablet.beside(None, 0, tablet.new_long(), &area);
     assert_eq!(
       window.width,
       1920.0 + 124.0,
@@ -382,22 +383,22 @@ mod tests {
   fn a_new_window_opens_beside_the_main_one_and_inside_the_display() {
     let shape = Shape::new(PHONE, 1.0, true);
     let main = rect(100.0, 60.0, (430.0, 880.0));
-    let window = shape.beside(Some(main), 0, &DISPLAY);
+    let window = shape.beside(Some(main), 0, 720.0, &DISPLAY);
     assert_eq!((window.x, window.y), (546.0, 60.0));
 
     let at_right = rect(1150.0, 60.0, (430.0, 880.0));
-    let window = shape.beside(Some(at_right), 0, &DISPLAY);
+    let window = shape.beside(Some(at_right), 0, 720.0, &DISPLAY);
     assert_eq!(
       window.right(),
       1134.0,
       "no room at the right: the left side"
     );
 
-    let second = shape.beside(Some(main), 1, &DISPLAY);
+    let second = shape.beside(Some(main), 1, 720.0, &DISPLAY);
     assert_eq!((second.x, second.y), (578.0, 92.0));
 
     let small = rect(0.0, 0.0, (700.0, 500.0));
-    let window = shape.beside(Some(rect(150.0, 0.0, (430.0, 500.0))), 3, &small);
+    let window = shape.beside(Some(rect(150.0, 0.0, (430.0, 500.0))), 3,º0.0, &small);
     assert!(window.within(&small), "{window:?}");
     assert_shape(&shape, window);
   }
@@ -520,9 +521,13 @@ mod tests {
     let shape = Shape::new(PHONE, 2.0, true);
     let area = rect(0.0, 0.0, (3200.0, 2000.0));
     let window = shape.centered((900.0, 800.0), 1100.0, &area);
-    let place = shape.place(window);
-    let again = shape.centered((place.x, place.y), place.long * 2.0, &area);
+    let place = shape.place(window, true);
+    let center = place.center.expect("center");
+    let again = shape.centered(center, place.long * 2.0, &area);
     assert!(again.same_size((window.width, window.height)));
     assert!((again.x - window.x).abs() <= 1.0 && (again.y - window.y).abs() <= 1.0);
+
+    let unplaced = shape.place(window, false);
+    assert_eq!((unplaced.center, unplaced.long), (None, place.long));
   }
 }

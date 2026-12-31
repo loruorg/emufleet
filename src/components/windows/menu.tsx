@@ -42,7 +42,7 @@ import { cn } from "@/lib/utils";
 import type { Device } from "@/types/device";
 
 /** Between the menu and the edge of the window, in CSS pixels. */
-const MARGIN = 8;
+const MARGIN = 12;
 
 /**
  * What the strip has no room for, over the screen beside its More button.

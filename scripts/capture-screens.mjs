@@ -499,6 +499,20 @@ const SCENES = [
     wait: 2600,
   },
   {
+    name: "device-window-fullscreen-menu",
+    path: "/device",
+    query: "device=checkout&fullscreen=1",
+    viewport: { width: 1280, height: 800 },
+    act: async (page) => {
+      // The strip slides out by itself: the right edge brings it back.
+      await page.mouse.move(600, 300);
+      await page.mouse.move(1278, 300);
+      await press("^More")(page);
+      await page.getByRole("menuitem", { name: "Macros" }).click();
+    },
+    wait: 1200,
+  },
+  {
     name: "fleet-wall-paused",
     path: "/fleet",
     query: "scene=fleet&paused=checkout",
