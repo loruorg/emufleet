@@ -3,10 +3,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 
-import { addFiles } from "@/components/compat/actions";
+import { addFiles, chooseApps } from "@/components/compat/actions";
 import { EmptyIcon } from "@/components/compat/app-icon";
 import { Plus } from "@/components/icons";
-import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { messageOf } from "@/hooks/use-fleet";
 import { showErrorToast } from "@/lib/toast-utils";
 
@@ -20,7 +19,7 @@ export function AddArea({ onAdd }: { onAdd?: () => void }) {
   const { t } = useTranslation();
 
   const choose = async () => {
-    const paths = await chooseApks(t("compat.add.choose"));
+    const paths = await chooseApps();
     if (paths.length === 0) return;
     onAdd?.();
     await addFiles(paths);

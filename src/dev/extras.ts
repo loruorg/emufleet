@@ -1,13 +1,15 @@
 /**
  * Fixture answers for pause, eco mode, the device window and the device
  * extras. `?paused=a,b` starts those devices paused, `?eco=1` turns eco mode
- * on, `?background=a` shows a device in the background, and `?fullscreen=1`
- * opens a device window in full screen.
+ * on, `?background=a` shows a device in the background, `?fullscreen=1`
+ * opens a device window in full screen, `?solid=1` shows it without a
+ * compositor, and `?status=stopped` gives its device that status.
  */
 
 import { emit } from "@tauri-apps/api/event";
 
 import type { Backend } from "@/dev/backend";
+import type { DeviceStatus } from "@/types/device";
 
 type Args = Record<string, unknown> | undefined;
 
@@ -62,6 +64,32 @@ export function deviceExtraHandlers(
           id: device.id,
           level: background.includes(device.id) ? "background" : "normal",
         })),
+    device_window_target: () => {
+      const deviceId = params.get("device") ?? "checkout";
+      const status = params.get("status") as DeviceStatus | null;
+      const device = backend.devices.find((item) => item.id === deviceId);
+      if (device && status) device.status = status;
+      return {
+        deviceId,
+        start: false,
+        floats: params.get("solid") !== "1",
+        pageEdges: true,
+      };
+    },
+    fit_device_window: () => null,
+    take_screenshot: (args) => ({
+      deviceId: String(args?.id),
+      deviceLabel: "Checkout QA",
+      serial: "emulator-5554",
+      source: "device",
+      capturedAt: "20261219-102400",
+      bytes: 1_284_000,
+      width: 1280,
+      height: 2856,
+      path: "/Users/dev/Pictures/EmuFleet/Checkout-QA-20261219-102400.png",
+    }),
+    drag_device_window_edge: () => null,
+    show_device_controls: () => null,
     device_window_prefs: () => ({ ...prefs }),
     sync_device_window_prefs: () => ({ ...prefs }),
     set_device_window_prefs: (args) => {

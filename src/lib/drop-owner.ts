@@ -4,7 +4,7 @@ import type { Route, TabId } from "@/components/shell/shell-context";
  * Two listeners hear each file that is dropped on the main window: the one
  * for emulators and the one for apps. Both ask here, so exactly one takes it.
  */
-export type DropOwner = "devices" | "apps";
+type DropOwner = "devices" | "apps";
 
 /** Screens with emulators on them. */
 const DEVICE_SCREENS: ReadonlySet<string> = new Set([

@@ -32,17 +32,17 @@
   flex-direction: column;
 }
 
+/* A caption directly above a row list sits close to the rows it names. */
+.sec-caption + .sec-rows {
+  margin-top: -0.75rem;
+}
+
 .sec-body > .sec-rows:first-child {
   margin-top: calc(-1 * var(--sec-pad));
 }
 
 .sec-body > .sec-rows:last-child {
   margin-bottom: calc(-1 * var(--sec-pad));
-}
-
-/* A caption directly above a row list sits close to the rows it names. */
-.sec-caption + .sec-rows {
-  margin-top: -0.75rem;
 }
 
 /* ---- Wells: inputs, selects, segmented tracks ----------------------------- */
@@ -104,14 +104,14 @@
     color var(--dur-feedback) var(--ease-out);
 }
 
-.sec-pick:hover:not(:disabled) {
-  color: var(--ink);
-  background-color: var(--sec-well);
-}
-
 .sec-pick:disabled {
   opacity: var(--disabled);
   cursor: not-allowed;
+}
+
+.sec-pick:hover:not(:disabled) {
+  color: var(--ink);
+  background-color: var(--sec-well);
 }
 
 /* ---- Segmented control ---------------------------------------------------- */
@@ -164,12 +164,12 @@
   color: var(--ink);
 }
 
-.sec-seg-option:hover:not(:disabled) {
-  color: var(--ink);
-}
-
 .sec-seg-option:disabled {
   cursor: not-allowed;
+}
+
+.sec-seg-option:hover:not(:disabled) {
+  color: var(--ink);
 }
 
 /* ---- Range ---------------------------------------------------------------- */

@@ -24,6 +24,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const MAIN = { width: 430, height: 880 };
 
+/** How many scenes load at the same time. */
+const PAGES = 4;
+
 /** Press a tab in the tab bar by its accessible name. */
 const tab = (name) => async (page) => {
   await page
@@ -34,6 +37,8 @@ const tab = (name) => async (page) => {
 
 /** Open a device from the fleet list, then optionally a section row. */
 const device = (name, section) => async (page) => {
+  await tab("Emulators")(page);
+  await page.waitForTimeout(600);
   await page
     .getByRole("button", { name: new RegExp(name, "i") })
     .first()
@@ -50,6 +55,16 @@ const device = (name, section) => async (page) => {
 const press = (name) => async (page) => {
   await page.getByRole("button", { name: new RegExp(name, "i") }).click();
 };
+
+/** A device window for a screen of this size: the strip, the gap, the rim. */
+const windowFor = (width, height) => ({
+  width: Math.round(width + 62),
+  height: Math.round(height + 10),
+});
+/** A plain desktop, light on one side and dark on the other. */
+const DESK =
+  "html { background: linear-gradient(100deg, #d9d9d9 45%, #3a3a3a 55%); }";
+const PHONE_WINDOW = windowFor(322.7, 720);
 
 /** The second path of the first run. */
 const EMULATOR = "whole Android phone";
@@ -326,11 +341,101 @@ const SCENES = [
     wait: 6500,
   },
   { name: "empty", query: "scene=empty", wait: 1600 },
+  // A device window shows the desktop around its screen: `desk` draws one.
   {
     name: "device-window",
     path: "/device",
     query: "device=checkout",
-    viewport: { width: 371, height: 884 },
+    viewport: PHONE_WINDOW,
+    desk: true,
+    wait: 2600,
+  },
+  {
+    name: "device-window-stopped",
+    path: "/device",
+    query: "device=baseline",
+    viewport: windowFor(324, 720),
+    desk: true,
+    wait: 1600,
+  },
+  {
+    name: "device-window-booting",
+    path: "/device",
+    query: "device=checkout&status=booting",
+    viewport: PHONE_WINDOW,
+    desk: true,
+    wait: 1600,
+  },
+  {
+    name: "device-window-tablet",
+    path: "/device",
+    query: "device=tablet&status=running",
+    viewport: windowFor(960, 600),
+    desk: true,
+    act: press("^Rotate"),
+    wait: 2600,
+  },
+  {
+    name: "device-window-turned",
+    path: "/device",
+    query: "device=checkout",
+    viewport: windowFor(720, 322.7),
+    desk: true,
+    act: press("^Rotate"),
+    wait: 2600,
+  },
+  {
+    name: "device-window-small",
+    path: "/device",
+    query: "device=checkout",
+    viewport: windowFor(160, 357),
+    desk: true,
+    wait: 2600,
+  },
+  {
+    name: "device-window-small-menu",
+    path: "/device",
+    query: "device=checkout",
+    viewport: windowFor(160, 357),
+    desk: true,
+    act: press("^More"),
+    wait: 2600,
+  },
+  {
+    name: "device-window-menu",
+    path: "/device",
+    query: "device=checkout",
+    viewport: PHONE_WINDOW,
+    desk: true,
+    act: press("^More"),
+    wait: 2600,
+  },
+  {
+    name: "device-window-macros",
+    path: "/device",
+    query: "device=checkout",
+    viewport: PHONE_WINDOW,
+    desk: true,
+    act: async (page) => {
+      await press("^More")(page);
+      await page.getByRole("menuitem", { name: "Macros" }).click();
+    },
+    wait: 2600,
+  },
+  {
+    name: "device-window-shot",
+    path: "/device",
+    query: "device=checkout",
+    viewport: windowFor(200, 446),
+    desk: true,
+    act: press("^Screenshot"),
+    wait: 1200,
+  },
+  {
+    name: "device-window-solid",
+    path: "/device",
+    query: "device=checkout&solid=1",
+    viewport: { width: 375, height: 720 },
     wait: 2600,
   },
   {
@@ -355,14 +460,6 @@ const SCENES = [
         .click();
     },
     wait: 1800,
-  },
-  {
-    name: "keymap-editor-window",
-    path: "/device",
-    query: "device=checkout",
-    viewport: { width: 371, height: 884 },
-    act: press("^Edit controls"),
-    wait: 2400,
   },
   {
     name: "device-paused",
@@ -412,7 +509,8 @@ const SCENES = [
     name: "device-window-paused",
     path: "/device",
     query: "device=checkout&paused=checkout&pinned=1",
-    viewport: { width: 371, height: 884 },
+    viewport: PHONE_WINDOW,
+    desk: true,
     wait: 2600,
   },
   {
@@ -421,6 +519,20 @@ const SCENES = [
     query: "device=checkout&fullscreen=1",
     viewport: { width: 1280, height: 800 },
     wait: 2600,
+  },
+  {
+    name: "device-window-fullscreen-menu",
+    path: "/device",
+    query: "device=checkout&fullscreen=1",
+    viewport: { width: 1280, height: 800 },
+    act: async (page) => {
+      // The strip slides out by itself: the right edge brings it back.
+      await page.mouse.move(600, 300);
+      await page.mouse.move(1278, 300);
+      await press("^More")(page);
+      await page.getByRole("menuitem", { name: "Macros" }).click();
+    },
+    wait: 1200,
   },
   {
     name: "fleet-wall-paused",
@@ -469,7 +581,8 @@ const SCENES = [
     name: "macros-playing-device",
     path: "/device",
     query: "device=checkout&macros=playing",
-    viewport: { width: 371, height: 884 },
+    viewport: PHONE_WINDOW,
+    desk: true,
     wait: 2600,
   },
 ];
@@ -618,8 +731,12 @@ async function main() {
   }
   const failures = [];
   try {
-    for (const theme of args.themes) {
-      for (const scene of scenes) {
+    const shots = args.themes.flatMap((theme) =>
+      scenes.map((scene) => ({ theme, scene })),
+    );
+    const worker = async () => {
+      for (let shot = shots.shift(); shot; shot = shots.shift()) {
+        const { theme, scene } = shot;
         const viewport = scene.viewport ?? MAIN;
         const context = await browser.newContext({
           viewport,
@@ -648,7 +765,7 @@ async function main() {
           });
           // The Next.js dev badge is not part of the app.
           await page.addStyleTag({
-            content: "nextjs-portal { display: none !important; }",
+            content: `nextjs-portal { display: none !important; } ${scene.desk ? DESK : ""}`,
           });
           await page.waitForTimeout(1200);
           if (scene.act) await scene.act(page);
@@ -666,7 +783,8 @@ async function main() {
           console.log(`  ${scene.name}: ${error.slice(0, 300)}`);
         await context.close();
       }
-    }
+    };
+    await Promise.all(Array.from({ length: PAGES }, worker));
   } finally {
     await browser.close();
     stop();

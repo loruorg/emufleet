@@ -8,6 +8,7 @@ import {
   mergeApps,
   nameOfFile,
   newFailure,
+  openApps,
   putApp,
 } from "./compat-model.ts";
 
@@ -99,6 +100,21 @@ test("the failures of a first read and of a cancel stay quiet", () => {
   assert.equal(
     newFailure(app("a", 1), app("a", 1, { failure: cancelled })),
     null,
+  );
+});
+
+test("a tapped app counts as open before the backend says so", () => {
+  const apps = [
+    app("runs", 1, { state: "running" }),
+    app("starts", 2, { state: "starting" }),
+    app("tapped", 3),
+    app("ends", 4, { state: "running" }),
+    app("closing", 5, { state: "closing" }),
+    app("idle", 6),
+  ];
+  assert.deepEqual(
+    openApps(apps, { tapped: "open", ends: "close" }).map(({ id }) => id),
+    ["runs", "starts", "tapped"],
   );
 });
 

@@ -4,8 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useExtraMenuRows } from "@/components/extras/menu-rows";
-import { Icon, type IconName, type IconProps } from "@/components/icons";
-import { Mark } from "@/components/icons/mark";
+import { Icon, type IconName, More } from "@/components/icons";
 import { openEditor } from "@/components/keymap/store";
 import { Pill, RoundButton, Row, Switch } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
@@ -33,14 +32,6 @@ import type { Device } from "@/types/device";
 const MAX_NAME_CHARS = 100;
 
 type Sheet = "menu" | "rename" | "delete" | null;
-
-function More(props: IconProps) {
-  return (
-    <Mark {...props}>
-      <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth={2.6} />
-    </Mark>
-  );
-}
 
 export function DeviceMenu({
   device,

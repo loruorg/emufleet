@@ -1,26 +1,33 @@
 "use client";
 
 import { invoke } from "@tauri-apps/api/core";
-import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { currentMonitor } from "@tauri-apps/api/window";
-import { useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 
+import { useDeviceKeys } from "@/components/device-strip/keys";
+import { foldKeys } from "@/components/device-strip/model";
+import { DeviceStrip, StripButton } from "@/components/device-strip/strip";
 import { useWindowDrop } from "@/components/extras/media-drop";
-import { barrierMask, barrierScore } from "@/components/fleet-strip/barriers";
-import { MacroMenu } from "@/components/macros/menu";
-import { DeviceKeys } from "@/components/phone/device-keys";
-import { LiveDevice } from "@/components/phone/live-device";
-import { PowerButton } from "@/components/phone/power-button";
-import { StatusDot } from "@/components/phone/status-dot";
-import {
-  LeaveFullScreen,
-  useWindowPrefs,
-  WindowControls,
-} from "@/components/windows/window-controls";
+import { barrierMask } from "@/components/fleet-strip/barriers";
+import { Close, ExitFullScreen, Minimize, More } from "@/components/icons";
+import { useGameControls } from "@/components/keymap/store";
+import { useShortcuts } from "@/components/macros/shortcuts";
+import { LiveDevice, useScreenRatio } from "@/components/phone/live-device";
+import { WindowEdges } from "@/components/windows/edges";
+import { WindowMenu } from "@/components/windows/menu";
+import { useEveryPress } from "@/components/windows/use-every-press";
+import { useWindowPrefs } from "@/components/windows/use-window-prefs";
+import { useWindowShape } from "@/components/windows/use-window-shape";
+import { WindowSide } from "@/components/windows/window-side";
 import { focusStreams } from "@/hooks/stream-plan";
-import { useStreams, useTileStream } from "@/hooks/use-device-stream";
+import { useStreams } from "@/hooks/use-device-stream";
 import {
   refreshFleet,
   useBootReport,
@@ -30,30 +37,17 @@ import {
 } from "@/hooks/use-devices";
 import { useDeviceActions, useDevicePresets } from "@/hooks/use-fleet";
 import { usePaused } from "@/hooks/use-paused";
-import { usePlatformMark } from "@/hooks/use-platform-mark";
 import { useWindowVisible } from "@/hooks/use-window-visible";
-import { shownStatus } from "@/lib/paused";
 import type { Device } from "@/types/device";
-
-/** What this window shows, from `device_window_target`. */
-interface DeviceWindowTarget {
-  deviceId: string;
-  /** Start the device if it is stopped: the window was opened to launch it. */
-  start: boolean;
-}
+import type { DeviceWindowTarget } from "@/types/device-window";
 
 /** Sent by the backend when an open device window is asked to start. */
 const START_EVENT = "device-window-start";
+/** Sent when a compositor starts or stops: can the desktop show through? */
+const FLOATS_EVENT = "device-window-floats";
 
-/**
- * Room around the screen, in logical pixels: the top bar, the caption, the
- * keys and the frame. The same as `CHROME_*` in `src-tauri/src/windows`.
- */
-const CHROME_WIDTH = 48;
-const CHROME_HEIGHT = 164;
-
-/** A turned window takes at most this share of the display. */
-const MAX_DISPLAY_SHARE = 0.9;
+/** The transparent rim around the window, in CSS pixels: `--strip-rim`. */
+const RIM = 5;
 
 /**
  * Asked one time for the life of the page: the backend gives the start
@@ -66,191 +60,307 @@ function readTarget(): Promise<DeviceWindowTarget> {
 }
 
 /**
- * One device in its own window: its live screen, its keys, and Start or
- * Stop. The screen fills the window height and keeps its shape when the
- * window changes size.
+ * One device in its own window: its bare screen, and one strip of buttons
+ * beside it. The window has no frame and always has the shape of the screen.
  */
 export function DeviceWindow() {
-  usePlatformMark();
   useFleetSync();
   const [target, setTarget] = useState<DeviceWindowTarget | null>(null);
+  const [floats, setFloats] = useState(true);
 
   useEffect(() => {
     let live = true;
     void readTarget()
       .then((next) => {
-        if (live) setTarget(next);
+        if (!live) return;
+        setTarget(next);
+        setFloats(next.floats);
       })
       .catch((error: unknown) => console.error(error));
+    const unlisten = getCurrentWebviewWindow().listen<boolean>(
+      FLOATS_EVENT,
+      (event) => setFloats(event.payload),
+    );
     return () => {
       live = false;
+      void unlisten.then((stop) => stop());
     };
   }, []);
 
+  if (!target) return <div className="device-window" data-floats="true" />;
   return (
-    <div className="bg-ground text-ink flex h-dvh w-full flex-col overflow-hidden">
-      {target ? (
-        <Held deviceId={target.deviceId} start={target.start} />
-      ) : (
-        <div data-tauri-drag-region className="phone-status shrink-0" />
-      )}
-    </div>
+    <Held
+      deviceId={target.deviceId}
+      start={target.start}
+      floats={floats}
+      pageEdges={target.pageEdges}
+    />
   );
 }
 
-function Held({ deviceId, start }: { deviceId: string; start: boolean }) {
+function Held({
+  deviceId,
+  start,
+  floats,
+  pageEdges,
+}: {
+  deviceId: string;
+  start: boolean;
+  floats: boolean;
+  pageEdges: boolean;
+}) {
   const { t } = useTranslation();
   const device = useDevice(deviceId);
   const loading = useFleetLoading();
-  const event = useBootReport(deviceId);
   const presets = useDevicePresets();
   const actions = useDeviceActions(refreshFleet);
   const visible = useWindowVisible();
-  const paused = usePaused(deviceId);
-  const windowPrefs = useWindowPrefs();
-  useWindowDrop(device);
+  const preset = device ? presets[device.preset_id] : undefined;
+  const ratio = useScreenRatio(deviceId, preset);
+  const menuOpen = useRef(false);
+  const { prefs, setPinned, setFullScreen } = useWindowPrefs(menuOpen);
+  const [menu, setMenu] = useState(false);
+  menuOpen.current = menu;
+  const { fullScreen } = prefs;
 
+  useEveryPress();
+  useWindowDrop(device);
   useStreams(visible ? focusStreams(device) : [], device ? [device] : []);
   useStartRequests(device, deviceId, start, actions.start);
-  useTurnWindow(deviceId);
+  useWindowShape(ratio, fullScreen);
+  useShortcuts(() => deviceId);
 
+  // The name is for the system: the task bar and the window list.
   const name = device?.display_name;
   useEffect(() => {
     if (name) void getCurrentWebviewWindow().setTitle(name);
   }, [name]);
 
-  if (!device) {
-    return (
-      <>
-        <div data-tauri-drag-region className="phone-status shrink-0" />
-        {loading ? null : (
-          <div className="px-5 py-6">
-            <h1 className="text-ink text-base">{t("phone.device.gone")}</h1>
-            <p className="text-muted mt-1 text-sm">
-              {t("phone.device.goneBody")}
-            </p>
-          </div>
+  return (
+    <main
+      className="device-window text-ink"
+      data-floats={floats}
+      data-full={fullScreen}
+      data-shaped={ratio !== null}
+      style={
+        ratio === null
+          ? undefined
+          : ({ "--ratio": ratio, "--corner": corner(ratio) } as CSSProperties)
+      }
+    >
+      <div className="device-window-screen dark bg-ground text-ink">
+        {device ? (
+          <Screen device={device} actions={actions} />
+        ) : loading ? null : (
+          <p className="text-muted grid h-full place-items-center px-6 text-center text-sm text-pretty">
+            {t("phone.device.goneBody")}
+          </p>
         )}
-      </>
-    );
-  }
+      </div>
+      <WindowSide fullScreen={fullScreen} hold={menu}>
+        <Strip
+          device={device}
+          actions={actions}
+          rim={floats && !fullScreen ? RIM : 0}
+          menu={menu}
+          onMenu={setMenu}
+          pinned={prefs.pinned}
+          onPin={setPinned}
+          fullScreen={fullScreen}
+          onFullScreen={setFullScreen}
+        />
+      </WindowSide>
+      {fullScreen ? null : <WindowEdges page={pageEdges} />}
+    </main>
+  );
+}
 
-  const status = shownStatus(device.status, paused);
-  const passed = barrierScore(event, device.status);
-  const live = (
+/**
+ * How round the corners of the screen are, as a share of its short side.
+ * Android draws the round corners of a phone itself, in black. As round as
+ * those, the window has no black in its corners.
+ */
+function corner(ratio: number): number {
+  return Math.max(ratio, 1 / ratio) >= 1.8 ? 0.14 : 0.04;
+}
+
+type Actions = ReturnType<typeof useDeviceActions>;
+
+function Screen({ device, actions }: { device: Device; actions: Actions }) {
+  const presets = useDevicePresets();
+  const event = useBootReport(device.id);
+  return (
     <LiveDevice
       device={device}
       preset={presets[device.preset_id]}
       ladder={barrierMask(event, device.status)}
       busy={actions.busy.has(device.id)}
       onStart={() => void actions.start(device)}
-      fill
+      bare
     />
   );
+}
 
-  if (windowPrefs.prefs.fullScreen) {
-    // The phone on black, at its own shape. Esc, F11 or the corner button
-    // leave.
+interface StripProps {
+  device: Device | null;
+  actions: Actions;
+  /** The room over and under the strip that it cannot use. */
+  rim: number;
+  menu: boolean;
+  onMenu: (open: boolean) => void;
+  pinned: boolean;
+  onPin: (pinned: boolean) => void;
+  fullScreen: boolean;
+  onFullScreen: (fullScreen: boolean) => void;
+}
+
+function Strip({ device, ...props }: StripProps) {
+  // The hooks of the keys need a device. Without one, only Close works.
+  if (!device) {
     return (
-      <main className="relative flex min-h-0 flex-1 flex-col bg-(--black) pt-3">
-        <LeaveFullScreen onLeave={() => windowPrefs.setFullScreen(false)} />
-        {live}
-      </main>
+      <DeviceStrip
+        axis="y"
+        groups={[]}
+        start={
+          <WindowButtons
+            fullScreen={props.fullScreen}
+            onFullScreen={props.onFullScreen}
+          />
+        }
+      />
     );
   }
+  return <DeviceKeysStrip device={device} {...props} />;
+}
+
+function DeviceKeysStrip({
+  device,
+  actions,
+  rim,
+  menu,
+  onMenu,
+  pinned,
+  onPin,
+  fullScreen,
+  onFullScreen,
+}: StripProps & { device: Device }) {
+  const { t } = useTranslation();
+  const height = useWindowHeight();
+  const paused = usePaused(device.id);
+  const game = useGameControls(device.id);
+  const keys = useDeviceKeys(device, () => void actions.screenshot(device));
+  const trigger = useRef<HTMLButtonElement>(null);
+  // A key shows only when it does something.
+  const live = device.status === "running" && !paused;
+  const { shown, folded } = foldKeys(
+    height - 2 * rim - (fullScreen ? FULL_MARGIN : 0),
+  );
 
   return (
     <>
-      <div
-        data-tauri-drag-region
-        className="phone-status flex shrink-0 items-center gap-2"
-      >
-        <StatusDot status={status} progress={passed / 4} size={10} />
-        <span
-          data-tauri-drag-region
-          className="text-ink min-w-0 truncate text-sm"
-        >
-          {device.display_name}
-        </span>
-        <span
-          data-tauri-drag-region
-          className="text-muted flex-1 shrink-0 text-xs whitespace-nowrap"
-        >
-          {status === "booting"
-            ? t("phone.fleet.booting", { passed })
-            : t(`common.status.${status}`)}
-        </span>
-        <MacroMenu device={device} />
-        <WindowControls
-          prefs={windowPrefs.prefs}
-          onPin={windowPrefs.setPinned}
-          onFullScreen={windowPrefs.setFullScreen}
-        />
-        <PowerButton device={device} actions={actions} />
-      </div>
-      <main className="flex min-h-0 flex-1 flex-col">
-        {live}
-        <DeviceKeys
+      <DeviceStrip
+        axis="y"
+        keys={keys}
+        groups={live ? shown : []}
+        start={
+          <WindowButtons fullScreen={fullScreen} onFullScreen={onFullScreen} />
+        }
+        end={
+          <StripButton
+            ref={trigger}
+            label={t("deviceWindow.more")}
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            className={menu ? "bg-raised" : undefined}
+            onClick={() => onMenu(!menu)}
+          >
+            <More className="size-5" />
+          </StripButton>
+        }
+      />
+      {menu ? (
+        <WindowMenu
+          trigger={trigger}
+          onClose={() => onMenu(false)}
           device={device}
-          onShot={() => void actions.screenshot(device)}
-          className="mx-auto mt-2 mb-3 w-[calc(100%-2rem)] max-w-[24rem] shrink-0"
+          live={live}
+          game={game}
+          keys={keys}
+          folded={folded}
+          pinned={pinned}
+          onPin={onPin}
+          fullScreen={fullScreen}
+          onFullScreen={onFullScreen}
+          actions={actions}
         />
-      </main>
+      ) : null}
     </>
   );
 }
 
-/**
- * Turn the window with the screen. The long side of the screen keeps its
- * length, so a device turned to landscape does not shrink to the width of a
- * portrait window. The window stays inside the display.
- */
-function useTurnWindow(deviceId: string) {
-  const { width, height } = useTileStream(deviceId);
-  const landscape = width > 0 && height > 0 ? width > height : null;
-  const last = useRef<boolean | null>(null);
+/** Over and under the strip in full screen, in CSS pixels, both together. */
+const FULL_MARGIN = 24;
 
-  useEffect(() => {
-    if (landscape === null) return;
-    const before = last.current;
-    last.current = landscape;
-    if (before === null || before === landscape) return;
-    const ratio = width / height;
-    const current = getCurrentWebviewWindow();
-    void (async () => {
-      const scale = await current.scaleFactor();
-      const size = (await current.innerSize()).toLogical(scale);
-      const long = Math.max(
-        size.width - CHROME_WIDTH,
-        size.height - CHROME_HEIGHT,
-      );
-      let screen = landscape
-        ? { width: long, height: long / ratio }
-        : { width: long * ratio, height: long };
-      const monitor = await currentMonitor();
-      if (monitor) {
-        const room = monitor.size.toLogical(monitor.scaleFactor);
-        const fit = Math.min(
-          1,
-          (room.width * MAX_DISPLAY_SHARE - CHROME_WIDTH) / screen.width,
-          (room.height * MAX_DISPLAY_SHARE - CHROME_HEIGHT) / screen.height,
-        );
-        screen = { width: screen.width * fit, height: screen.height * fit };
-      }
-      await current.setSize(
-        new LogicalSize(
-          Math.round(screen.width + CHROME_WIDTH),
-          Math.round(screen.height + CHROME_HEIGHT),
-        ),
-      );
-    })().catch((error: unknown) => console.warn("turn window", error));
-  }, [landscape, width, height]);
+/** Close and Minimize. In full screen, the way out is in place of Minimize. */
+function WindowButtons({
+  fullScreen,
+  onFullScreen,
+}: {
+  fullScreen: boolean;
+  onFullScreen: (fullScreen: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <StripButton
+        small
+        label={t("deviceWindow.close")}
+        onClick={() => void getCurrentWebviewWindow().close()}
+      >
+        <Close className="size-4" />
+      </StripButton>
+      {fullScreen ? (
+        <StripButton
+          small
+          label={t("deviceWindow.leaveFullScreen")}
+          onClick={() => onFullScreen(false)}
+        >
+          <ExitFullScreen className="size-4" />
+        </StripButton>
+      ) : (
+        <StripButton
+          small
+          label={t("deviceWindow.minimize")}
+          onClick={() => void getCurrentWebviewWindow().minimize()}
+        >
+          <Minimize className="size-4" />
+        </StripButton>
+      )}
+    </>
+  );
+}
+
+function onWindowSize(listener: () => void) {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+}
+
+function useWindowHeight(): number {
+  return useSyncExternalStore(
+    onWindowSize,
+    () => window.innerHeight,
+    () => 0,
+  );
 }
 
 /**
  * Start the device when the window was opened to launch it, or is asked to
  * later. A request is used up when the device starts, or when it is seen
  * live, so a device the user stops here does not start again by itself.
+ *
+ * The list can still say that a device runs which ended with the last
+ * session. The first full check (`refresh_device_status`) corrects that, so
+ * a live device uses up the request only after it.
  */
 function useStartRequests(
   device: Device | null,
@@ -260,6 +370,19 @@ function useStartRequests(
 ) {
   const wanted = useRef(start);
   const [asks, setAsks] = useState(0);
+  const [checked, setChecked] = useState(!start);
+
+  useEffect(() => {
+    if (!start) return;
+    let live = true;
+    const done = () => {
+      if (live) setChecked(true);
+    };
+    void invoke("refresh_device_status").then(done, done);
+    return () => {
+      live = false;
+    };
+  }, [start]);
 
   useEffect(() => {
     const unlisten = getCurrentWebviewWindow().listen<string>(
@@ -283,11 +406,12 @@ function useStartRequests(
       wanted.current = false;
       void run(device);
     } else if (
-      status === "running" ||
-      status === "booting" ||
-      status === "not_responding"
+      checked &&
+      (status === "running" ||
+        status === "booting" ||
+        status === "not_responding")
     ) {
       wanted.current = false;
     }
-  }, [status, asks, run]);
+  }, [status, asks, checked, run]);
 }

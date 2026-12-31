@@ -3,7 +3,12 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { askRemove, launchApp, makeCopy } from "@/components/compat/actions";
+import {
+  askRemove,
+  changeName,
+  launchApp,
+  makeCopy,
+} from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
 import { APP_SCREEN } from "@/components/compat/app-screen";
 import { useAppPhase } from "@/components/compat/app-tile";
@@ -22,14 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  closeApp,
-  renameApp,
-  setAppOptions,
-  useCompatApp,
-} from "@/hooks/use-compat";
-import { messageOf } from "@/hooks/use-fleet";
-import { showErrorToast } from "@/lib/toast-utils";
+import { closeApp, setAppOptions, useCompatApp } from "@/hooks/use-compat";
 import type { CompatApp } from "@/types/compat";
 
 const MAX_NAME_CHARS = 100;
@@ -182,32 +180,18 @@ function RenameSheet({
 function RenameForm({ app, onClose }: { app: CompatApp; onClose: () => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState(app.name);
-  const [busy, setBusy] = useState(false);
   const trimmed = name.trim();
   const valid = trimmed.length > 0 && trimmed !== app.name;
 
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!valid || busy) return;
-    setBusy(true);
-    try {
-      await renameApp(app.id, trimmed);
-      onClose();
-    } catch (cause) {
-      showErrorToast(
-        t("compat.rename.failed", { name: app.name }),
-        messageOf(cause),
-      );
-    } finally {
-      setBusy(false);
-    }
+    if (!valid) return;
+    onClose();
+    void changeName(app, trimmed);
   };
 
   return (
-    <form
-      onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-4"
-    >
+    <form onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{t("compat.rename.title")}</DialogTitle>
         <DialogDescription className="sr-only">
@@ -232,7 +216,7 @@ function RenameForm({ app, onClose }: { app: CompatApp; onClose: () => void }) {
           tone="solid"
           size="lg"
           className="w-full"
-          disabled={!valid || busy}
+          disabled={!valid}
         >
           {t("compat.rename.save")}
         </Pill>

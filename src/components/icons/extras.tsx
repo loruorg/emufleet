@@ -33,6 +33,24 @@ export function Link(props: IconProps) {
   );
 }
 
+/** Three dots: more. */
+export function More(props: IconProps) {
+  return (
+    <Mark {...props}>
+      <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth={2.6} />
+    </Mark>
+  );
+}
+
+/** A low line: minimize a window. */
+export function Minimize(props: IconProps) {
+  return (
+    <Mark {...props}>
+      <path d="M4.5 14.5h11" />
+    </Mark>
+  );
+}
+
 /** A pin: keep on top. */
 export function Pin(props: IconProps) {
   return (

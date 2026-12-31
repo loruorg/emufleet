@@ -1079,6 +1079,15 @@ vm.heapSize=256
       .arg("30")
       .spawn()
       .expect("spawn");
+    // The kernel names the new process a moment after `spawn` returns.
+    let named = std::time::Instant::now();
+    while !process_name(child.id())
+      .flatten()
+      .is_some_and(|name| is_emulator_process_name(&name))
+    {
+      assert!(named.elapsed().as_secs() < 5, "the process got no name");
+      std::thread::yield_now();
+    }
     fs::write(avd.join(HARDWARE_LOCK), format!("{}\0", child.id())).expect("write lock");
     let before = fs::read_to_string(avd.join("config.ini")).expect("read");
 
