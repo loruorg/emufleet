@@ -584,3 +584,37 @@ async fn a_full_disk_is_named_and_leaves_nothing_behind() {
   let left = std::fs::read_dir(root.join("apps")).map_or(0, Iterator::count);
   assert_eq!(left, 0);
 }
+
+/// `EMUFLEET_TEST_FORGED` is a newer version of the app `volumeicon` that
+/// somebody else has signed.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, a forged app and a display"]
+async fn somebody_else_cannot_update_a_real_app() {
+  let (engine, _out) = engine("maker");
+  let forged = folder("EMUFLEET_TEST_FORGED");
+  let real = apks()
+    .into_iter()
+    .find(|file| apk::file_name(file).contains("volumeicon"))
+    .expect("app");
+  let app = add_offline(&engine, &real).await.expect("add");
+  let signers = engine.library.packages()[0].signers.clone();
+  println!("the maker is {signers:?}");
+  assert!(signers.is_some_and(|signers| !signers.is_empty()));
+  engine.open(&app.id).await.expect("open");
+  engine.close(&app.id).await.expect("close");
+  let refused = engine
+    .add(vec![forged.clone()])
+    .await
+    .expect_err("it would get the data of the real app");
+  println!("the forged update: {refused}");
+  assert!(refused.message.contains("another maker"));
+  assert_eq!(
+    engine.app(&app.id).expect("app").version_code,
+    app.version_code
+  );
+  // Without the real one it is an app like any other.
+  engine.remove(&app.id).await.expect("remove");
+  let added = engine.add(vec![forged]).await.expect("add the forged one");
+  assert_eq!(added.outcome, Outcome::Added);
+  engine.shut_down();
+}
