@@ -59,16 +59,24 @@ pub fn identity(root: &Path) -> Result<String, Unreadable> {
     use std::os::unix::fs::MetadataExt;
     Ok(meta.ino().to_string())
   }
-  #[cfg(not(unix))]
+  // The creation time does not tell: Windows gives a new folder the time of
+  // the one that had its name some seconds before.
+  #[cfg(windows)]
   {
-    Ok(
-      meta
-        .created()
-        .ok()
-        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-        .map(|span| span.as_nanos().to_string())
-        .unwrap_or_default(),
-    )
+    use std::os::windows::fs::OpenOptionsExt;
+    /// `FILE_FLAG_BACKUP_SEMANTICS`, without which a folder cannot be opened.
+    const FOLDER: u32 = 0x0200_0000;
+    let found = fs::OpenOptions::new()
+      .access_mode(0)
+      .custom_flags(FOLDER)
+      .open(root)
+      .and_then(winapi_util::file::information)
+      .map_err(|e| unreadable(&e))?;
+    Ok(format!(
+      "{:x}-{:x}",
+      found.volume_serial_number(),
+      found.file_index()
+    ))
   }
 }
 
