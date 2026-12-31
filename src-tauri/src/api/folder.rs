@@ -3,7 +3,7 @@
 use super::app::{device, to_json};
 use super::backend::{ApiError, Outcome};
 use super::tools::{Effect, ParseError, Tool, args, device_id, object, require_absolute};
-use crate::folder::{self, DeviceFolder};
+use crate::folder::{self, Answer, DeviceFolder};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use tauri::AppHandle;
@@ -19,6 +19,8 @@ pub struct FolderArgs {
   pub path: Option<Option<String>>,
   #[serde(default)]
   pub confirm: bool,
+  #[serde(default)]
+  pub delete_in_android: bool,
 }
 
 fn given<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
@@ -45,6 +47,7 @@ pub fn tools() -> Vec<Tool> {
         "device_id": device_id(),
         "path": { "type": ["string", "null"], "description": "Absolute path of a folder, or null for no folder." },
         "confirm": { "type": "boolean", "description": "Yes to what the message asks: copy a very large folder, or copy the files back after the folder became empty." },
+        "delete_in_android": { "type": "boolean", "description": "The folder is empty on purpose: delete its files in Android too." },
       }),
       &["device_id"],
     ),
@@ -68,8 +71,13 @@ pub async fn run(app: &AppHandle, a: FolderArgs) -> Result<Outcome, ApiError> {
       .await
       .map_err(ApiError::from_command)?;
   }
-  if a.confirm {
-    folder::confirm(app, &id).map_err(ApiError::from_command)?;
+  if a.confirm || a.delete_in_android {
+    let answer = if a.delete_in_android {
+      Answer::Delete
+    } else {
+      Answer::Yes
+    };
+    folder::confirm(app, &id, answer).map_err(ApiError::from_command)?;
   }
   to_json(answer(&folder::get(app, &id)))
 }

@@ -50,7 +50,7 @@ impl Maker {
   /// names. An app without a valid signature replaces nothing.
   pub fn may_replace(&self, old: &[String]) -> bool {
     let is_same = self.signers.len() == old.len() && old.iter().all(|s| self.signers.contains(s));
-    let is_next = old.len() == 1 && self.lineage.contains(&old[0]);
+    let is_next = old.iter().all(|s| self.lineage.contains(s));
     !self.signers.is_empty() && !old.is_empty() && (is_same || is_next)
   }
 }

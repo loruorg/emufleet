@@ -109,7 +109,10 @@ async fn picture(engine: &Engine, app: &App, to: &Path) -> Result<(), String> {
   // Some apps never stop drawing.
   let quiet = json!({ "quiet_ms": 400, "timeout_ms": 6000 });
   let _ = engine.act(&app.id, "wait_for_idle", quiet).await;
-  let png = engine.picture(&app.id).await.map_err(said("picture"))?;
+  let png = engine.picture(&app.id).await.map_err(|failure| {
+    let why = engine.app(&app.id).ok().and_then(|app| app.failure);
+    format!("picture: {failure}, and the app says {why:?}")
+  })?;
   std::fs::write(to, png).map_err(|error| error.to_string())
 }
 
@@ -157,7 +160,7 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
   check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
 
   // A second copy beside the first, with data of its own.
-  let copy = engine.duplicate(&app.id).map_err(said("duplicate"))?;
+  let copy = engine.duplicate(&app.id).await.map_err(said("duplicate"))?;
   engine.open(&copy.id).await.map_err(said("open the copy"))?;
   let empty = shell(engine, &copy, &format!("cat {MARK}")).await?;
   check(
@@ -448,6 +451,11 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   assert!(!has("/dead"), "a dead route became a direct connection");
   assert!(!network(&app.id, route(&good)).await.needs_restart);
   visit(&app.id, "/again").await;
+  picture(&engine, &app, &out.join("again.png"))
+    .await
+    .expect("picture");
+  println!("the origin saw {:?}", origin.seen.lock().expect("seen"));
+  println!("the last targets are {:?}", proxy.targets());
   assert!(has("/again"), "the route did not come back");
   println!("in the end the route carried {:?}", proxy.targets());
   engine.close(&app.id).await.expect("close");

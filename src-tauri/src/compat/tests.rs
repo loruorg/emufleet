@@ -612,7 +612,7 @@ async fn an_app_that_leaves_by_itself_is_no_failure() {
 async fn when_the_driver_dies_no_app_runs_and_the_next_open_works() {
   let bench = Bench::new();
   let first = bench.added().await;
-  let second = bench.engine.duplicate(&first.id).expect("duplicate");
+  let second = bench.engine.duplicate(&first.id).await.expect("duplicate");
   assert_eq!(second.name, "Label Probe 2");
   tokio::try_join!(bench.engine.open(&first.id), bench.engine.open(&second.id)).expect("open");
   assert_eq!(bench.engine.open_count(), 2);
@@ -841,7 +841,7 @@ async fn a_file_that_is_no_app_and_a_missing_one_are_told_apart() {
 async fn removing_an_entry_takes_its_data_and_the_last_one_takes_the_app() {
   let bench = Bench::new();
   let first = bench.added().await;
-  let second = bench.engine.duplicate(&first.id).expect("duplicate");
+  let second = bench.engine.duplicate(&first.id).await.expect("duplicate");
   for app in [&first, &second] {
     std::fs::create_dir_all(bench.profile(app)).expect("profile");
     std::fs::write(bench.profile(app).join("notes"), "text").expect("data");
@@ -1044,6 +1044,7 @@ async fn a_list_that_is_gone_comes_back_from_its_backup() {
   bench
     .engine
     .rename(&app.id, "Work")
+    .await
     .expect("a second write");
   let list = bench.data().join("library.json");
   bench.engine.shut_down();

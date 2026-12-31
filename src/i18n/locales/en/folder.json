@@ -36,6 +36,9 @@
     "setBody": "In Android, open Files, then Computer.",
     "dropOne": "Use as the folder of {{name}}",
     "dropMany_one": "Use as the folder of {{count}} device",
-    "dropMany_other": "Use as the folder of {{count}} devices"
+    "dropMany_other": "Use as the folder of {{count}} devices",
+    "deleteToo": "Delete them in Android too",
+    "staying_one": "{{names}} was deleted in Android. This computer has no trash for it, so it stays here.",
+    "staying_other": "{{names}} were deleted in Android. This computer has no trash for them, so they stay here."
   }
 }

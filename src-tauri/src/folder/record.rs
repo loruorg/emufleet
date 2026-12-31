@@ -25,6 +25,10 @@ pub struct Stat {
 pub struct Common {
   pub computer: Stat,
   pub android: Stat,
+  /// Android's file was so new that one more write in the same second would
+  /// not show. It is copied again a little later.
+  #[serde(default)]
+  pub again: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +49,19 @@ pub struct Record {
   pub dirs: BTreeSet<String>,
   /// Versions that Android had before, by path. A snapshot brings them back.
   pub past: BTreeMap<String, Vec<Stat>>,
+  /// The folder lost all its files, and the user has not said why.
+  pub emptied: bool,
+  /// The user said that the folder is empty on purpose.
+  pub empty_on_purpose: bool,
+  /// Deleted in Android, but this computer could not put them in its trash.
+  pub staying: BTreeMap<String, Staying>,
+}
+
+/// A file that stays on the computer, although Android deleted it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Staying {
+  pub name: String,
+  pub version: Stat,
 }
 
 impl Record {
@@ -63,6 +80,39 @@ impl Record {
     {
       self.remember(key, before.android);
     }
+  }
+
+  /// Neither side counts as known from now on: nothing is deleted, and nothing
+  /// is replaced, until both were read again.
+  pub fn distrust(&mut self) {
+    self.mark.clear();
+    self.identity.clear();
+  }
+
+  /// The folder lost all its files. From now on nothing counts as deleted on
+  /// the computer, whatever comes into the folder next.
+  pub fn doubt_empty(&mut self) {
+    self.emptied = true;
+    self.identity.clear();
+  }
+
+  /// The trash refused this version of a file.
+  pub fn stay(&mut self, key: &str, name: &str, version: Stat) {
+    self.files.remove(key);
+    self.staying.insert(
+      key.to_string(),
+      Staying {
+        name: name.to_string(),
+        version,
+      },
+    );
+  }
+
+  pub fn stays(&self, key: &str, version: Stat) -> bool {
+    self
+      .staying
+      .get(key)
+      .is_some_and(|staying| staying.version == version)
   }
 
   /// Neither side has this file now.
@@ -170,6 +220,7 @@ mod tests {
         Common {
           computer: stat(n, 0),
           android: stat(n, 0),
+          again: false,
         },
       );
     }

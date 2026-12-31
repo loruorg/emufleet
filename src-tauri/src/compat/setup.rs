@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-const LICENCE_ID: &str = "android-sdk-license";
+const LICENSE_ID: &str = "android-sdk-license";
 /// Left free on the disk after setup.
 const SPARE_BYTES: u64 = 500 * 1024 * 1024;
 const ASK_AGAIN: Duration = Duration::from_millis(100);
@@ -153,7 +153,7 @@ impl Engine {
     }
   }
 
-  /// Google's licence for the Android files. EmuFleet reads it from the list
+  /// Google's license for the Android files. EmuFleet reads it from the list
   /// that also has the emulator, so a person can read it before setup.
   pub async fn licence(&self) -> Result<Licence, Failure> {
     let offline = |detail: String| {
@@ -167,8 +167,8 @@ impl Engine {
     let licence = manifest
       .licenses
       .into_iter()
-      .find(|licence| licence.id == LICENCE_ID)
-      .ok_or_else(|| offline(format!("the list has no {LICENCE_ID}")))?;
+      .find(|licence| licence.id == LICENSE_ID)
+      .ok_or_else(|| offline(format!("the list has no {LICENSE_ID}")))?;
     Ok(Licence {
       id: licence.id,
       text: licence.text,

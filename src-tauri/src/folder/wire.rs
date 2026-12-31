@@ -53,7 +53,15 @@ fn node(name: String, mode: u32, size: u64, time: i64) -> Node {
 }
 
 /// Wait for bytes in steps of [`TICK`], so that a stop or a pause is seen.
-fn patient<T>(go_on: GoOn, mut step: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+fn patient<T>(go_on: GoOn, step: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+  patient_for(SILENCE, go_on, step)
+}
+
+fn patient_for<T>(
+  silence: Duration,
+  go_on: GoOn,
+  mut step: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
   let since = Instant::now();
   loop {
     match step() {
@@ -64,7 +72,7 @@ fn patient<T>(go_on: GoOn, mut step: impl FnMut() -> io::Result<T>) -> io::Resul
         ) =>
       {
         go_on()?;
-        if since.elapsed() > SILENCE {
+        if since.elapsed() > silence {
           return Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "the emulator does not answer",
@@ -144,11 +152,21 @@ fn open(serial: &Serial, service: &str, go_on: GoOn) -> io::Result<TcpStream> {
 
 /// Run a shell command and return all that it prints.
 pub fn shell(serial: &Serial, command: &str, go_on: GoOn) -> io::Result<String> {
+  shell_within(serial, command, SILENCE, go_on)
+}
+
+/// [`shell`] for a command that can be silent for longer.
+pub fn shell_within(
+  serial: &Serial,
+  command: &str,
+  silence: Duration,
+  go_on: GoOn,
+) -> io::Result<String> {
   let mut stream = open(serial, &format!("exec:{command}"), go_on)?;
   let mut out = Vec::new();
   let mut buffer = [0u8; 8 * 1024];
   loop {
-    match patient(go_on, || stream.read(&mut buffer))? {
+    match patient_for(silence, go_on, || stream.read(&mut buffer))? {
       0 => return Ok(String::from_utf8_lossy(&out).into_owned()),
       read => out.extend_from_slice(&buffer[..read]),
     }

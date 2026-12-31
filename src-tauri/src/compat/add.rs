@@ -66,7 +66,7 @@ impl Engine {
       blocking(move || folders.store(&package, version_code, &files)).await??
     };
     let is_new = known.is_none();
-    let saved = self.library.put(Package {
+    let next = Package {
       package: facts.package,
       label: facts.label,
       version: facts.version,
@@ -79,8 +79,8 @@ impl Engine {
       } else {
         Vec::new()
       },
-    });
-    if let Err(failure) = saved {
+    };
+    if let Err(failure) = self.save(move |library| library.put(next)).await {
       let keep = known.map(|known| known.version_code);
       self.discard_versions(&package, keep).await;
       return Err(failure);
@@ -223,10 +223,17 @@ impl Engine {
       let signers = app.maker().map(|maker| maker.signers);
       if app.label != package.label || signers != package.signers {
         let name = &package.package;
-        let described =
-          self
-            .library
-            .describe(name, package.version_code, &app.label, signers.as_deref());
+        let (known, label) = (package.clone(), app.label.clone());
+        let described = self
+          .save(move |library| {
+            library.describe(
+              &known.package,
+              known.version_code,
+              &label,
+              signers.as_deref(),
+            )
+          })
+          .await;
         if let Err(failure) = described {
           log::warn!("could not save what {name} is: {failure}");
         }
@@ -281,8 +288,11 @@ impl Engine {
   }
 
   /// A second entry of the same app, with data of its own.
-  pub fn duplicate(&self, id: &str) -> Result<App, Failure> {
-    let found = self.library.duplicate(id, new_entry_id())?;
+  pub async fn duplicate(&self, id: &str) -> Result<App, Failure> {
+    let id = id.to_string();
+    let found = self
+      .save(move |library| library.duplicate(&id, new_entry_id()))
+      .await?;
     self.tell(&found.entry.id);
     Ok(self.view(&found))
   }
@@ -304,14 +314,23 @@ impl Engine {
       ));
     }
     let _no_add = self.adding.lock().await;
-    let package = self.library.begin_removal(id)?.package.package;
+    let entry = id.to_string();
+    let found = self
+      .save(move |library| library.begin_removal(&entry))
+      .await?;
+    let package = found.package.package;
     if let Err(failure) = self.discard_data(&package, id).await {
-      if let Err(error) = self.library.cancel_removal(id) {
+      let entry = id.to_string();
+      if let Err(error) = self
+        .save(move |library| library.cancel_removal(&entry))
+        .await
+      {
         log::warn!("a removal that did not work stays in the list: {error}");
       }
       return Err(failure);
     }
-    self.library.remove(id)?;
+    let entry = id.to_string();
+    self.save(move |library| library.remove(&entry)).await?;
     self.forget_size(id);
     if self.library.package(&package).is_none() {
       self.forget_icon(&package);
@@ -343,8 +362,12 @@ impl Engine {
   pub(super) async fn finish_removals(&self) {
     let _no_add = self.adding.lock().await;
     for removing in self.library.removing() {
-      let gone = self.discard_data(&removing.package, &removing.id).await;
-      if let Err(failure) = gone.and_then(|()| self.library.remove(&removing.id)) {
+      let mut gone = self.discard_data(&removing.package, &removing.id).await;
+      if gone.is_ok() {
+        let entry = removing.id.clone();
+        gone = self.save(move |library| library.remove(&entry)).await;
+      }
+      if let Err(failure) = gone {
         log::warn!("a removed app still has data: {failure}");
         continue;
       }

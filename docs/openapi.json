@@ -4022,9 +4022,9 @@
                     "minimum": 1,
                     "type": "integer"
                   },
-                  "save": {
-                    "description": "Also save the full-size PNG in the EmuFleet folder of Pictures. Default false.",
-                    "type": "boolean"
+                  "save_to_directory": {
+                    "description": "Also save the full-size PNG into this absolute host folder. Never overwrites a file.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -4039,7 +4039,40 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "height": {
+                      "description": "Height of the image.",
+                      "type": "integer"
+                    },
+                    "image_base64": {
+                      "type": "string"
+                    },
+                    "mime_type": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "The saved file, with save_to_directory.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "screen_height": {
+                      "type": "integer"
+                    },
+                    "screen_width": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "description": "Width of the image.",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
             },
             "description": "Success."
           },
@@ -4113,6 +4146,10 @@
                 "properties": {
                   "confirm": {
                     "description": "Yes to what the message asks: copy a very large folder, or copy the files back after the folder became empty.",
+                    "type": "boolean"
+                  },
+                  "delete_in_android": {
+                    "description": "The folder is empty on purpose: delete its files in Android too.",
                     "type": "boolean"
                   },
                   "device_id": {

@@ -86,7 +86,9 @@ to a paused device fail until `resume_device`. `open_url` sends an
 `import_media` copies photos and videos to the gallery folders and other files
 to Download. `set_folder` gives a device a folder of this computer, which is
 `/sdcard/Computer` in Android and stays the same on both sides while the device
-runs. `set_eco_mode` returns the devices in the background now.
+runs. A file deleted in Android goes to the trash of the computer. A file deleted
+on the computer is kept in Android for 30 days, in
+`/sdcard/Computer/.emufleet/gone`. `set_eco_mode` returns the devices in the background now.
 
 `control_computer_app`, `remove_computer_app`, `delete_device`, `wipe_device`,
 `uninstall_app`, `delete_snapshot`, `shell`, `save_snapshot`, `load_snapshot`,
