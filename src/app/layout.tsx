@@ -15,6 +15,7 @@ import "@/styles/sections.css";
 import "@/styles/routes.css";
 import "@/styles/onboarding.css";
 import "@/styles/extras.css";
+import "@/styles/device-window.css";
 
 export const metadata: Metadata = {
   title: "EmuFleet",

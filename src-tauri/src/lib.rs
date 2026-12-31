@@ -237,6 +237,9 @@ pub fn run() {
         }
       }
       tauri::WindowEvent::Destroyed => windows::forget(window.label()),
+      tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+        windows::place::note(window.app_handle(), window.label());
+      }
       _ => {}
     })
     .invoke_handler(tauri::generate_handler![
@@ -513,6 +516,9 @@ pub fn run() {
       commands::open_device_window,
       commands::open_fleet_window,
       commands::device_window_target,
+      commands::fit_device_window,
+      commands::drag_device_window_edge,
+      commands::show_device_controls,
       commands::send_touch,
       commands::send_swipe,
       commands::send_key,
