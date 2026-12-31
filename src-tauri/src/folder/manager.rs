@@ -235,6 +235,7 @@ pub fn detach(file: &Path) {
     // The next folder may be empty from the start.
     record.emptied = false;
     record.empty_on_purpose = false;
+    record.told.clear();
     if let Err(e) = record.save(file) {
       log::warn!("{e}");
       record::remove(file);

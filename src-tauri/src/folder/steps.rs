@@ -17,8 +17,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// How often the record is written during a long copy.
-const COMMIT: Duration = Duration::from_secs(10);
 /// A file of Android that is older than this many seconds shows each change.
 pub const SAME_SECOND: i64 = 1;
 /// A shorter copy is not worth a message.
@@ -54,8 +52,7 @@ impl Worker {
     let changes_android = !(plan.to_android.is_empty()
       && plan.move_android.is_empty()
       && plan.delete_android.is_empty());
-    // Also what an app wrote there can still be lost with the emulator.
-    self.unsettled = true;
+    self.note_change();
 
     for key in &plan.forget {
       record.forget(key);
@@ -271,7 +268,7 @@ impl Worker {
         _ => self.changed(&copy.key),
       }
     }
-    self.commit_now_and_then(record)
+    self.flush_now_and_then(record)
   }
 
   /// Send files to the waiting folder. `None` when one was refused and
@@ -381,7 +378,7 @@ impl Worker {
         None => self.changed(&copy.key),
       }
       self.step(1);
-      self.commit_now_and_then(record)?;
+      self.flush_now_and_then(record)?;
     }
     Ok(())
   }
@@ -456,14 +453,6 @@ impl Worker {
     now() + self.session.as_ref().map_or(0, |session| session.ahead)
   }
 
-  fn commit_now_and_then(&mut self, record: &mut Record) -> Io<()> {
-    if self.committed.elapsed() < COMMIT {
-      return Ok(());
-    }
-    let path = record.path.clone();
-    self.commit(record, &path, self.trusted)
-  }
-
   fn delete_in_android(
     &mut self,
     root: &Path,
@@ -531,7 +520,10 @@ impl Worker {
       .map(|removal| removal.entry.rel.clone())
       .collect();
     let there = self.stat(&rels)?;
-    if self.mark()?.is_none_or(|(mark, _)| mark != record.mark) {
+    if self
+      .mark()?
+      .is_none_or(|(mark, _)| !self.is_ours(&mark, record))
+    {
       return Err(io::Error::other("Android changed during the copy"));
     }
     let mut going: BTreeMap<String, Entry> = files
@@ -596,10 +588,7 @@ impl Worker {
   pub fn clear_out(&mut self, old: &mut Record) -> Io<()> {
     // Before the first file goes: when the user takes the old folder back in
     // the middle of this, a file that is missing here was not deleted by them.
-    old.distrust();
-    old
-      .save(&super::record::file_of(self.link.device_id()))
-      .map_err(io::Error::other)?;
+    self.amend(old, Record::distrust)?;
 
     let root = PathBuf::from(&old.path);
     let link = self.link.clone();
