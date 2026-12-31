@@ -27,7 +27,7 @@ Linux x64, with Debian or Ubuntu:
 
 ```sh
 curl -fL -o emufleet.deb https://emufleet.com/download/linux-x64-deb
-sudo apt install ./emufleet.deb
+sudo apt update && sudo apt install -y ./emufleet.deb
 ```
 
 `https://emufleet.com/download/linux-x64-rpm` is the package for Fedora. There
@@ -68,13 +68,15 @@ emufleet call wait_for_boot '{"device_id": "Pixel 10"}'
 emufleet call install_apk   '{"device_id": "Pixel 10", "path": "/absolute/path/app.apk"}'
 emufleet call launch_app    '{"device_id": "Pixel 10", "package": "com.example.app"}'
 emufleet call screenshot    '{"device_id": "Pixel 10"}'
-emufleet call tap           '{"device_id": "Pixel 10", "x": 0.5, "y": 0.9}'
+emufleet call tap           '{"device_id": "Pixel 10", "text": "Sign in"}'
 emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
 emufleet call stop_device   '{"device_id": "Pixel 10"}'
 ```
 
-- `tap` and `swipe` take fractions of the screen from 0 to 1. For a point on a
-  screenshot, divide x by its width and y by its height.
+- `tap` with `text` presses the element in the window in front that shows it.
+  When no element does, the error lists the texts that are there.
+- `tap` with `x` and `y`, and `swipe`, take fractions of the screen from 0 to 1.
+  For a point on a screenshot, divide x by its width and y by its height.
 - `call screenshot` saves a PNG in the current folder and prints its path. Read
   the file to see the screen.
 - After an action, take a screenshot or read `logcat_tail` before the next one.
@@ -87,28 +89,28 @@ emufleet call stop_device   '{"device_id": "Pixel 10"}'
 Exit code 0 is success, 1 is a failure with the reason on stderr, and 2 is a
 wrong command line.
 
-### Tap a button by its text
+### Read the screen
 
-`uiautomator` writes the texts on the screen and their places:
+`uiautomator` writes the elements of the window in front, with their texts:
 
 ```sh
 emufleet call shell '{"device_id": "Pixel 10", "command": "uiautomator dump /sdcard/ui.xml > /dev/null && cat /sdcard/ui.xml"}'
 ```
 
-In `stdout`, each element has a `text` and `bounds="[left,top][right,bottom]"`
-in pixels. The first `bounds` is the full screen. Tap the middle of the element
-you want: `x` is `(left + right) / 2 / screen width`, and `y` is
-`(top + bottom) / 2 / screen height`.
+The answer is JSON, and `stdout` has the XML. `bounds="[left,top][right,bottom]"`
+is in pixels. For `tap`, divide by `screen_width` and `screen_height` of a
+`screenshot` answer.
 
 ## A machine without a screen
 
-The app needs a display. On a Linux server or a CI machine with KVM, start a
-virtual one first, in the shell that runs `emufleet`:
+The app needs a display and KVM. On a Linux server or a CI machine, run this
+first, in the shell that runs `emufleet`:
 
 ```sh
-sudo apt install xvfb
+sudo apt install -y xvfb
 Xvfb :99 -screen 0 1280x800x24 &
 export DISPLAY=:99
+sudo chmod 666 /dev/kvm   # until the next restart, with no new login
 ```
 
 In GitHub Actions, the step `uses: loruorg/setup-emufleet@v1` with the input
@@ -145,7 +147,9 @@ Do not print the token or put it in a file of the project.
 | The Android emulator is not installed yet | `emufleet setup --accept-licenses`, after the user agrees |
 | EmuFleet did not answer | Open the app. Connect shows why the API did not start |
 | Another program answers on the port | `emufleet api on --port 47400` |
+| Setup and the first device need more free disk | Free some space, or set `EMUFLEET_DATA_DIR` to a folder on a larger disk |
 | No device has the id or name | `emufleet call list_devices` |
+| No element shows this text | The error lists the texts. "System UI isn't responding" covers the app on a slow computer after a first boot: tap `Wait`, then your button. The `shell` command `settings put global hide_error_dialogs 1` hides such boxes |
 | The device is not ready for adb | `emufleet call wait_for_boot '{"device_id": "..."}'` |
 
 ## More

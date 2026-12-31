@@ -352,12 +352,18 @@ function fail(id: string, cause: unknown) {
   reportProblem({ appId: id, name, failure, paths: [] });
 }
 
+/** What the user asked for last, for each app. */
+const wishes = new Map<string, CompatIntent>();
+
 /** Start an app, or bring the window of a running one to the front. */
 export async function openApp(id: string): Promise<void> {
   forgetProblem(id);
+  wishes.set(id, "open");
   intend(id, "open");
   try {
     await call("compat_open", { id });
+    // The backend can take a close before the open of an earlier tap.
+    if (wishes.get(id) === "close") await call("compat_close", { id });
   } catch (cause) {
     fail(id, cause);
   } finally {
@@ -366,6 +372,7 @@ export async function openApp(id: string): Promise<void> {
 }
 
 export async function closeApp(id: string): Promise<void> {
+  wishes.set(id, "close");
   intend(id, "close");
   try {
     await call("compat_close", { id });

@@ -4,8 +4,9 @@
 //! A point is a fraction of the screen, from 0 to 1 on each axis, so it is
 //! the same on a scaled screenshot: `x / width` and `y / height`.
 
-use super::app::{device, to_json};
+use super::app::{device, target, to_json};
 use super::backend::{ApiError, Outcome};
+use super::screen_text;
 use super::tools::{Effect, ParseError, Tool, args, device_id, invalid, object, require_text};
 use crate::commands::{self, TilePoint};
 use crate::stream::input::{Fit, Tile};
@@ -28,15 +29,53 @@ pub enum InputOp {
   PressKey(KeyArgs),
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// Where a tap goes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TapAt {
+  Point { x: f64, y: f64 },
+  Text(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct TapArgs {
   pub device_id: String,
-  pub x: f64,
-  pub y: f64,
+  pub at: TapAt,
   /// Hold the touch this long: a long press.
-  #[serde(default)]
   pub hold_ms: Option<u64>,
+}
+
+/// The arguments of `tap` as a client sends them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTap {
+  device_id: String,
+  x: Option<f64>,
+  y: Option<f64>,
+  text: Option<String>,
+  hold_ms: Option<u64>,
+}
+
+impl RawTap {
+  fn checked(self) -> Result<TapArgs, ParseError> {
+    let at = match (self.text, self.x, self.y) {
+      (Some(text), None, None) => {
+        require_text("text", &text)?;
+        TapAt::Text(text)
+      }
+      (None, Some(x), Some(y)) => {
+        fraction("x", x)?;
+        fraction("y", y)?;
+        TapAt::Point { x, y }
+      }
+      _ => return Err(invalid("Give text, or x and y.")),
+    };
+    gesture_ms("hold_ms", self.hold_ms)?;
+    Ok(TapArgs {
+      device_id: self.device_id,
+      at,
+      hold_ms: self.hold_ms,
+    })
+  }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -86,13 +125,7 @@ fn gesture_ms(field: &str, value: Option<u64>) -> Result<(), ParseError> {
 
 pub fn parse(name: &str, value: Value) -> Result<InputOp, ParseError> {
   Ok(match name {
-    "tap" => {
-      let a: TapArgs = args(name, value)?;
-      fraction("x", a.x)?;
-      fraction("y", a.y)?;
-      gesture_ms("hold_ms", a.hold_ms)?;
-      InputOp::Tap(a)
-    }
+    "tap" => InputOp::Tap(args::<RawTap>(name, value)?.checked()?),
     "swipe" => {
       let a: SwipeArgs = args(name, value)?;
       for (field, value) in [
@@ -136,17 +169,18 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "tap",
       title: "Tap",
-      description: "Touch the screen at one point. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.",
+      description: "Touch an element by its text, or one point by x and y. With text, the element in the window in front that shows it is tapped, and an error lists the texts that are there. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.",
       effect: Effect::Write,
       idempotent: false,
       input_schema: object(
         json!({
           "device_id": device_id(),
+          "text": { "type": "string", "description": "The text of the element, or a part of it that no other element has. Not with x and y." },
           "x": coordinate("Fraction of the screen width, from the left."),
           "y": coordinate("Fraction of the screen height, from the top."),
           "hold_ms": { "type": "integer", "minimum": 0, "maximum": MAX_GESTURE_MS },
         }),
-        &["device_id", "x", "y"],
+        &["device_id"],
       ),
     },
     Tool {
@@ -217,7 +251,26 @@ pub async fn run(app: &AppHandle, op: InputOp) -> Result<Outcome, ApiError> {
   let outcome = match op {
     InputOp::Tap(a) => {
       let id = device(app, &a.device_id)?.id;
-      commands::send_touch(id, point(a.x, a.y), a.hold_ms, None, app.state()).await
+      let at = match &a.at {
+        TapAt::Point { x, y } => point(*x, *y),
+        TapAt::Text(text) => {
+          let (adb, serial) = target(app, &id).await?;
+          let (x, y) = screen_text::find(&adb, &serial, text).await?;
+          let screen = commands::screen_size(&id, &app.state())
+            .await
+            .map_err(ApiError::from_command)?;
+          TilePoint {
+            tile: Tile {
+              width: f64::from(screen.width),
+              height: f64::from(screen.height),
+            },
+            x,
+            y,
+            fit: Fit::Fill,
+          }
+        }
+      };
+      commands::send_touch(id, at, a.hold_ms, None, app.state()).await
     }
     InputOp::Swipe(a) => {
       let id = device(app, &a.device_id)?.id;
@@ -276,6 +329,22 @@ mod tests {
         long_press: false,
       }))
     );
+  }
+
+  #[test]
+  fn a_tap_has_a_text_or_a_point() {
+    let Ok(InputOp::Tap(tap)) = parse("tap", json!({"device_id": "d", "text": "Save"})) else {
+      panic!("a text is enough");
+    };
+    assert_eq!(tap.at, TapAt::Text("Save".into()));
+    for wrong in [
+      json!({"device_id": "d"}),
+      json!({"device_id": "d", "x": 0.5}),
+      json!({"device_id": "d", "text": " "}),
+      json!({"device_id": "d", "text": "Save", "x": 0.5, "y": 0.5}),
+    ] {
+      assert!(parse("tap", wrong.clone()).is_err(), "{wrong}");
+    }
   }
 
   #[test]

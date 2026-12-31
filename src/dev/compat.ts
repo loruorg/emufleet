@@ -15,6 +15,7 @@
  * - `setup`: the Android files are missing
  * - `downloading`: setup runs, and `?hold=0.4` freezes it there
  * - `setup-failed`, `offline`, `disk-full`: setup ends that way
+ * - `slow`: a start is heard late, after a close of the same app
  * - `unread`: the library cannot be read
  *
  * Without a state it holds 12 apps, and two of them run.
@@ -355,6 +356,7 @@ export function compatHandlers(
       const app = find(args);
       if (!ready)
         throw failure("setup_needed", "The Android files are missing.");
+      if (has("slow")) await sleep(2500);
       if (app.state === "running") return null;
       app.failure = null;
       app.state = "starting";

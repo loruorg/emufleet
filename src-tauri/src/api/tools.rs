@@ -571,7 +571,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     Tool {
       name: "start_device",
       title: "Start device",
-      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+      description: "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Call wait_for_boot next.",
       effect: Write,
       idempotent: true,
       input_schema: object(
@@ -863,7 +863,7 @@ mod tests {
         let absolute = if cfg!(windows) { "C:\\a.apk" } else { "/a.apk" };
         let value = match key {
           "latitude" | "longitude" => json!(1.5),
-          "x" | "y" | "from_x" | "from_y" | "to_x" | "to_y" => json!(0.5),
+          "from_x" | "from_y" | "to_x" | "to_y" => json!(0.5),
           "host_port" | "guest_port" => json!(8080),
           "values" => json!([1.0]),
           "steps" => json!([{ "kind": "tap", "x": 0.5, "y": 0.5 }]),
@@ -882,6 +882,9 @@ mod tests {
       }
       if tool.name == "run_macro" {
         args.insert("all_running".into(), json!(true));
+      }
+      if tool.name == "tap" {
+        args.insert("text".into(), json!("Save"));
       }
       Value::Object(args)
     };

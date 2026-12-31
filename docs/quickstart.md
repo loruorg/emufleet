@@ -36,7 +36,7 @@ Linux x64, with Debian or Ubuntu:
 
 ```sh
 curl -fL -o emufleet.deb https://emufleet.com/download/linux-x64-deb
-sudo apt install ./emufleet.deb
+sudo apt update && sudo apt install ./emufleet.deb
 ```
 
 Linux x64, with Nix. Put a command of this page after `--`:
@@ -62,7 +62,7 @@ The computer needs:
 | System | macOS 12 or later, Windows x64, or Linux x64 with glibc 2.35 or later (Ubuntu 22.04) |
 | Virtualization | Every Apple silicon Mac has it. On Windows, turn on Windows Hypervisor Platform. On Linux, your user needs access to `/dev/kvm` |
 | Memory | 8 GB. With less, one device runs slowly |
-| Free disk | 10 GB for the setup |
+| Free disk | 14 GB: 6 GB for the emulator and Android, and 8 GB for the first device |
 | Screen | A desktop session. A machine without a screen needs a [virtual one](agents.md#a-machine-without-a-screen) |
 
 ```sh
@@ -139,7 +139,7 @@ emufleet call start_device  '{"device_id": "Pixel 10"}'
 emufleet call wait_for_boot '{"device_id": "Pixel 10"}'
 emufleet call install_apk   '{"device_id": "Pixel 10", "path": "/absolute/path/app.apk"}'
 emufleet call launch_app    '{"device_id": "Pixel 10", "package": "com.example.app"}'
-emufleet call tap           '{"device_id": "Pixel 10", "x": 0.5, "y": 0.9}'
+emufleet call tap           '{"device_id": "Pixel 10", "text": "Sign in"}'
 emufleet call screenshot    '{"device_id": "Pixel 10"}'
 emufleet call logcat_tail   '{"device_id": "Pixel 10", "lines": 100}'
 ```
@@ -153,6 +153,6 @@ the JSON through a pipe:
 
 Over HTTP, send the same JSON to `POST /v1/tools/<name>`.
 
-`tap` takes fractions of the screen from 0 to 1, so the same call works on each
-screen size. The [tool reference](tools.md) has every tool with its arguments,
+`tap` takes the text of a button, or a point: `x` and `y` as fractions of the
+screen from 0 to 1, so the same call works on each screen size. The [tool reference](tools.md) has every tool with its arguments,
 and the [HTTP API](api.md) page has the REST routes.

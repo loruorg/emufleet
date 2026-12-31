@@ -6,6 +6,7 @@
 //! own probe, so setup reports it after the install.
 
 use crate::avd::limits;
+use crate::avd_manager::DATA_PARTITION_BYTES;
 use crate::hostcheck::accel::{self, AccelState, AccelVerdict};
 use crate::sdk::installer;
 use crate::sdk::repository::{HostArch, HostOs, offline_host_support};
@@ -50,12 +51,39 @@ pub fn hypervisor_note(verdict: &AccelVerdict) -> Result<Option<String>, String>
   }
 }
 
-/// The free-disk verdict for `download_bytes` of archives. Pure.
-pub fn disk_note(free_bytes: Option<u64>, download_bytes: u64) -> Result<(), String> {
-  let needed = installer::required_free_bytes(download_bytes, false);
+/// What the emulator wants free before the first start of a new device: its
+/// user data and a fifth more.
+pub const NEW_DEVICE_BYTES: u64 = DATA_PARTITION_BYTES / 10 * 12;
+
+/// About what the first setup downloads, for a check without a network.
+pub const TYPICAL_DOWNLOAD_BYTES: u64 = 2_300_000_000;
+
+/// The free disk that setup needs for `download_bytes` of archives, and for
+/// the first start of the device it makes. The archives are gone by then. Pure.
+pub fn disk_need(download_bytes: u64, new_device: bool) -> u64 {
+  let install = installer::required_free_bytes(download_bytes, false);
+  if new_device {
+    install.max(installer::estimated_extracted_bytes(download_bytes) + NEW_DEVICE_BYTES)
+  } else {
+    install
+  }
+}
+
+/// The free-disk verdict for [`disk_need`]. Pure.
+pub fn disk_note(
+  free_bytes: Option<u64>,
+  download_bytes: u64,
+  new_device: bool,
+) -> Result<(), String> {
+  let needed = disk_need(download_bytes, new_device);
   match free_bytes {
     Some(free) if free < needed => Err(format!(
-      "Setup needs about {} of free disk and this disk has {}.",
+      "{} about {} of free disk and this disk has {}.",
+      if new_device {
+        "Setup and the first device need"
+      } else {
+        "Setup needs"
+      },
       installer::format_bytes(needed),
       installer::format_bytes(free)
     )),
@@ -176,13 +204,28 @@ mod tests {
 
   #[test]
   fn the_disk_must_hold_the_downloads_and_what_they_unpack_to() {
-    let archives = 1_600_000_000;
-    assert!(disk_note(Some(2_000_000_000), archives).is_err());
-    assert!(disk_note(Some(100_000_000_000), archives).is_ok());
+    let archives = 1_900_000_000;
+    assert!(disk_note(Some(2_000_000_000), archives, false).is_err());
+    assert!(disk_note(Some(100_000_000_000), archives, false).is_ok());
     assert!(
-      disk_note(None, archives).is_ok(),
+      disk_note(None, archives, true).is_ok(),
       "unknown free space passes"
     );
+  }
+
+  #[test]
+  fn the_first_device_needs_disk_too() {
+    let archives = TYPICAL_DOWNLOAD_BYTES;
+    // Enough to install, and the emulator then refuses to start the device.
+    let free = Some(13_085_000_000);
+    assert!(disk_note(free, archives, false).is_ok());
+    let note = disk_note(free, archives, true).expect_err("too small for the device");
+    assert!(
+      note.starts_with("Setup and the first device need about 12.8 GB"),
+      "{note}"
+    );
+    assert_eq!(disk_need(0, true), NEW_DEVICE_BYTES);
+    assert_eq!(disk_need(0, false), 0);
   }
 
   #[cfg(not(target_os = "macos"))]
