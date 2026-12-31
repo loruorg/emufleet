@@ -7,16 +7,23 @@
 //!   stays beside it.
 //! - Deleted on the computer: goes away in Android. Deleted in Android: goes
 //!   to the trash of the computer. A change on the other side wins over that.
-//! - Without a common state that both sides still know, nothing is deleted.
+//! - Without a common state that both sides still know, nothing is deleted and
+//!   nothing is replaced: both versions stay.
+//! - An empty file never wins over one with contents. A power cut can empty a
+//!   file that was just written.
 
 use super::names::{self, Side};
 use super::record::{Common, Record, Stat};
+use super::renames::{self, Maybe};
 use super::tree::{Entry, Tree};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 /// Times that differ by no more than this are the same: FAT keeps two seconds.
 const SAME_TIME: i64 = 2;
 const NANOS: i64 = 1_000_000_000;
+/// Two files above this size with the same name, size and time are the same
+/// file. Below it a look at the contents costs less than a copy.
+pub const CERTAIN: u64 = 64 * 1024 * 1024;
 
 impl Entry {
   pub fn stat(&self) -> Stat {
@@ -39,6 +46,9 @@ pub struct Trust {
 pub struct Verdicts {
   pub same: BTreeSet<String>,
   pub different: BTreeSet<String>,
+  /// Old and new key of files that are renames, and of those that are not.
+  pub moved: BTreeSet<(String, String)>,
+  pub not_moved: BTreeSet<(String, String)>,
 }
 
 /// A file that goes to the other side.
@@ -50,6 +60,8 @@ pub struct Copy {
   pub to: String,
   /// The file that is there now.
   pub replaces: Option<Stat>,
+  /// The file that is there goes to the trash first. This one is empty.
+  pub keep_old: bool,
 }
 
 /// A file that changes its name on the side that has it.
@@ -77,9 +89,12 @@ pub struct Plan {
   pub adopt: Vec<(String, Common)>,
   /// In the record, and on no side any more.
   pub forget: Vec<String>,
-  /// Same size, other time: only the contents can tell. Plan again with the
-  /// answers.
+  /// Same size: only the contents can tell. Plan again with the answers.
   pub compare: Vec<String>,
+  /// The same for files that could be renames: those to rename in Android,
+  /// and on the computer.
+  pub maybe_android: Vec<Maybe>,
+  pub maybe_computer: Vec<Maybe>,
   /// Both changed, and the computer's is newer: Android's file gets another
   /// name first.
   pub aside_android: Vec<(Entry, String)>,
@@ -105,6 +120,11 @@ pub struct Plan {
 impl Plan {
   pub fn bytes_to_android(&self) -> u64 {
     self.to_android.iter().map(|copy| copy.from.size).sum()
+  }
+
+  /// Some files need a look at their contents before the plan is whole.
+  pub fn asks(&self) -> bool {
+    !(self.compare.is_empty() && self.maybe_android.is_empty() && self.maybe_computer.is_empty())
   }
 
   /// Steps that a person would notice.
@@ -135,7 +155,8 @@ pub fn is_suddenly_empty(computer: &Tree, record: &Record) -> bool {
   computer.files.is_empty()
     && computer.closed.is_empty()
     && !record.files.is_empty()
-    && !record.identity.is_empty()
+    && !record.empty_on_purpose
+    && (record.emptied || !record.identity.is_empty())
 }
 
 fn same_time(computer: Stat, android: Stat) -> bool {
@@ -181,35 +202,46 @@ pub fn plan(
       (Some(c), Some(a), r) => {
         let c_changed = r.is_none_or(|r| r.computer != c.stat());
         let a_changed = r.is_none_or(|r| r.android != a.stat());
+        // Whether one side made its version from the one that the other has.
+        let up_follows =
+          trust.computer && (!a_changed || (!trust.android && record.had(key, a.stat())));
+        let down_follows = trust.android && !c_changed;
         let up = || Copy {
           key: key.clone(),
           from: c.clone(),
           to: a.rel.clone(),
           replaces: Some(a.stat()),
+          keep_old: c.size == 0 && a.size > 0,
         };
         let down = || Copy {
           key: key.clone(),
           from: a.clone(),
           to: c.rel.clone(),
           replaces: Some(c.stat()),
+          keep_old: a.size == 0 && c.size > 0,
         };
         if !c_changed && !a_changed {
           continue;
         }
+        let same_size = c.size == a.size;
         let both = Common {
           computer: c.stat(),
           android: a.stat(),
         };
-        if r.is_none() && c.size == a.size && same_time(c.stat(), a.stat()) {
-          plan.adopt.push((key.clone(), both));
-        } else if !a_changed || (a_changed && !trust.android && record.had(key, a.stat())) {
+        if up_follows {
           plan.to_android.push(up());
-        } else if !c_changed && trust.android {
+        } else if down_follows {
           plan.to_computer.push(down());
-        } else if verdicts.same.contains(key) {
+        } else if verdicts.same.contains(key)
+          || (same_size && (c.size == 0 || (c.size > CERTAIN && same_time(c.stat(), a.stat()))))
+        {
           plan.adopt.push((key.clone(), both));
-        } else if c.size == a.size && !verdicts.different.contains(key) {
+        } else if same_size && !verdicts.different.contains(key) {
           plan.compare.push(key.clone());
+        } else if a.size == 0 {
+          plan.to_android.push(up());
+        } else if c.size == 0 {
+          plan.to_computer.push(down());
         } else {
           let taken = |rel: &str| {
             let key = names::key(rel);
@@ -225,6 +257,7 @@ pub fn plan(
             plan.aside_computer.push((c.clone(), aside));
             plan.to_computer.push(Copy {
               replaces: None,
+              keep_old: false,
               ..down()
             });
           } else {
@@ -232,12 +265,15 @@ pub fn plan(
             plan.aside_android.push((a.clone(), aside));
             plan.to_android.push(Copy {
               replaces: None,
+              keep_old: false,
               ..up()
             });
           }
         }
       }
-      (Some(c), None, Some(r)) if trust.android && r.computer == c.stat() => {
+      // Deleted in Android, but this computer has no trash for it.
+      (Some(c), None, _) if record.stays(key, c.stat()) => {}
+      (Some(c), None, Some(r)) if trust.android && trust.computer && r.computer == c.stat() => {
         plan.trash_computer.push(Removal {
           key: key.clone(),
           entry: c.clone(),
@@ -248,6 +284,7 @@ pub fn plan(
         from: c.clone(),
         to: c.rel.clone(),
         replaces: None,
+        keep_old: false,
       }),
       (None, Some(a), r) => {
         let deleted = trust.computer
@@ -267,6 +304,7 @@ pub fn plan(
             from: a.clone(),
             to: a.rel.clone(),
             replaces: None,
+            keep_old: false,
           });
         } else {
           plan.refused.push(a.rel.clone());
@@ -277,146 +315,13 @@ pub fn plan(
     }
   }
 
-  find_renames(&mut plan, record);
-  plan.folders_android = whole_folders(&plan.move_android, android);
-  plan.folders_computer = whole_folders(&plan.move_computer, computer);
+  renames::find(&mut plan, record, verdicts);
+  plan.folders_android = renames::whole_folders(&plan.move_android, android);
+  plan.folders_computer = renames::whole_folders(&plan.move_computer, computer);
   plan_dirs(
     &mut plan, computer, android, record, trust, &closed, &storable,
   );
   plan
-}
-
-/// A file that went away under one name and came under another, on the same
-/// side, is a rename. The other side renames its own file in place of a copy.
-fn find_renames(plan: &mut Plan, record: &Record) {
-  let (moves, copies, gone) = pair(
-    std::mem::take(&mut plan.to_android),
-    std::mem::take(&mut plan.delete_android),
-    |key| record.files.get(key).map(|r| r.computer),
-  );
-  plan.move_android = moves;
-  plan.to_android = copies;
-  plan.delete_android = gone;
-
-  let (moves, copies, gone) = pair(
-    std::mem::take(&mut plan.to_computer),
-    std::mem::take(&mut plan.trash_computer),
-    |key| record.files.get(key).map(|r| r.android),
-  );
-  plan.move_computer = moves;
-  plan.to_computer = copies;
-  plan.trash_computer = gone;
-}
-
-/// Match new files with files that went away. `before` is what the side that
-/// changed had under a key. Two candidates with the same size and time are
-/// told apart by their name, else they are not a rename.
-fn pair(
-  copies: Vec<Copy>,
-  gone: Vec<Removal>,
-  before: impl Fn(&str) -> Option<Stat>,
-) -> (Vec<Rename>, Vec<Copy>, Vec<Removal>) {
-  type Sign = (u64, i64, Option<String>);
-  let name = |key: &str| key.rsplit('/').next().unwrap_or(key).to_string();
-  let sign = |stat: Stat, name: Option<String>| -> Sign { (stat.size, stat.time, name) };
-
-  let mut gone: BTreeMap<String, Removal> = gone
-    .into_iter()
-    .map(|removal| (removal.key.clone(), removal))
-    .collect();
-  let mut copies: BTreeMap<String, Copy> = copies
-    .into_iter()
-    .map(|copy| (copy.key.clone(), copy))
-    .collect();
-  let mut moves = Vec::new();
-
-  for by_name in [true, false] {
-    let mut old: HashMap<Sign, Vec<String>> = HashMap::new();
-    for key in gone.keys() {
-      if let Some(stat) = before(key).filter(|stat| stat.size > 0) {
-        old
-          .entry(sign(stat, by_name.then(|| name(key))))
-          .or_default()
-          .push(key.clone());
-      }
-    }
-    let mut new: HashMap<Sign, Vec<String>> = HashMap::new();
-    for copy in copies.values().filter(|copy| copy.replaces.is_none()) {
-      new
-        .entry(sign(copy.from.stat(), by_name.then(|| name(&copy.key))))
-        .or_default()
-        .push(copy.key.clone());
-    }
-    for (sign, was) in old {
-      let (Some([was]), Some([key])) = (Some(was.as_slice()), new.get(&sign).map(Vec::as_slice))
-      else {
-        continue;
-      };
-      if let (Some(removal), Some(copy)) = (gone.remove(was), copies.remove(key)) {
-        moves.push(Rename {
-          was: removal.key,
-          key: copy.key,
-          other: Some(copy.from.stat()),
-          from: removal.entry,
-          to: copy.to,
-        });
-      }
-    }
-  }
-  moves.sort_by(|a, b| a.key.cmp(&b.key));
-  (
-    moves,
-    copies.into_values().collect(),
-    gone.into_values().collect(),
-  )
-}
-
-/// Folders that move with all they have, to a place that is free. One rename
-/// does the work of thousands.
-fn whole_folders(moves: &[Rename], side: &Tree) -> Vec<(String, String)> {
-  let targets: HashMap<&str, &str> = moves
-    .iter()
-    .map(|step| (step.from.rel.as_str(), step.to.as_str()))
-    .collect();
-  let mut found: Vec<(String, String)> = Vec::new();
-  for (key, from) in &side.dirs {
-    let inside = |outer: &str, rel: &str| {
-      rel
-        .strip_prefix(outer)
-        .is_some_and(|rest| rest.starts_with('/'))
-    };
-    if found.iter().any(|(done, _)| inside(done, from)) || side.is_closed(key) {
-      continue;
-    }
-    // The first file says where the folder goes, and all others must agree.
-    let mut files = side
-      .files
-      .values()
-      .filter(|entry| inside(from, &entry.rel))
-      .peekable();
-    let Some(to) = files.peek().and_then(|first| {
-      targets
-        .get(first.rel.as_str())?
-        .strip_suffix(first.rel.get(from.len()..)?)
-    }) else {
-      continue;
-    };
-    let agree = files.all(|entry| {
-      targets
-        .get(entry.rel.as_str())
-        .is_some_and(|target| target.strip_prefix(to) == entry.rel.get(from.len()..))
-    });
-    let to_key = names::key(to);
-    let free = !to.is_empty()
-      && !side.dirs.contains_key(&to_key)
-      && !side.files.contains_key(&to_key)
-      && !side.closed.iter().any(|closed| inside(key, closed))
-      && !inside(from, to);
-    if agree && free {
-      found.push((from.clone(), to.to_string()));
-    }
-  }
-  found
 }
 
 fn plan_dirs(
@@ -553,6 +458,21 @@ mod tests {
 
   fn run(c: &Tree, a: &Tree, r: &Record, trust: Trust) -> Plan {
     plan(c, a, r, trust, &Verdicts::default(), false, 0)
+  }
+
+  /// [`run`], when the contents say that these pairs are renames.
+  fn run_moved(c: &Tree, a: &Tree, r: &Record, pairs: &[(&str, &str)]) -> Plan {
+    let first = run(c, a, r, BOTH);
+    let asked = first.maybe_android.len() + first.maybe_computer.len();
+    assert_eq!(asked, pairs.len(), "{first:?}");
+    let verdicts = Verdicts {
+      moved: pairs
+        .iter()
+        .map(|(was, key)| ((*was).to_string(), (*key).to_string()))
+        .collect(),
+      ..Verdicts::default()
+    };
+    plan(c, a, r, BOTH, &verdicts, false, 0)
   }
 
   fn keys(copies: &[Copy]) -> Vec<&str> {
@@ -696,14 +616,15 @@ mod tests {
   #[test]
   fn a_first_meeting_deletes_nothing_and_joins_both_sides() {
     let plan = run(
-      &computer(&[("a", 1, 10), ("both", 3, 50)]),
-      &android(&[("b", 1, 10), ("both", 3, 51)]),
+      &computer(&[("a", 1, 10), ("both", 3, 50), ("film", CERTAIN + 1, 50)]),
+      &android(&[("b", 1, 10), ("both", 3, 51), ("film", CERTAIN + 1, 51)]),
       &Record::default(),
       BOTH,
     );
     assert_eq!(keys(&plan.to_android), ["a"]);
     assert_eq!(keys(&plan.to_computer), ["b"]);
-    assert_eq!(adopted(&plan), ["both"]);
+    assert_eq!(plan.compare, ["both"]);
+    assert_eq!(adopted(&plan), ["film"]);
     assert!(plan.delete_android.is_empty() && plan.trash_computer.is_empty());
   }
 
@@ -792,6 +713,10 @@ mod tests {
     assert!(!is_suddenly_empty(&Tree::default(), &r), "chosen just now");
     r.identity = "42".into();
     assert!(is_suddenly_empty(&Tree::default(), &r));
+    r.doubt_empty();
+    assert!(is_suddenly_empty(&Tree::default(), &r), "it still asks");
+    r.empty_on_purpose = true;
+    assert!(!is_suddenly_empty(&Tree::default(), &r));
     assert!(!is_suddenly_empty(&computer(&[("b", 1, 1)]), &r));
     assert!(!is_suddenly_empty(&Tree::default(), &Record::default()));
   }
@@ -808,22 +733,22 @@ mod tests {
   #[test]
   fn a_rename_is_a_rename_and_not_a_copy_with_a_deletion() {
     let r = record(&[("a/Film.mp4", 900, 10), ("b", 1, 10)]);
-    let here = run(
+    let here = run_moved(
       &computer(&[("a/Holiday.mp4", 900, 10), ("b", 1, 10)]),
       &android(&[("a/Film.mp4", 900, 10), ("b", 1, 10)]),
       &r,
-      BOTH,
+      &[("a/film.mp4", "a/holiday.mp4")],
     );
     assert_eq!(here.move_android.len(), 1);
     assert_eq!(here.move_android[0].from.rel, "a/Film.mp4");
     assert_eq!(here.move_android[0].to, "a/Holiday.mp4");
     assert!(here.to_android.is_empty() && here.delete_android.is_empty());
 
-    let there = run(
+    let there = run_moved(
       &computer(&[("a/Film.mp4", 900, 10), ("b", 1, 10)]),
       &android(&[("c/Film.mp4", 900, 10), ("b", 1, 10)]),
       &r,
-      BOTH,
+      &[("a/film.mp4", "c/film.mp4")],
     );
     assert_eq!(there.move_computer[0].to, "c/Film.mp4");
     assert!(there.trash_computer.is_empty() && there.to_computer.is_empty());
@@ -833,11 +758,11 @@ mod tests {
   #[test]
   fn twins_are_a_rename_only_when_their_name_tells() {
     let r = record(&[("x/1", 5, 10), ("x/2", 5, 10)]);
-    let moved_folder = run(
+    let moved_folder = run_moved(
       &computer(&[("y/1", 5, 10), ("y/2", 5, 10)]),
       &android(&[("x/1", 5, 10), ("x/2", 5, 10)]),
       &r,
-      BOTH,
+      &[("x/1", "y/1"), ("x/2", "y/2")],
     );
     let moves: Vec<_> = moved_folder
       .move_android
@@ -863,7 +788,8 @@ mod tests {
     let r = record(&[("old/a", 5, 10), ("old/sub/b", 6, 10), ("c", 7, 10)]);
     let c = computer(&[("new/a", 5, 10), ("new/sub/b", 6, 10), ("c", 7, 10)]);
     let a = android(&[("old/a", 5, 10), ("old/sub/b", 6, 10), ("c", 7, 10)]);
-    let whole = run(&c, &a, &r, BOTH);
+    let moved = [("old/a", "new/a"), ("old/sub/b", "new/sub/b")];
+    let whole = run_moved(&c, &a, &r, &moved);
     assert_eq!(
       whole.folders_android,
       [("old".to_string(), "new".to_string())]
@@ -877,7 +803,7 @@ mod tests {
       size: 1,
       time: 20,
     });
-    let split = run(&c, &a, &r, BOTH);
+    let split = run_moved(&c, &a, &r, &moved);
     assert_eq!(
       split.folders_android,
       [("old/sub".to_string(), "new/sub".to_string())]
@@ -887,11 +813,11 @@ mod tests {
   #[test]
   fn a_folder_does_not_move_onto_another_one() {
     let r = record(&[("old/a", 5, 10), ("new/b", 6, 10)]);
-    let plan = run(
+    let plan = run_moved(
       &computer(&[("new/a", 5, 10), ("new/b", 6, 10)]),
       &android(&[("old/a", 5, 10), ("new/b", 6, 10)]),
       &r,
-      BOTH,
+      &[("old/a", "new/a")],
     );
     assert!(plan.folders_android.is_empty());
     assert_eq!(plan.move_android.len(), 1);
@@ -959,5 +885,155 @@ mod tests {
       BOTH,
     );
     assert_eq!(plan.forget, ["a"]);
+  }
+
+  /// Review 4: one new file in an emptied folder ended its protection.
+  #[test]
+  fn a_new_file_in_an_emptied_folder_deletes_nothing_in_android() {
+    let files = [("a", 1, 10), ("b", 1, 10)];
+    let mut r = record(&files);
+    r.identity = "42".into();
+    r.mark = "m".into();
+    r.doubt_empty();
+    // The worker compares the identity of the folder with that of the record.
+    let trust = Trust {
+      computer: r.identity == "42",
+      android: true,
+    };
+    let plan = run(&computer(&[("new", 3, 99)]), &android(&files), &r, trust);
+    assert!(plan.delete_android.is_empty());
+    assert_eq!(keys(&plan.to_computer), ["a", "b"]);
+    assert_eq!(keys(&plan.to_android), ["new"]);
+  }
+
+  #[test]
+  fn an_empty_folder_on_purpose_deletes_only_what_android_did_not_change() {
+    let r = record(&[("a", 1, 10), ("changed", 1, 10)]);
+    let plan = run(
+      &Tree::default(),
+      &android(&[("a", 1, 10), ("changed", 2, 50), ("mine", 1, 50)]),
+      &r,
+      BOTH,
+    );
+    assert_eq!(gone(&plan.delete_android), ["a"]);
+    assert_eq!(keys(&plan.to_computer), ["changed", "mine"]);
+  }
+
+  /// Review 5: version 3 from a backup replaced version 5 in Android.
+  #[test]
+  fn a_folder_from_a_backup_does_not_replace_the_newer_file_in_android() {
+    let r = record(&[("Plan.docx", 50, 500)]);
+    let plan = run(
+      &computer(&[("Plan.docx", 30, 300)]),
+      &android(&[("Plan.docx", 50, 500)]),
+      &r,
+      OTHER_FOLDER,
+    );
+    assert!(plan.to_android.is_empty() && plan.aside_android.is_empty());
+    assert_eq!(plan.aside_computer[0].1, "Plan (from computer).docx");
+    assert_eq!(keys(&plan.to_computer), ["plan.docx"]);
+  }
+
+  /// Review 11: files from one archive have one time, and often one size.
+  #[test]
+  fn another_file_of_the_same_size_and_time_is_no_rename() {
+    let r = record(&[("level1.dat", 4096, 10), ("x/tile", 256, 10)]);
+    let c = computer(&[("level2.dat", 4096, 10), ("y/tile", 256, 10)]);
+    let a = android(&[("level1.dat", 4096, 10), ("x/tile", 256, 10)]);
+    let first = run(&c, &a, &r, BOTH);
+    assert!(first.asks() && first.move_android.is_empty());
+    assert_eq!(first.maybe_android.len(), 2);
+    assert!(first.to_android.is_empty() && first.delete_android.is_empty());
+
+    let verdicts = Verdicts {
+      moved: [("x/tile".to_string(), "y/tile".to_string())].into(),
+      not_moved: [("level1.dat".to_string(), "level2.dat".to_string())].into(),
+      ..Verdicts::default()
+    };
+    let second = plan(&c, &a, &r, BOTH, &verdicts, false, 0);
+    assert!(!second.asks());
+    assert_eq!(second.move_android.len(), 1);
+    assert_eq!(keys(&second.to_android), ["level2.dat"]);
+    assert_eq!(gone(&second.delete_android), ["level1.dat"]);
+  }
+
+  #[test]
+  fn a_large_file_that_keeps_its_name_is_a_rename_without_a_look() {
+    let size = CERTAIN + 1;
+    let r = record(&[("a/film", size, 10)]);
+    let plan = run(
+      &computer(&[("b/film", size, 10)]),
+      &android(&[("a/film", size, 10)]),
+      &r,
+      BOTH,
+    );
+    assert!(!plan.asks());
+    assert_eq!(plan.move_android.len(), 1);
+  }
+
+  /// Review 16: without a trash the file came back to Android each time.
+  #[test]
+  fn a_file_that_could_not_go_to_the_trash_stays_and_is_not_copied_again() {
+    let files = [("photo", 5, 10)];
+    let mut r = record(&files);
+    let c = computer(&files);
+    assert_eq!(
+      gone(&run(&c, &Tree::default(), &r, BOTH).trash_computer),
+      ["photo"]
+    );
+    r.stay("photo", "Photo.jpg", c.files["photo"].stat());
+    let after = run(&c, &Tree::default(), &r, BOTH);
+    assert!(after.is_quiet(), "{after:?}");
+    let changed = run(&computer(&[("photo", 6, 20)]), &Tree::default(), &r, BOTH);
+    assert_eq!(keys(&changed.to_android), ["photo"]);
+  }
+
+  /// A power cut can empty a file that came a moment ago.
+  #[test]
+  fn an_empty_file_never_wins_over_contents() {
+    let none = Record::default();
+    let here = run(
+      &computer(&[("a", 0, 90)]),
+      &android(&[("a", 7, 10)]),
+      &none,
+      BOTH,
+    );
+    assert_eq!(keys(&here.to_computer), ["a"]);
+    assert!(here.aside_computer.is_empty() && here.to_android.is_empty());
+    let there = run(
+      &computer(&[("a", 7, 10)]),
+      &android(&[("a", 0, 90)]),
+      &none,
+      BOTH,
+    );
+    assert_eq!(keys(&there.to_android), ["a"]);
+
+    // Emptied by the user or an app: the old version is kept in the trash.
+    let r = record(&[("a", 7, 10)]);
+    let emptied = run(
+      &computer(&[("a", 7, 10)]),
+      &android(&[("a", 0, 90)]),
+      &r,
+      BOTH,
+    );
+    assert!(emptied.to_computer[0].keep_old);
+    let changed = run(
+      &computer(&[("a", 7, 10)]),
+      &android(&[("a", 3, 90)]),
+      &r,
+      BOTH,
+    );
+    assert!(!changed.to_computer[0].keep_old);
+  }
+
+  #[test]
+  fn without_trust_on_both_sides_nothing_goes_to_the_trash() {
+    let r = record(&[("a", 1, 10), ("b", 1, 10)]);
+    let c = computer(&[("a", 1, 10), ("b", 1, 10)]);
+    for trust in [ROLLED_BACK, OTHER_FOLDER] {
+      let plan = run(&c, &android(&[("b", 1, 10)]), &r, trust);
+      assert!(plan.trash_computer.is_empty(), "{trust:?}");
+      assert_eq!(keys(&plan.to_android), ["a"]);
+    }
   }
 }

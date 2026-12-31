@@ -18,6 +18,11 @@
 //!   the record holds the same mark. When they differ, nothing is deleted.
 //! - A snapshot holds half of a copy. The worker closes its connections before
 //!   the emulator saves or loads its state ([`hold_still`], [`end`]).
+//! - The last copy goes. What the user deletes on the computer is put away in
+//!   Android for some weeks ([`guest::put_away`]). A copy in Android is removed
+//!   at once only while its original is here. And the record calls a file known
+//!   only when both sides have it on their disk, so an emulator that is killed
+//!   or a power cut never looks like a deletion ([`worker`], `commit`).
 //! - Half a file is seen. On both sides a file has a hidden name until it is
 //!   whole, and a rename gives it its own.
 
@@ -28,6 +33,7 @@ mod manager;
 mod names;
 mod plan;
 mod record;
+mod renames;
 mod state;
 mod steps;
 mod tree;
@@ -39,4 +45,4 @@ use link::Link;
 pub use manager::{
   changed, confirm, device_ready, end, forget, get, hold_still, resume, set, stop_all,
 };
-pub use state::DeviceFolder;
+pub use state::{Answer, DeviceFolder};

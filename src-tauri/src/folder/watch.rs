@@ -3,6 +3,7 @@
 
 use super::guest::{self, Said};
 use super::names;
+use super::state::Answer;
 use super::tree::Tree;
 use super::wire::{GoOn, Running};
 use crate::adb::serial::Serial;
@@ -24,8 +25,8 @@ pub enum Signal {
   Ended(bool),
   /// The setting changed.
   Wake,
-  /// The user said yes to what the folder asked.
-  Confirm,
+  /// What the user said to the question of the folder.
+  Answer(Answer),
 }
 
 /// A watch that ends this soon never worked: the image has no `inotifyd`.

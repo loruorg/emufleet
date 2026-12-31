@@ -10,7 +10,7 @@ use super::record::{Common, Record, Stat};
 use super::state::Status;
 use super::tree::Entry;
 use super::wire::{self, Fault, Files};
-use super::worker::{Io, Worker, short_digest};
+use super::worker::{Io, Worker, now, short_digest};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io;
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// How often the record is written during a long copy.
-const COMMIT: Duration = Duration::from_secs(3);
+const COMMIT: Duration = Duration::from_secs(10);
 /// A shorter copy is not worth a message.
 const SHOW: Duration = Duration::from_millis(700);
 const BATCH_FILES: usize = 200;
@@ -52,6 +52,7 @@ impl Worker {
     let changes_android = !(plan.to_android.is_empty()
       && plan.move_android.is_empty()
       && plan.delete_android.is_empty());
+    self.sent |= changes_android || !plan.aside_android.is_empty();
 
     for key in &plan.forget {
       record.forget(key);
@@ -164,6 +165,7 @@ impl Worker {
               android,
             },
           );
+          self.received.push((step.key.clone(), to));
         }
         _ => {
           self.changed(&step.key);
@@ -218,6 +220,8 @@ impl Worker {
       let waiting = waiting(n, copy);
       if !sent[n] || !still {
         commands.push(format!("rm -f {}", crate::adb::shell::quote_arg(&waiting)));
+      } else if copy.keep_old {
+        commands.extend(guest::place_empty(&waiting, &copy.to, now()));
       } else if let Some(expected) = copy.replaces {
         commands.push(guest::place_over(&waiting, &copy.to, expected));
       } else {
@@ -349,6 +353,9 @@ impl Worker {
               android: copy.from.stat(),
             },
           );
+          self
+            .received
+            .push((copy.key.clone(), host::at(root, &copy.to)));
           self.later.remove(&copy.key);
           self.unread.remove(&copy.key);
         }
@@ -395,7 +402,15 @@ impl Worker {
     if self.stat(std::slice::from_ref(&copy.from.rel))? != [Some(copy.from.stat())] {
       return Ok(None);
     }
-    let expected = copy.replaces.map(|stat| (stat.size, stat.time));
+    let mut expected = copy.replaces.map(|stat| (stat.size, stat.time));
+    if copy.keep_old && host::look(&target).ok() == Some(expected) {
+      if let Err(e) = host::to_trash(&target) {
+        log::warn!("a file did not go to the trash, so an empty one does not replace it: {e}");
+        self.unread.insert(copy.key.clone(), copy.to.clone());
+        return Ok(None);
+      }
+      expected = None;
+    }
     match part.finish(&target, copy.from.time, expected) {
       Ok(true) => Ok(
         host::look(&target)
@@ -417,7 +432,7 @@ impl Worker {
       return Ok(());
     }
     let path = record.path.clone();
-    self.commit(record, &path)
+    self.commit(record, &path, self.trusted)
   }
 
   fn delete_in_android(
@@ -449,14 +464,24 @@ impl Worker {
       .filter(|(removal, stat)| *stat == Some(removal.entry.stat()))
       .map(|(removal, _)| removal)
       .collect();
+    // It can be the last copy, so it is put away and not deleted.
     let going_rels = going.iter().map(|removal| removal.entry.rel.as_str());
     self.command(
-      guest::remove(going_rels)
+      guest::put_away(going_rels, now())
         .into_iter()
         .chain(dirs.iter().map(|rel| guest::remove_dir(rel))),
     )?;
-    for removal in going {
-      record.forget(&removal.key);
+    let rels: Vec<String> = going
+      .iter()
+      .map(|removal| removal.entry.rel.clone())
+      .collect();
+    let left = self.stat(&rels)?;
+    for (removal, left) in going.into_iter().zip(left) {
+      if left.is_none() {
+        record.forget(&removal.key);
+      } else {
+        self.failed(&removal.key);
+      }
     }
     Ok(())
   }
@@ -522,9 +547,9 @@ impl Worker {
       match host::to_trash(&host::at(root, &entry.rel)) {
         Ok(()) => record.forget(&key),
         Err(e) => {
-          // It is never deleted for good. Android gets it back.
+          // It is never deleted for good.
           log::warn!("a file did not go to the trash and stays: {e}");
-          record.files.remove(&key);
+          record.stay(&key, &entry.rel, entry.stat());
         }
       }
     }
@@ -539,7 +564,14 @@ impl Worker {
 
   /// Another folder comes. The copies of the old one go away in Android when
   /// their originals are still on the computer. All else moves to `Download`.
-  pub fn clear_out(&mut self, old: &Record) -> Io<()> {
+  pub fn clear_out(&mut self, old: &mut Record) -> Io<()> {
+    // Before the first file goes: when the user takes the old folder back in
+    // the middle of this, a file that is missing here was not deleted by them.
+    old.distrust();
+    old
+      .save(&super::record::file_of(self.link.device_id()))
+      .map_err(io::Error::other)?;
+
     let root = PathBuf::from(&old.path);
     let link = self.link.clone();
     let go_on = || link.go_on();
@@ -548,22 +580,21 @@ impl Worker {
     };
     session.watch = None;
     let tree = guest::walk(&mut session.files, &go_on)?;
-    let mut copies = Vec::new();
-    for (key, entry) in &tree.files {
-      let copy = old.files.get(key).is_some_and(|common| {
-        common.android == entry.stat()
-          && host::look(&host::at(&root, &entry.rel)).ok().flatten()
-            == Some((common.computer.size, common.computer.time))
+    let same: Vec<(&Entry, &Common)> = tree
+      .files
+      .iter()
+      .filter_map(|(key, entry)| Some((entry, old.files.get(key)?)))
+      .filter(|(entry, common)| common.android == entry.stat())
+      .collect();
+    for some in same.chunks(BATCH_FILES) {
+      // The look at the originals comes right before each deletion.
+      let copies = some.iter().filter(|(entry, common)| {
+        let original = host::look(&host::at(&root, &entry.rel)).ok().flatten();
+        original == Some((common.computer.size, common.computer.time))
       });
-      if copy {
-        copies.push(entry.rel.as_str());
-      }
+      self.command(guest::remove(copies.map(|(entry, _)| entry.rel.as_str())))?;
     }
-    let mut commands = guest::remove(copies);
-    for rel in tree.dirs.values().rev() {
-      commands.push(guest::remove_dir(rel));
-    }
-    self.command(commands)?;
+    self.command(tree.dirs.values().rev().map(|rel| guest::remove_dir(rel)))?;
     let name = root
       .file_name()
       .map(|name| name.to_string_lossy().into_owned())

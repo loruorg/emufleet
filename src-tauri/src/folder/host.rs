@@ -274,6 +274,33 @@ impl Drop for Part {
   }
 }
 
+/// Write these files to the disk. The record may only call a file known when
+/// a power cut cannot empty it again. False for a file where that failed.
+pub fn make_durable(paths: &[PathBuf]) -> Vec<bool> {
+  let done = paths
+    .iter()
+    .map(|path| {
+      // Windows flushes only a file that is open for writing.
+      File::options()
+        .read(true)
+        .write(cfg!(windows))
+        .open(path)
+        .and_then(|file| file.sync_all())
+        .is_ok()
+    })
+    .collect();
+  #[cfg(unix)]
+  {
+    let dirs: std::collections::BTreeSet<_> =
+      paths.iter().filter_map(|path| path.parent()).collect();
+    for dir in dirs {
+      // Some file systems have no such call. The files themselves are safe.
+      let _ = File::open(dir).and_then(|dir| dir.sync_all());
+    }
+  }
+  done
+}
+
 /// Move a file or folder to the system's trash.
 pub fn to_trash(path: &Path) -> Result<(), String> {
   #[cfg(target_os = "macos")]
@@ -447,6 +474,14 @@ mod tests {
     assert!(part.finish(&target, 5, expected).expect("finish"));
     let mode = fs::metadata(&target).expect("meta").permissions().mode();
     assert_eq!(mode & 0o777, 0o750);
+  }
+
+  #[test]
+  fn a_file_that_is_not_there_cannot_be_made_durable() {
+    let root = tempfile::tempdir().expect("root");
+    write(root.path(), "a/b.txt", "b");
+    let paths = [root.path().join("a/b.txt"), root.path().join("missing")];
+    assert_eq!(make_durable(&paths), [true, false]);
   }
 
   #[test]

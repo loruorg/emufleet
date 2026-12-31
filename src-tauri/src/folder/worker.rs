@@ -3,9 +3,10 @@
 
 use super::guest::{self, RESERVE};
 use super::host::{self, Unreadable};
+use super::names;
 use super::plan::{self, Copy, Plan, Trust, Verdicts};
 use super::record::{self, Common, Record, Stat};
-use super::state::Status;
+use super::state::{Answer, Status};
 use super::steps::Progress;
 use super::tree::{Entry, Tree};
 use super::watch::{self, Signal};
@@ -90,8 +91,14 @@ pub struct Worker {
   /// Files that could not be copied, by key.
   pub(super) unread: BTreeMap<String, String>,
   due: Instant,
-  /// The user said yes to the present question.
-  confirmed: bool,
+  /// What the user said to the present question.
+  answer: Option<Answer>,
+  /// Both sides knew the last common state when this round began.
+  trusted: bool,
+  /// Files that came to the computer and are not on its disk for sure yet.
+  pub(super) received: Vec<(String, PathBuf)>,
+  /// Android has changes that are not on its disk for sure yet.
+  pub(super) sent: bool,
   pub(super) progress: Option<Progress>,
   pub(super) committed: Instant,
   dirty: bool,
@@ -123,7 +130,10 @@ impl Worker {
       later: HashMap::new(),
       unread: BTreeMap::new(),
       due: Instant::now(),
-      confirmed: false,
+      answer: None,
+      trusted: false,
+      received: Vec::new(),
+      sent: false,
       progress: None,
       committed: Instant::now(),
       dirty: false,
@@ -215,8 +225,8 @@ impl Worker {
         self.due = self.due.min(soon);
       }
       Signal::Wake => self.due = Instant::now(),
-      Signal::Confirm => {
-        self.confirmed = true;
+      Signal::Answer(answer) => {
+        self.answer = Some(answer);
         self.later.clear();
         self.due = Instant::now();
       }
@@ -238,7 +248,7 @@ impl Worker {
     let root = PathBuf::from(path);
 
     if record.as_ref().is_some_and(|record| record.path != path) {
-      if let Some(old) = record.as_ref() {
+      if let Some(old) = record.as_mut() {
         self.clear_out(old)?;
       }
       record::remove(&self.record_file);
@@ -268,7 +278,8 @@ impl Worker {
       }
     };
     self.watch_computer(&root, &identity);
-    let confirmed = std::mem::take(&mut self.confirmed);
+    let answer = self.answer.take();
+    let confirmed = answer == Some(Answer::Yes);
 
     let mark = self.mark()?;
     let record = match record {
@@ -294,24 +305,46 @@ impl Worker {
     let mut android = guest::walk(&mut session.files, &|| go_on.go_on())?;
     let ahead = session.ahead;
     let mut computer = computer;
+    self.watch_staying(record, &computer, &android, mark.is_none());
     let mut trust = Trust {
       computer: record.identity == identity,
       android: mark.is_some_and(|(mark, _)| mark == record.mark),
     };
 
     if plan::is_suddenly_empty(&computer, record) {
-      if !confirmed {
-        self.show(Status::Empty);
-        return Ok(());
+      match answer {
+        None => {
+          if !record.emptied {
+            // Before anything else comes into the folder.
+            record.doubt_empty();
+            record.save(&self.record_file).map_err(io::Error::other)?;
+          }
+          self.show(Status::Empty);
+          return Ok(());
+        }
+        Some(Answer::Yes) => {
+          trust = Trust {
+            computer: false,
+            android: false,
+          };
+        }
+        Some(Answer::Delete) => {
+          record.empty_on_purpose = true;
+          record.identity.clone_from(&identity);
+          trust.computer = true;
+        }
       }
-      trust = Trust {
-        computer: false,
-        android: false,
-      };
+      record.emptied = false;
+      self.dirty = true;
+    } else if !computer.files.is_empty() && (record.emptied || record.empty_on_purpose) {
+      record.emptied = false;
+      record.empty_on_purpose = false;
+      self.dirty = true;
     }
+    self.trusted = trust.computer && trust.android;
 
     self.watch_android(&android)?;
-    self.hold_back(&mut computer, &mut android, record, ahead);
+    let mut waits = self.hold_back(&mut computer, &mut android, record, ahead);
 
     let windows = cfg!(windows);
     let mut plan = plan::plan(
@@ -323,26 +356,34 @@ impl Worker {
       windows,
       ahead,
     );
-    if !plan.compare.is_empty() {
-      let verdicts = self.compare(&root, &computer, &android, &plan.compare)?;
+    if plan.asks() {
+      let verdicts = self.compare(&root, &computer, &android, &plan)?;
       plan = plan::plan(
         &computer, &android, record, trust, &verdicts, windows, ahead,
       );
       // A file that could not be read is looked at in a later round.
+      waits |= plan.asks();
       plan.compare.clear();
+      plan.maybe_android.clear();
+      plan.maybe_computer.clear();
     }
-    self.hold_deletions(&mut plan);
+    waits |= self.hold_deletions(&mut plan);
 
     let mut full = 0;
     let bytes = plan.bytes_to_android();
     if bytes > SMALL {
       let free = guest::free(&self.serial, &|| self.link.go_on())?;
-      let room = free.saturating_sub(RESERVE);
+      let mut room = free.saturating_sub(RESERVE);
       if !record.agreed && !confirmed && (bytes > LARGE || bytes > room) {
         self.show(Status::Large { bytes, free });
         return Ok(());
       }
       record.agreed |= confirmed;
+      if bytes > room {
+        // As with each trash: it gives its space back when that is needed.
+        self.command([guest::drop_gone()])?;
+        room = guest::free(&self.serial, &|| self.link.go_on())?.saturating_sub(RESERVE);
+      }
       full = leave_out(&mut plan.to_android, room);
     }
 
@@ -356,12 +397,13 @@ impl Worker {
           .cloned()
           .collect(),
         Status::Unread { .. } => std::mem::take(&mut self.unread).into_values().collect(),
+        Status::Staying { .. } => staying_names(record).into_iter().collect(),
         _ => BTreeSet::new(),
       };
       self.dirty |= !known.is_empty();
       record.told.extend(known);
     }
-    if !(trust.computer && trust.android) {
+    if !self.trusted {
       record.keep_proven(&computer, &android);
       if !trust.computer {
         // The history is that of another folder.
@@ -382,9 +424,11 @@ impl Worker {
     if !quiet {
       self.carry_out(&root, plan, record)?;
     }
-    // Android has no mark of this record yet, or an old one.
+    // Without trust, a part of the work that waits needs the doubt again in
+    // the next round. A new mark would end it.
+    let whole = self.trusted || !waits;
     if !quiet || !trust.android {
-      self.commit(record, path)?;
+      self.commit(record, path, whole)?;
     } else if self.dirty {
       self.dirty = false;
       if let Err(e) = record.save(&self.record_file) {
@@ -397,12 +441,18 @@ impl Worker {
         && (computer.files.contains_key(key) || android.files.contains_key(key))
     });
     let unread: Vec<String> = self.unread.values().cloned().collect();
+    let staying: Vec<String> = staying_names(record)
+      .into_iter()
+      .filter(|name| !record.told.contains(name))
+      .collect();
     self.show(if full > 0 {
       Status::Full { count: full }
     } else if !refused.is_empty() {
       Status::names(&refused)
     } else if !unread.is_empty() {
       Status::unread(&unread)
+    } else if !staying.is_empty() {
+      Status::staying(&staying)
     } else {
       Status::Idle
     });
@@ -499,9 +549,34 @@ impl Worker {
     })
   }
 
-  /// Write the common state down, first in Android. When EmuFleet is killed
-  /// in between, the marks differ and nothing is deleted at the next start.
-  pub(super) fn commit(&mut self, record: &mut Record, path: &str) -> Io<()> {
+  /// Write the common state down. First, all that it calls known goes to the
+  /// disks of both sides: a file that a power cut or a killed emulator empties
+  /// or takes away must not look like a change or a deletion of the user. Then
+  /// Android gets the new mark, and then the record. When EmuFleet is killed in
+  /// between, the marks differ and nothing is deleted at the next start.
+  ///
+  /// Without `whole` the mark stays, and with it the doubt.
+  pub(super) fn commit(&mut self, record: &mut Record, path: &str, whole: bool) -> Io<()> {
+    let received = std::mem::take(&mut self.received);
+    let paths: Vec<PathBuf> = received.iter().map(|(_, path)| path.clone()).collect();
+    for ((key, _), durable) in received.iter().zip(host::make_durable(&paths)) {
+      if !durable {
+        record.files.remove(key);
+      }
+    }
+    if self.sent {
+      guest::settle(&self.serial, &|| self.link.go_on())?;
+      self.sent = false;
+    }
+    if whole {
+      record.mark = self.write_mark(path)?;
+    }
+    self.committed = Instant::now();
+    self.dirty = false;
+    record.save(&self.record_file).map_err(io::Error::other)
+  }
+
+  fn write_mark(&mut self, path: &str) -> Io<String> {
     let mark = uuid::Uuid::new_v4().simple().to_string();
     let text = format!("{mark} {}\n", owner_of(path));
     let (files, link) = self.files()?;
@@ -516,14 +591,26 @@ impl Worker {
       )
       .and_then(|_| files.sent(&go_on));
     match sent {
-      Ok(()) => {}
-      Err(Fault::Refused(why)) => return Err(io::Error::other(why)),
-      Err(Fault::Computer(e) | Fault::Lost(e)) => return Err(e),
+      Ok(()) => Ok(mark),
+      Err(Fault::Refused(why)) => Err(io::Error::other(why)),
+      Err(Fault::Computer(e) | Fault::Lost(e)) => Err(e),
     }
-    record.mark = mark;
-    self.committed = Instant::now();
-    self.dirty = false;
-    record.save(&self.record_file).map_err(io::Error::other)
+  }
+
+  /// Files that stay here although Android deleted them, as long as they are
+  /// the same. A new or wiped Android gets them again.
+  fn watch_staying(&mut self, record: &mut Record, computer: &Tree, android: &Tree, wiped: bool) {
+    let before = record.staying.len();
+    record.staying.retain(|key, staying| {
+      !wiped
+        && !android.files.contains_key(key)
+        && (computer.is_closed(key)
+          || computer
+            .files
+            .get(key)
+            .is_some_and(|entry| entry.stat() == staying.version))
+    });
+    self.dirty |= record.staying.len() != before;
   }
 
   fn watch_computer(&mut self, root: &Path, identity: &str) {
@@ -580,8 +667,15 @@ impl Worker {
 
   // -- what a round leaves out ----------------------------------------------
 
-  /// Leave files alone that are still being written, or that failed.
-  fn hold_back(&mut self, computer: &mut Tree, android: &mut Tree, record: &Record, ahead: i64) {
+  /// Leave files alone that are still being written, or that failed. True when
+  /// some are still being written.
+  fn hold_back(
+    &mut self,
+    computer: &mut Tree,
+    android: &mut Tree,
+    record: &Record,
+    ahead: i64,
+  ) -> bool {
     let now_at = Instant::now();
     let calm = self
       .seen
@@ -634,7 +728,8 @@ impl Worker {
         android: stats(android),
       };
     }
-    if !held.is_empty() {
+    let waits = !held.is_empty();
+    if waits {
       self.look_again(SETTLE);
     }
 
@@ -650,11 +745,13 @@ impl Worker {
     for key in held {
       computer.closed.push(key);
     }
+    waits
   }
 
   /// Deletions wait until no new one came for [`MISSING`]. Android can delete
   /// a whole folder file by file, and the last to go is then our own mark.
-  fn hold_deletions(&mut self, plan: &mut Plan) {
+  /// True when they wait.
+  fn hold_deletions(&mut self, plan: &mut Plan) -> bool {
     let now = Instant::now();
     let going: BTreeSet<&str> = plan
       .delete_android
@@ -667,13 +764,15 @@ impl Worker {
       self.missing.entry(key.to_string()).or_insert(now);
     }
     let newest = self.missing.values().max();
-    if newest.is_some_and(|since| now.duration_since(*since) < MISSING) {
+    let waits = newest.is_some_and(|since| now.duration_since(*since) < MISSING);
+    if waits {
       plan.delete_android.clear();
       plan.trash_computer.clear();
       plan.rmdir_android.clear();
       plan.rmdir_computer.clear();
       self.look_again(MISSING);
     }
+    waits
   }
 
   fn settle_dirs(&mut self, record: &mut Record, computer: &Tree, android: &Tree) {
@@ -718,38 +817,89 @@ impl Worker {
     self.look_again(wait);
   }
 
-  /// Compare contents, for files that only differ in their time.
-  fn compare(
-    &mut self,
-    root: &Path,
-    computer: &Tree,
-    android: &Tree,
-    keys: &[String],
-  ) -> Io<Verdicts> {
+  /// Compare contents, where size and time cannot tell.
+  fn compare(&mut self, root: &Path, computer: &Tree, android: &Tree, plan: &Plan) -> Io<Verdicts> {
+    // One row for each question: the key that a failure holds back, and the
+    // paths on the computer and in Android.
+    let mut here: Vec<&str> = Vec::new();
+    let mut there: Vec<&str> = Vec::new();
+    for key in &plan.compare {
+      if let (Some(c), Some(a)) = (computer.files.get(key), android.files.get(key)) {
+        here.push(&c.rel);
+        there.push(&a.rel);
+      }
+    }
+    for maybe in &plan.maybe_android {
+      here.push(&maybe.new);
+      there.push(&maybe.old);
+    }
+    for maybe in &plan.maybe_computer {
+      here.push(&maybe.old);
+      there.push(&maybe.new);
+    }
+
+    let size = |rel: &str| {
+      android
+        .files
+        .get(&names::key(rel))
+        .map_or(0, |entry| entry.size)
+    };
+    let in_android = guest::digests(
+      &self.serial,
+      there.iter().map(|rel| (*rel, size(rel))),
+      &|| self.link.go_on(),
+    )?;
+    let mut on_computer: HashMap<&str, String> = HashMap::new();
+    for rel in here {
+      match self.digest(&host::at(root, rel)) {
+        Ok(digest) => {
+          on_computer.insert(rel, digest);
+        }
+        // It is looked at in a later round.
+        Err(_) => self.link.go_on()?,
+      }
+    }
+    let same = |c: &str, a: &str| Some(on_computer.get(c)? == in_android.get(a)?);
+
     let mut verdicts = Verdicts::default();
-    for key in keys {
-      let (Some(here), Some(there)) = (computer.files.get(key), android.files.get(key)) else {
+    for key in &plan.compare {
+      let (Some(c), Some(a)) = (computer.files.get(key), android.files.get(key)) else {
         continue;
       };
-      let there = wire::shell(&self.serial, &guest::digest(&there.rel), &|| {
-        self.link.go_on()
-      })?;
-      let there = there.split_whitespace().next().unwrap_or_default();
-      let here = match self.digest(&host::at(root, &here.rel)) {
-        Ok(digest) => digest,
-        Err(_) => {
-          self.link.go_on()?;
+      match same(&c.rel, &a.rel) {
+        Some(true) => verdicts.same.insert(key.clone()),
+        Some(false) => verdicts.different.insert(key.clone()),
+        None => {
           self.failed(key);
-          continue;
+          false
         }
       };
-      if there.len() != here.len() {
-        self.failed(key);
-      } else if there == here {
-        verdicts.same.insert(key.clone());
-      } else {
-        verdicts.different.insert(key.clone());
+    }
+    let maybe = plan
+      .maybe_android
+      .iter()
+      .map(|maybe| (maybe, same(&maybe.new, &maybe.old)))
+      .chain(
+        plan
+          .maybe_computer
+          .iter()
+          .map(|maybe| (maybe, same(&maybe.old, &maybe.new))),
+      );
+    let mut unknown = Vec::new();
+    for (maybe, same) in maybe {
+      let pair = (maybe.was.clone(), maybe.key.clone());
+      match same {
+        Some(true) => {
+          verdicts.moved.insert(pair);
+        }
+        Some(false) => {
+          verdicts.not_moved.insert(pair);
+        }
+        None => unknown.push(maybe.key.clone()),
       }
+    }
+    for key in unknown {
+      self.failed(&key);
     }
     Ok(verdicts)
   }
@@ -777,7 +927,15 @@ impl Worker {
   }
 }
 
-fn now() -> i64 {
+fn staying_names(record: &Record) -> Vec<String> {
+  record
+    .staying
+    .values()
+    .map(|staying| staying.name.clone())
+    .collect()
+}
+
+pub fn now() -> i64 {
   SystemTime::now()
     .duration_since(UNIX_EPOCH)
     .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0))
@@ -813,7 +971,6 @@ fn leave_out(copies: &mut Vec<Copy>, mut room: u64) -> usize {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::folder::names;
 
   fn copy(rel: &str, size: u64) -> Copy {
     Copy {

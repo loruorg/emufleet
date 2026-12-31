@@ -2,7 +2,7 @@
 
 use super::link::Link;
 use super::record::{self, Record};
-use super::state::{DeviceFolder, EVENT, Status};
+use super::state::{Answer, DeviceFolder, EVENT, Status};
 use super::watch::Signal;
 use super::worker::Worker;
 use super::{guest, host};
@@ -213,12 +213,12 @@ pub fn changed(app: &AppHandle, device_id: &str) {
   tell(app, device_id);
 }
 
-/// Yes to what the folder of an emulator asked.
-pub fn confirm(app: &AppHandle, device_id: &str) -> Result<DeviceFolder, String> {
+/// An answer to what the folder of an emulator asked.
+pub fn confirm(app: &AppHandle, device_id: &str, answer: Answer) -> Result<DeviceFolder, String> {
   let heard = shared()
     .workers
     .get(device_id)
-    .is_some_and(|running| running.signals.send(Signal::Confirm).is_ok());
+    .is_some_and(|running| running.signals.send(Signal::Answer(answer)).is_ok());
   if heard {
     Ok(get(app, device_id))
   } else {
@@ -230,8 +230,10 @@ pub fn confirm(app: &AppHandle, device_id: &str) -> Result<DeviceFolder, String>
 /// on one side by then was not deleted for the other side.
 pub fn detach(file: &Path) {
   if let Some(mut record) = Record::load(file) {
-    record.mark.clear();
-    record.identity.clear();
+    record.distrust();
+    // The next folder may be empty from the start.
+    record.emptied = false;
+    record.empty_on_purpose = false;
     if let Err(e) = record.save(file) {
       log::warn!("{e}");
       record::remove(file);

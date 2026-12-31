@@ -9,7 +9,9 @@ use super::tree::{Entry, Tree};
 use super::wire::{self, Files, GoOn};
 use crate::adb::serial::Serial;
 use crate::adb::shell::quote_arg;
+use std::collections::BTreeMap;
 use std::io;
+use std::time::Duration;
 
 /// The folder, as Android has it.
 pub const ROOT: &str = "/sdcard/Computer";
@@ -18,9 +20,21 @@ pub const RESERVE: u64 = 300 * 1024 * 1024;
 /// The first version of Android whose storage tells the media library about
 /// each file by itself.
 const INDEXES_BY_ITSELF: u32 = 30;
+/// How long the disk of a busy computer may take for all that Android has.
+const SETTLE: Duration = Duration::from_secs(300);
 /// Beyond this many folders the command that watches them is too long.
 const MAX_WATCHED: usize = 400;
+/// The slowest rate that a file is read with, in bytes a second.
+const SLOW_READ: u64 = 20 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;
+/// How long a file that was deleted on the computer is kept in Android.
+const KEPT_SECS: i64 = 30 * 24 * 60 * 60;
+
+/// Where files wait that were deleted on the computer: this could be the last
+/// copy. Below it, a folder for each time, and in that their own folders.
+fn gone_dir() -> String {
+  format!("{ROOT}/{OWN_DIR}/gone")
+}
 
 pub fn at(rel: &str) -> String {
   if rel.is_empty() {
@@ -104,16 +118,34 @@ pub fn run(
   Ok(())
 }
 
-/// Make the folder ready and drop what a killed run left. False while the
-/// storage is not there yet.
+/// Make the folder ready, drop what a killed run left and what was deleted
+/// long ago. False while the storage is not there yet.
 pub fn prepare(serial: &Serial, go_on: GoOn) -> io::Result<bool> {
   let part = part_dir();
+  let gone = gone_dir();
   let said = wire::shell(
     serial,
-    &format!("mkdir -p {ROOT}/{OWN_DIR} 2>&1 && rm -rf {part} && mkdir {part} && echo ready"),
+    &format!(
+      "mkdir -p {ROOT}/{OWN_DIR} 2>&1 && rm -rf {part} && mkdir {part} && \
+       old=$(($(date +%s)-{KEPT_SECS})); for d in {gone}/*; do \
+       [ -d \"$d\" ] && [ \"${{d##*/}}\" -lt $old ] && rm -rf \"$d\"; done; \
+       [ -d {part} ] && echo ready"
+    ),
     go_on,
   )?;
   Ok(said.trim() == "ready")
+}
+
+/// Drop all that was deleted on the computer, when the space is needed.
+pub fn drop_gone() -> String {
+  format!("rm -rf {}", gone_dir())
+}
+
+/// Write all that Android has to its disk. The record may only call a file
+/// known when a crash of the emulator cannot take it away again.
+pub fn settle(serial: &Serial, go_on: GoOn) -> io::Result<()> {
+  wire::shell_within(serial, "sync", SETTLE, go_on)?;
+  Ok(())
 }
 
 /// Android's version, and how many seconds its clock is ahead.
@@ -177,6 +209,14 @@ pub fn place_over(waiting: &str, rel: &str, expected: Stat) -> String {
   )
 }
 
+/// Replace a file with one that is empty. The one with contents is kept.
+pub fn place_empty(waiting: &str, rel: &str, now: i64) -> Vec<String> {
+  let mut commands = put_away([rel], now);
+  let to = quote_arg(&at(rel));
+  commands.push(format!("[ -e {to} ] || mv {waiting} {to}"));
+  commands
+}
+
 /// Give a file or folder another name, when nothing has it.
 pub fn rename(from: &str, to: &str) -> String {
   let to = quote_arg(&at(to));
@@ -184,8 +224,27 @@ pub fn rename(from: &str, to: &str) -> String {
   format!("[ -e {to} ] || mv {} {to}", quote_arg(&at(from)))
 }
 
+/// Delete copies whose originals are on the computer.
 pub fn remove<'a>(rels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
   one_call("rm -f", rels, "")
+}
+
+/// Take files away that were deleted on the computer. They are kept for a
+/// while, below the time `now`.
+pub fn put_away<'a>(rels: impl IntoIterator<Item = &'a str>, now: i64) -> Vec<String> {
+  let mut folders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+  for rel in rels {
+    let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+    folders.entry(dir).or_default().push(rel);
+  }
+  let mut commands = Vec::new();
+  for (dir, files) in folders {
+    let to = format!("{}/{now}/{dir}", gone_dir());
+    let to = quote_arg(to.trim_end_matches('/'));
+    commands.push(format!("mkdir -p {to}"));
+    commands.extend(one_call("mv -n", files, &format!(" {to}/")));
+  }
+  commands
 }
 
 pub fn make_dirs<'a>(rels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
@@ -223,18 +282,48 @@ pub fn remove_dir(rel: &str) -> String {
   format!("rmdir {} 2>/dev/null", quote_arg(&at(rel)))
 }
 
-pub fn digest(rel: &str) -> String {
-  format!("sha256sum {}", quote_arg(&at(rel)))
+/// The SHA-256 of files, by path. A file that cannot be read is left out.
+pub fn digests<'a>(
+  serial: &Serial,
+  files: impl IntoIterator<Item = (&'a str, u64)>,
+  go_on: GoOn,
+) -> io::Result<BTreeMap<String, String>> {
+  let mut found = BTreeMap::new();
+  let mut rels = Vec::new();
+  let mut bytes = 0u64;
+  for (rel, size) in files {
+    rels.push(rel);
+    bytes = bytes.max(size);
+  }
+  // One line comes for each file, so the largest one sets the longest silence.
+  let silence = Duration::from_secs(60 + bytes / SLOW_READ);
+  for command in one_call("sha256sum", rels, " 2>/dev/null") {
+    let said = wire::shell_within(serial, &command, silence, go_on)?;
+    found.extend(read_digests(&said));
+  }
+  Ok(found)
+}
+
+/// Lines of `sha256sum`: 64 digits, two spaces and the path. Pure.
+fn read_digests(text: &str) -> Vec<(String, String)> {
+  text
+    .lines()
+    .filter_map(|line| {
+      let (digest, path) = line.trim_end_matches('\r').split_once("  ")?;
+      let rel = path.strip_prefix(ROOT)?.strip_prefix('/')?;
+      (digest.len() == 64).then(|| (rel.to_string(), digest.to_ascii_lowercase()))
+    })
+    .collect()
 }
 
 /// Move what is left of another folder out of the way, to `Download`.
 pub fn set_apart(name: &str) -> String {
   let to = quote_arg(&format!("/sdcard/Download/{name}"));
   format!(
-    "rm -rf {ROOT}/{OWN_DIR}; cd {ROOT} && {{ d={to}; n=2; \
+    "rm -rf {ROOT}/{OWN_DIR}/part {ROOT}/{OWN_DIR}/mark; cd {ROOT} && {{ d={to}; n=2; \
      while [ -e \"$d\" ]; do d={to}\" $n\"; n=$((n+1)); done; \
-     for f in * .[!.]*; do [ -e \"$f\" ] && mkdir -p \"$d\" && mv -n \"$f\" \"$d\"/; done; \
-     cd /; rmdir {ROOT}; }}"
+     for f in * .[!.]*; do [ -e \"$f\" ] && [ \"$f\" != {OWN_DIR} ] && mkdir -p \"$d\" && mv -n \"$f\" \"$d\"/; done; \
+     cd /; rmdir {ROOT}/{OWN_DIR} {ROOT} 2>/dev/null; }}"
   )
 }
 
@@ -345,6 +434,34 @@ mod tests {
                /data/media      6094400 63752   6014264   2% /storage/emulated\r\n";
     assert_eq!(parse_free(old), Some(6_014_264 * 1024));
     assert_eq!(parse_free("df: /sdcard: No such file or directory"), None);
+  }
+
+  #[test]
+  fn deleted_files_are_put_away_with_their_folders() {
+    assert_eq!(
+      put_away(
+        ["a.txt", "My photos/1.jpg", "My photos/2.jpg"],
+        1_700_000_000
+      ),
+      [
+        "mkdir -p /sdcard/Computer/.emufleet/gone/1700000000",
+        "mv -n /sdcard/Computer/a.txt /sdcard/Computer/.emufleet/gone/1700000000/",
+        "mkdir -p '/sdcard/Computer/.emufleet/gone/1700000000/My photos'",
+        "mv -n '/sdcard/Computer/My photos/1.jpg' '/sdcard/Computer/My photos/2.jpg' \
+         '/sdcard/Computer/.emufleet/gone/1700000000/My photos'/",
+      ]
+    );
+  }
+
+  #[test]
+  fn digests_are_read_with_their_paths() {
+    let digest = "a".repeat(64);
+    let text =
+      format!("{digest}  /sdcard/Computer/My  photos/ü 1.png\r\nsha256sum: x: No such file\n");
+    assert_eq!(
+      read_digests(&text),
+      [("My  photos/ü 1.png".to_string(), digest)]
+    );
   }
 
   #[test]
