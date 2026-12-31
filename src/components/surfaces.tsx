@@ -1,5 +1,6 @@
 "use client";
 
+import { CompatSurface } from "@/components/compat";
 import { ConnectSurface } from "@/components/connect";
 import { CreateSurface } from "@/components/create";
 import { EcoSurface } from "@/components/eco";
@@ -35,6 +36,7 @@ import { WindowsSurface } from "@/components/windows";
 export function Surfaces() {
   return (
     <>
+      <CompatSurface />
       <DeviceSurface />
       <DeviceStateSurface />
       <OpsSurface />

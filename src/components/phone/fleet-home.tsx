@@ -58,6 +58,7 @@ const FleetStage = dynamic(
 export function FleetHome() {
   const { t } = useTranslation();
   const {
+    sdk,
     refresh,
     selectedId,
     selectedIds,
@@ -68,6 +69,7 @@ export function FleetHome() {
     tab,
     stack,
     push,
+    setPane,
   } = useShell();
   const devices = useDevices();
   const bootStatus = useBootReports();
@@ -344,6 +346,15 @@ export function FleetHome() {
               label={t("windows.fleetRow")}
               description={t("windows.fleetRowNote")}
               onPress={() => void openFleetWindow()}
+            />
+          </Group>
+        ) : null}
+        {sdk?.ready ? (
+          <Group>
+            <Row
+              label={t("fleet.images")}
+              description={t("fleet.imagesNote")}
+              onPress={() => setPane("images")}
             />
           </Group>
         ) : null}

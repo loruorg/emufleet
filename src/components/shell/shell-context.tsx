@@ -120,13 +120,7 @@ export const screens = createRegistry<ScreenEntry>();
  * ---------------------------------------------------------------------- */
 
 /** The bottom bar. Order here is the order on screen. */
-export const TABS = [
-  "fleet",
-  "images",
-  "create",
-  "connect",
-  "settings",
-] as const;
+export const TABS = ["apps", "fleet", "create", "connect", "settings"] as const;
 export type TabId = (typeof TABS)[number];
 
 export type RouteParams = Record<string, string>;
@@ -152,8 +146,8 @@ export interface NavEvent {
 
 /** The pane id a legacy `setPane` call names, resolved to a tab. */
 const PANE_TAB: Record<string, TabId> = {
+  apps: "apps",
   fleet: "fleet",
-  images: "images",
   create: "create",
   connect: "connect",
   settings: "settings",
@@ -248,8 +242,8 @@ export interface ShellProviderProps {
 
 type Stacks = Record<TabId, Route[]>;
 const EMPTY_STACKS: Stacks = {
+  apps: [],
   fleet: [],
-  images: [],
   create: [],
   connect: [],
   settings: [],
@@ -262,7 +256,7 @@ export function ShellProvider({
   children,
 }: ShellProviderProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [tab, setTabState] = useState<TabId>(PANE_TAB[defaultPane] ?? "fleet");
+  const [tab, setTabState] = useState<TabId>(PANE_TAB[defaultPane] ?? "apps");
   const [stacks, setStacks] = useState<Stacks>(EMPTY_STACKS);
   const [nav, setNav] = useState<NavEvent>({ kind: "none", serial: 0 });
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -271,7 +265,7 @@ export function ShellProvider({
   const tabRef = useRef(tab);
   tabRef.current = tab;
   // Where Create returns to when its button is pressed again.
-  const beforeCreate = useRef<TabId>("fleet");
+  const beforeCreate = useRef<TabId>("apps");
 
   const mark = useCallback(
     (kind: NavEvent["kind"], extra: Pick<NavEvent, "dir" | "instant"> = {}) => {

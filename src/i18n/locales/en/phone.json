@@ -8,21 +8,20 @@
     "missingScreen": "This screen is not available",
     "tabs": {
       "label": "Sections",
-      "fleet": "Fleet",
-      "images": "Library",
-      "create": "Create",
-      "closeCreate": "Close Create",
+      "apps": "Apps",
+      "fleet": "Emulators",
+      "create": "Add",
+      "closeCreate": "Close Add",
       "connect": "Connect",
       "settings": "Settings",
-      "fleetCount": "{{label}}, {{count}} running",
-      "imagesCount": "{{label}}, {{count}} downloading"
+      "fleetCount": "{{label}}, {{count}} running"
     },
     "downloads": {
       "unknown": "{{count}} downloads in progress",
       "known": "{{count}} downloads, {{percent}} done"
     },
     "fleet": {
-      "title": "Fleet",
+      "title": "Emulators",
       "reading": "Reading devices",
       "summary_one": "{{count}} device · {{running}} running",
       "summary_other": "{{count}} devices · {{running}} running",

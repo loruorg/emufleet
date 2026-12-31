@@ -56,9 +56,18 @@ const press = (name) => async (page) => {
  * `act` drives the page, `wait` lets motion settle before the shot.
  */
 const SCENES = [
-  { name: "fleet", query: "scene=fleet", wait: 2600 },
-  { name: "library", query: "scene=fleet", act: tab("Library"), wait: 2400 },
-  { name: "create", query: "scene=fleet", act: tab("Create"), wait: 2600 },
+  { name: "apps", query: "scene=fleet", wait: 2400 },
+  { name: "fleet", query: "scene=fleet", act: tab("Emulators"), wait: 2600 },
+  {
+    name: "library",
+    query: "scene=fleet",
+    act: async (page) => {
+      await tab("Emulators")(page);
+      await press("Android versions")(page);
+    },
+    wait: 2400,
+  },
+  { name: "create", query: "scene=fleet", act: tab("Add"), wait: 2600 },
   { name: "connect", query: "scene=fleet", act: tab("Connect"), wait: 2400 },
   { name: "settings", query: "scene=fleet", act: tab("Settings"), wait: 2400 },
   {

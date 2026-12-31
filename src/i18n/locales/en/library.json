@@ -1,6 +1,6 @@
 {
   "library": {
-    "title": "Library",
+    "title": "Android versions",
     "home": {
       "readingSdk": "Reading the SDK",
       "noTools": "The Android tools are missing",
@@ -228,7 +228,7 @@
     "inspector": {
       "title": "Image",
       "backing": "This device runs on",
-      "reveal": "Show in Library"
+      "reveal": "Show this version"
     },
     "commands": {
       "open": "Open the library",

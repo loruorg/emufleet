@@ -10,6 +10,7 @@ import { initReactI18next } from "react-i18next";
 import enApps from "./locales/en/apps.json";
 import enCanvas from "./locales/en/canvas.json";
 import enCommon from "./locales/en/common.json";
+import enCompat from "./locales/en/compat.json";
 import enConnect from "./locales/en/connect.json";
 import enCreate from "./locales/en/create.json";
 import enDeviceWindow from "./locales/en/device-window.json";
@@ -102,6 +103,7 @@ const enResources = [
   enApps,
   enCanvas,
   enCommon,
+  enCompat,
   enConnect,
   enCreate,
   enDeviceWindow,

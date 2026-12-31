@@ -26,7 +26,7 @@ const C = 2 * Math.PI * R;
  */
 export function DownloadRing() {
   const { t } = useTranslation();
-  const { setTab } = useShell();
+  const { setPane } = useShell();
   const { jobs } = useDownloads();
   const { downloads } = useAppSettings();
   useEffect(() => syncInstallLimit(downloads), [downloads]);
@@ -45,7 +45,7 @@ export function DownloadRing() {
   return (
     <button
       type="button"
-      onClick={() => setTab("images")}
+      onClick={() => setPane("images")}
       aria-label={label}
       title={label}
       className="pill text-ink hover:bg-raised relative grid size-8 place-items-center rounded-full"

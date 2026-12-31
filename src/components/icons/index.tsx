@@ -16,6 +16,7 @@ import { Play, Restart, Stop } from "./lifecycle";
 import { Logo } from "./logo";
 import type { IconProps } from "./mark";
 import {
+  Apps,
   Back,
   Bolt,
   Connect,
@@ -59,6 +60,7 @@ export { Play, Restart, Stop } from "./lifecycle";
 export { Logo, Logo as Wordmark } from "./logo";
 export type { IconProps } from "./mark";
 export {
+  Apps,
   Back,
   Bolt,
   Connect,
@@ -80,6 +82,7 @@ export const ICONS = {
   play: Play,
   stop: Stop,
   restart: Restart,
+  apps: Apps,
   fleet: Fleet,
   clone: Clone,
   snapshot: Snapshot,

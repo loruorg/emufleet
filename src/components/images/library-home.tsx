@@ -60,12 +60,12 @@ import type { SystemImage } from "@/types/sdk";
 const RECENT = 5;
 
 /**
- * The library tab's root: what is downloading, what is on this computer, and
+ * The library of Android versions: what is downloading, what is on this computer, and
  * every Android version there is to get, newest stable first.
  */
 export function LibraryHome() {
   const { t } = useTranslation();
-  const { sdk, tab, push } = useShell();
+  const { sdk, pane, push } = useShell();
   const sdkPath = sdk?.ready ? sdk.sdk_path : null;
   const catalogue = useCatalogue(sdkPath);
   const ledger = useLedger(sdkPath);
@@ -95,10 +95,10 @@ export function LibraryHome() {
   // A palette command or a device's image section asked for a screen here.
   const request = useLibraryRequest();
   useEffect(() => {
-    if (!request || tab !== "images") return;
+    if (!request || pane !== "images") return;
     takeLibraryRequest(request.at);
     push(request.screen, request.params);
-  }, [request, tab, push]);
+  }, [request, pane, push]);
 
   const versions = useMemo(
     () => groupByVersion(catalogue.images),

@@ -2,22 +2,21 @@
 
 import { useTranslation } from "react-i18next";
 
-import { Connect, Fleet, Image, Plus, Settings } from "@/components/icons";
+import { Apps, Connect, Fleet, Plus, Settings } from "@/components/icons";
 import { TABS, type TabId, useShell } from "@/components/shell/shell-context";
-import { totalsOf, useDownloads } from "@/hooks/download-store";
 import { useDevices } from "@/hooks/use-devices";
 import { cn } from "@/lib/utils";
 
 const TAB_ICON: Record<Exclude<TabId, "create">, typeof Fleet> = {
+  apps: Apps,
   fleet: Fleet,
-  images: Image,
   connect: Connect,
   settings: Settings,
 };
 
 /**
- * Five places, one bar. Create sits in the middle as the one solid control,
- * because making a device is the action the whole app leads to. The marker
+ * Five places, one bar. Apps come first. Add sits in the middle as the one
+ * solid control: a new app or a new emulator. The marker
  * over the active tab moves on a CSS transform transition, so it is always
  * where the tab is even if no frame runs. Counts are in the accessible name,
  * not on a badge: the fleet subtitle and the download ring show them.
@@ -25,8 +24,6 @@ const TAB_ICON: Record<Exclude<TabId, "create">, typeof Fleet> = {
 export function TabBar() {
   const { t } = useTranslation();
   const { tab, setTab } = useShell();
-  const { jobs } = useDownloads();
-  const downloading = totalsOf(jobs).active.length;
   const devices = useDevices();
   const running = devices.filter(
     (device) => device.status === "running",
@@ -67,8 +64,7 @@ export function TabBar() {
           );
         }
         const Glyph = TAB_ICON[id];
-        const count =
-          id === "images" ? downloading : id === "fleet" ? running : 0;
+        const count = id === "fleet" ? running : 0;
         const label = t(`phone.tabs.${id}`);
         return (
           <button
@@ -78,7 +74,7 @@ export function TabBar() {
             aria-current={active ? "page" : undefined}
             aria-label={
               count > 0
-                ? t(`phone.tabs.${id}Count`, { label, count })
+                ? t("phone.tabs.fleetCount", { label, count })
                 : undefined
             }
             className={cn(

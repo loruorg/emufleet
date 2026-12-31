@@ -13,6 +13,8 @@
     "groupHint": "Select two or more devices to sync them.",
     "toggleHint": "Hold {{key}} and click a row to add it to the selection.",
     "batchFailed": "The command did not reach every device",
+    "images": "Android versions",
+    "imagesNote": "Download, update and remove system images.",
     "more": "Many devices",
     "wall": "Wall",
     "wallNote": "All devices as live tiles.",

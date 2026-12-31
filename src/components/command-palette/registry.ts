@@ -30,7 +30,7 @@ export interface CommandContext {
   setSelection: (ids: string[]) => void;
   /** Go to a tab and show one screen on it. */
   show: (
-    tab: "fleet" | "images" | "create" | "connect" | "settings",
+    tab: "apps" | "fleet" | "create" | "connect" | "settings",
     screen: string,
     params?: Record<string, string>,
   ) => void;

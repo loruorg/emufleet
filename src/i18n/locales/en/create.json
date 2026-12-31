@@ -115,7 +115,7 @@
       "catalogueFailed": "The image repository could not be read",
       "catalogueLoading": "Reading the image repository",
       "nothingNew": "Every version is installed",
-      "nothingNewBody": "Library has the other variants.",
+      "nothingNewBody": "Android versions has the other variants.",
       "more_one": "Show {{count}} older version",
       "more_other": "Show {{count}} older versions",
       "fewer": "Show fewer",
@@ -128,7 +128,7 @@
         "verify": "Checking the download",
         "extract": "Unpacking"
       },
-      "library": "Open Library",
+      "library": "Open Android versions",
       "libraryBody": "Every version and variant, and the downloads in progress.",
       "sdkTitle": "Set up the Android SDK",
       "sdkAction": "EmuFleet downloads and manages its own SDK.",

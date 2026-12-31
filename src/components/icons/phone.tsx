@@ -113,3 +113,15 @@ export function Bolt(props: IconProps) {
     </Mark>
   );
 }
+
+/** Four app icons on a home screen. */
+export function Apps(props: IconProps) {
+  return (
+    <Mark {...props}>
+      <rect x="3" y="3" width="5.75" height="5.75" rx="1.75" />
+      <rect x="11.25" y="3" width="5.75" height="5.75" rx="1.75" />
+      <rect x="3" y="11.25" width="5.75" height="5.75" rx="1.75" />
+      <rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.75" />
+    </Mark>
+  );
+}

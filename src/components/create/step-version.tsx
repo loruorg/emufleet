@@ -74,7 +74,7 @@ const OFFERS_SHOWN = 4;
 export function VersionStep({ serial }: { serial: string }) {
   const { t } = useTranslation();
   const flow = useCreateFlow();
-  const { setTab } = useShell();
+  const { setPane } = useShell();
   const { live } = useStepPresence(STEP_SCREEN.version, serial);
   const [showAll, setShowAll] = useState(false);
   const { byPackage } = useDownloads();
@@ -115,7 +115,7 @@ export function VersionStep({ serial }: { serial: string }) {
     const licence = licenceNeeded(image.license_id, ledger);
     if (licence) {
       openInLibrary(LIBRARY.licence, { id: licence });
-      setTab("images");
+      setPane("images");
       return;
     }
     patchDraft({ wanted: { pkg: image.package, key: imageKey(image) } });
@@ -238,7 +238,7 @@ export function VersionStep({ serial }: { serial: string }) {
         <Row
           label={t("create.version.library")}
           description={t("create.version.libraryBody")}
-          onPress={() => setTab("images")}
+          onPress={() => setPane("images")}
         />
       </Group>
 

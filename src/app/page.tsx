@@ -15,7 +15,7 @@ export default function Home() {
 
   return (
     <>
-      <AppShell sdk={sdk} refreshSdk={refreshSdk} defaultPane="fleet" />
+      <AppShell sdk={sdk} refreshSdk={refreshSdk} defaultPane="apps" />
       {/* After the shell: a surface that replaces one of the shell's own
         panes needs its registration effect to run last. The device and
         fleet windows mount no surfaces. */}
