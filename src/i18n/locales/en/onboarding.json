@@ -140,7 +140,8 @@
           "body": "Setup stopped on an error. Try again, it goes on from where it stopped.",
           "action": "Try again"
         }
-      }
+      },
+      "offline": "No connection. The download goes on when it is back."
     }
   }
 }

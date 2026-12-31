@@ -261,6 +261,7 @@ export async function startCompatSetup(
     done: 0,
     total: 0,
     rate: null,
+    offline: false,
   });
   try {
     await call("compat_setup", { acceptLicence: true, abi });

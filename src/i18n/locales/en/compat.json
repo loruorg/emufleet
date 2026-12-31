@@ -89,7 +89,8 @@
     "setup": {
       "running": "Getting Android ready",
       "failed": "Android is not ready yet",
-      "fix": "Continue"
+      "fix": "Continue",
+      "offline": "Waiting for a connection"
     },
     "problem": {
       "setup_needed": "{{name}} needs the Android files first",

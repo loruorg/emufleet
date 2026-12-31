@@ -48,6 +48,9 @@ struct Meter {
   stage: Option<Stage>,
   since: Option<(Instant, u64)>,
   rate: Option<u64>,
+  /// The last counts, for a download that is interrupted.
+  done: u64,
+  total: u64,
 }
 
 impl Meter {
@@ -72,11 +75,25 @@ impl Meter {
         _ => self.since = Some((now, done)),
       }
     }
+    (self.done, self.total) = (done, total);
     Setup::Running {
       stage,
       done,
       total,
       rate: self.rate,
+      offline: false,
+    }
+  }
+
+  /// The connection is lost: the counts stay, and the rate begins anew.
+  fn interrupt(&mut self) -> Setup {
+    (self.since, self.rate) = (None, None);
+    Setup::Running {
+      stage: self.stage.unwrap_or(Stage::Download),
+      done: self.done,
+      total: self.total,
+      rate: None,
+      offline: true,
     }
   }
 }
@@ -214,6 +231,7 @@ impl Engine {
         done: 0,
         total: 0,
         rate: None,
+        offline: false,
       };
       *lock(&self.setup.cancel) = Some(cancel.clone());
     }
@@ -292,7 +310,20 @@ impl Engine {
           Ok(SetupEvent::Download { done, total }) => progress(Stage::Download, done, total),
           Ok(SetupEvent::Verify { done, total }) => progress(Stage::Verify, done, total),
           Ok(SetupEvent::Unpack { done, total }) => progress(Stage::Unpack, done, total),
-          Ok(SetupEvent::Prepare | SetupEvent::Waiting) => progress(Stage::Prepare, 0, 0),
+          Ok(SetupEvent::Interrupted) => {
+            let step = lock(&meter).0.interrupt();
+            self.report(step);
+          }
+          // The other setup downloads the same files. Its steps are not ours,
+          // so they stay out of the meter.
+          Ok(SetupEvent::Waiting) => self.report(Setup::Running {
+            stage: Stage::Download,
+            done: 0,
+            total: 0,
+            rate: None,
+            offline: false,
+          }),
+          Ok(SetupEvent::Prepare) => progress(Stage::Prepare, 0, 0),
           Ok(SetupEvent::Finished { warning }) => {
             if let Some(warning) = warning {
               log::warn!("setup: {warning}");
@@ -385,6 +416,37 @@ impl Engine {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn an_interrupted_download_keeps_its_place_and_forgets_its_rate() {
+    let start = Instant::now();
+    let mut meter = Meter::default();
+    meter.at(start, Stage::Download, 0, 1000);
+    meter.at(start + Duration::from_secs(2), Stage::Download, 400, 1000);
+    assert_eq!(
+      meter.interrupt(),
+      Setup::Running {
+        stage: Stage::Download,
+        done: 400,
+        total: 1000,
+        rate: None,
+        offline: true,
+      }
+    );
+    // Half a minute without a connection is no slow download.
+    let again = meter.at(start + Duration::from_secs(40), Stage::Download, 410, 1000);
+    assert!(
+      matches!(
+        again,
+        Setup::Running {
+          rate: None,
+          offline: false,
+          ..
+        }
+      ),
+      "{again:?}"
+    );
+  }
 
   #[test]
   fn a_download_that_goes_on_has_an_honest_rate() {

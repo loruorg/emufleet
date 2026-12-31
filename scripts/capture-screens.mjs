@@ -269,6 +269,12 @@ const SCENES = [
     wait: 2400,
   },
   {
+    name: "setup-apps-cut-off",
+    query: "scene=fresh&compat=cut-off&hold=0.4",
+    act: press("^Set up"),
+    wait: 5000,
+  },
+  {
     name: "setup-apps-disk",
     query: "scene=fresh&compat=disk-full",
     act: press("^Set up"),

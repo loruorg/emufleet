@@ -250,6 +250,8 @@ pub enum Setup {
     total: u64,
     /// Bytes a second, for downloads.
     rate: Option<u64>,
+    /// The connection is lost. Setup tries again by itself.
+    offline: bool,
   },
   Failed {
     failure: Failure,
@@ -311,10 +313,11 @@ mod tests {
         stage: Stage::Download,
         done: 1,
         total: 2,
-        rate: None
+        rate: None,
+        offline: false,
       })
       .expect("json"),
-      json!({ "state": "running", "stage": "download", "done": 1, "total": 2, "rate": null })
+      json!({ "state": "running", "stage": "download", "done": 1, "total": 2, "rate": null, "offline": false })
     );
     assert_eq!(
       serde_json::to_value(Setup::Idle).expect("json"),

@@ -108,6 +108,8 @@ export type CompatSetup =
       total: number;
       /** Bytes a second, for downloads. */
       rate: number | null;
+      /** The connection is lost. Setup tries again by itself. */
+      offline: boolean;
     }
   | { state: "failed"; failure: CompatFailure }
   | { state: "done" };
