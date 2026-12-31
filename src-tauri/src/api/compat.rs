@@ -124,6 +124,8 @@ pub struct UpdateArgs {
   pub online: Option<bool>,
   #[serde(default, deserialize_with = "present")]
   pub route_id: Option<Option<String>>,
+  #[serde(default)]
+  pub adb: Option<bool>,
 }
 
 /// Tells `null` from a field that is not there.
@@ -147,6 +149,7 @@ impl UpdateArgs {
     options.sound = self.sound.unwrap_or(options.sound);
     options.notifications = self.notifications.unwrap_or(options.notifications);
     options.microphone = self.microphone.unwrap_or(options.microphone);
+    options.adb = self.adb.unwrap_or(options.adb);
     match (self.online, self.route_id) {
       (Some(false), _) => options.network = Network::Off,
       (_, Some(Some(route_id))) => options.network = Network::Route { route_id },
@@ -338,6 +341,7 @@ pub fn tools() -> Vec<Tool> {
           "microphone": { "type": "boolean", "description": "Let the app hear the microphone of this computer." },
           "online": { "type": "boolean", "description": "false takes the app off the network." },
           "route_id": { "type": ["string", "null"], "description": "Send the app's traffic through this route from list_routes. null sends it direct." },
+          "adb": { "type": "boolean", "description": "Let adb, Appium and Android Studio on this computer connect to the app. The answer has the address in adbAddress. It stays the same, and works while the app is open." },
         }),
         &["app_id"],
       ),
@@ -575,6 +579,9 @@ mod tests {
       (after.folder, after.theme, after.sound),
       (None, Theme::Dark, false)
     );
+    let adb = |value: Value| update(value).apply(before.clone()).adb;
+    assert!(adb(json!({ "app_id": "x", "adb": true })));
+    assert!(!adb(json!({ "app_id": "x" })));
     let network = |value: Value| update(value).apply(before.clone()).network;
     assert_eq!(
       network(json!({ "app_id": "x", "online": false })),
@@ -647,6 +654,7 @@ mod tests {
       state: AppState::Stopped,
       setting_up: false,
       options: Options::default(),
+      adb_address: None,
       needs_restart: false,
       size_bytes: None,
       failure: None,

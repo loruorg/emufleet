@@ -76,6 +76,8 @@
       "notifications": "Notifications",
       "microphone": "Microphone",
       "internet": "Internet",
+      "adb": "Appium and adb",
+      "copyAdb": "Copy the command",
       "on": "On",
       "off": "Off",
       "goneRoute": "Removed proxy or VPN",

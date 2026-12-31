@@ -54,6 +54,7 @@ const OPTIONS: CompatOptions = {
   notifications: true,
   microphone: false,
   network: { kind: "computer" },
+  adb: false,
 };
 
 const LIBRARY: [string, IconArt, string][] = [
@@ -149,6 +150,7 @@ export function compatHandlers(
       state: "stopped",
       settingUp: false,
       options: { ...OPTIONS },
+      adbAddress: null,
       needsRestart: false,
       failure: null,
     };
@@ -467,8 +469,12 @@ export function compatHandlers(
         next.sound !== app.options.sound ||
         next.notifications !== app.options.notifications ||
         next.microphone !== app.options.microphone ||
+        next.adb !== app.options.adb ||
         (next.theme !== app.options.theme && next.theme === "system");
       app.options = structuredClone(next);
+      app.adbAddress = next.adb
+        ? `127.0.0.1:${47500 + [...apps.keys()].indexOf(app.id)}`
+        : null;
       if (app.state === "running" && waits) app.needsRestart = true;
       await send(app);
       return structuredClone(app);

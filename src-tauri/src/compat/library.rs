@@ -9,6 +9,7 @@
 //! written a moment later ([`Library::note`]): a busy disk must not hold an
 //! app back. A write never blocks a reader.
 
+use super::adb;
 use super::files::Build;
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
@@ -32,6 +33,24 @@ struct Contents {
   /// Setup that a person has asked for and that is not over.
   #[serde(default)]
   setup: Option<Wish>,
+}
+
+impl Contents {
+  /// The ports of every entry but `id`.
+  fn adb_ports(&self, id: &str) -> BTreeSet<u16> {
+    let entries = self.packages.iter().flat_map(|package| &package.copies);
+    entries
+      .filter(|entry| entry.id != id)
+      .filter_map(|entry| entry.adb_port)
+      .collect()
+  }
+
+  fn entry(&mut self, id: &str) -> Result<&mut Entry, Failure> {
+    let mut entries = self.packages.iter_mut().flat_map(|p| &mut p.copies);
+    entries
+      .find(|entry| entry.id == id)
+      .ok_or_else(Failure::unknown_app)
+  }
 }
 
 /// What a person wants from setup, next to what the apps need. They have
@@ -111,6 +130,9 @@ pub struct Entry {
   pub last_opened_at: Option<i64>,
   #[serde(default)]
   pub options: Options,
+  /// The port of [`adb`]. It stays when a person turns that off and on.
+  #[serde(default)]
+  pub adb_port: Option<u16>,
   #[serde(default, deserialize_with = "known_failure")]
   pub failure: Option<Failure>,
 }
@@ -130,6 +152,7 @@ impl Entry {
       added_at: now(),
       last_opened_at: None,
       options,
+      adb_port: None,
       failure: None,
     }
   }
@@ -383,6 +406,34 @@ impl Library {
     })
   }
 
+  /// Set the options of an entry. One that adb may connect to has a port from
+  /// now on, so a person sees the address before the app is open.
+  pub fn set_options(&self, id: &str, options: &Options) -> Result<(), Failure> {
+    self.update(|contents| {
+      let taken = contents.adb_ports(id);
+      let entry = contents.entry(id)?;
+      if options.adb {
+        entry.adb_port = Some(adb::port(entry.adb_port, &taken, |_| true)?);
+      }
+      entry.options = options.clone();
+      Ok(())
+    })
+  }
+
+  /// The port for a start of an entry, which nobody else listens on.
+  pub fn adb_port(self: &Arc<Self>, id: &str) -> Result<u16, Failure> {
+    let (own, taken) = {
+      let mut contents = self.lock();
+      let taken = contents.adb_ports(id);
+      (contents.entry(id)?.adb_port, taken)
+    };
+    let port = adb::port(own, &taken, crate::runtime::port_pool::tcp_port_free)?;
+    if own != Some(port) {
+      self.note(id, |entry| entry.adb_port = Some(port));
+    }
+    Ok(port)
+  }
+
   /// Give an entry a name. An empty one brings the app's own name back.
   pub fn rename(&self, id: &str, name: &str) -> Result<Found, Failure> {
     let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
@@ -599,6 +650,34 @@ mod tests {
         })
         .collect(),
     }
+  }
+
+  #[test]
+  fn each_entry_has_a_port_of_its_own_and_keeps_it() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    library
+      .put(package("org.a", 1, &["x", "y"]), false)
+      .expect("put");
+    let port = |id: &str| library.find(id).expect("entry").entry.adb_port;
+    let set = |id: &str, adb: bool| {
+      let options = Options {
+        adb,
+        ..Options::default()
+      };
+      library.set_options(id, &options).expect("options");
+      port(id)
+    };
+    assert_eq!(set("x", false), None);
+    let first = set("x", true);
+    let second = set("y", true);
+    assert!(first.is_some() && second.is_some() && first != second);
+    // A test script that names the address still finds the app later.
+    assert_eq!(set("x", false), first);
+    assert_eq!(set("x", true), first);
+    let third = library.duplicate("x", "z".into()).expect("duplicate");
+    assert_eq!(third.entry.adb_port, None);
+    assert!(library.set_options("gone", &Options::default()).is_err());
   }
 
   #[test]

@@ -28,6 +28,8 @@ export interface CompatOptions {
   notifications: boolean;
   microphone: boolean;
   network: CompatNetwork;
+  /** Let adb connect to the app, and with it Appium and Android Studio. */
+  adb: boolean;
 }
 
 export type CompatFailureKind =
@@ -78,6 +80,8 @@ export interface CompatApp {
   /** What the app needs is still on its way, so it cannot open yet. */
   settingUp: boolean;
   options: CompatOptions;
+  /** Where adb finds the app while it is open. Null when it may not connect. */
+  adbAddress: string | null;
   /** The app is open and a changed option waits for its next start. */
   needsRestart: boolean;
   /** Why the last start failed or the app ended by itself. Null after a good start. */

@@ -193,6 +193,10 @@ impl Engine {
       .files(&package.package, package.build(), &package.files)?;
     check_folder(options.folder.as_deref())?;
     let driver = self.driver().await?;
+    let adb_port = options
+      .adb
+      .then(|| self.library.adb_port(&entry.id))
+      .transpose()?;
     let proxy = route::connect(&route::gateway(&entry.id, attempt), &options.network).await?;
     let start = Start {
       apk: files.remove(0),
@@ -206,6 +210,7 @@ impl Engine {
       offline: options.network == Network::Off,
       proxy,
       shared_folder: options.folder.clone(),
+      adb_port,
       ..Start::default()
     }
     .theme(options.theme);
@@ -425,7 +430,7 @@ impl Engine {
     }
     let (entry, chosen) = (id.to_string(), options.clone());
     self
-      .save(move |library| library.edit(&entry, |entry| entry.options = chosen.clone()))
+      .save(move |library| library.set_options(&entry, &chosen))
       .await?;
     self.change_running(id, &before, &options).await;
     self.tell(id);
