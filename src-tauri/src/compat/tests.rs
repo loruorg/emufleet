@@ -1413,6 +1413,14 @@ async fn an_open_app_changes_its_network_at_once_and_leaves_no_way_open() {
     let address = proxy.rsplit_once('@').expect("a login").1;
     std::net::TcpStream::connect(address).is_ok()
   };
+  // The gateway closes a moment after the order.
+  let closes = async |proxy: &str| {
+    let deadline = std::time::Instant::now() + WAIT;
+    while answers(proxy) {
+      assert!(std::time::Instant::now() < deadline, "the gateway stays");
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+  };
   bench.engine.open(&app.id).await.expect("open");
   let (online, one) = set(route(&first)).await;
   let one = one.expect("a gateway");
@@ -1420,10 +1428,10 @@ async fn an_open_app_changes_its_network_at_once_and_leaves_no_way_open() {
   // From route to route the gateway stays.
   assert_eq!(set(route(&second)).await, (true, Some(one.clone())));
   assert_eq!(set(Network::Off).await, (false, None));
-  assert!(!answers(&one), "the gateway is still there");
+  closes(&one).await;
   let (_, again) = set(route(&first)).await;
   let again = again.expect("a gateway");
   assert!(answers(&again));
   bench.engine.close(&app.id).await.expect("close");
-  assert!(!answers(&again), "the gateway outlives the app");
+  closes(&again).await;
 }

@@ -514,7 +514,7 @@ fn browser() -> PathBuf {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs BareAPK, its Android files, apps and a display"]
 async fn a_route_carries_an_app_and_nothing_goes_around_it() {
-  let (engine, out) = engine("route");
+  let (engine, _out) = engine("route");
   // Every server is on this computer. Only the proxy knows the name.
   let origin = testing::origin("hello").await;
   let proxy = testing::socks5(Some(testing::Login::new("user", "secret"))).await;
