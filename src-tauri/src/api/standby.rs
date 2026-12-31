@@ -79,11 +79,13 @@ pub fn calls_a_tool(message: &Value) -> bool {
 /// The app beside the running binary: the bridge is `emufleet-mcp` in the
 /// same folder, or the app itself with `--mcp-stdio`.
 fn app_beside(exe: &Path) -> Option<PathBuf> {
+  // Whole names: a build leaves `emufleet.pdb` and `emufleet.d` there too.
+  let name = format!("emufleet{}", std::env::consts::EXE_SUFFIX);
   let is_app = |path: &Path| {
     path
-      .file_stem()
-      .and_then(|stem| stem.to_str())
-      .is_some_and(|stem| stem.eq_ignore_ascii_case("emufleet"))
+      .file_name()
+      .and_then(|file| file.to_str())
+      .is_some_and(|file| file.eq_ignore_ascii_case(&name))
   };
   if is_app(exe) {
     return Some(exe.to_path_buf());
@@ -260,9 +262,14 @@ mod tests {
   #[test]
   fn the_app_is_found_beside_the_bridge_or_in_its_bundle() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let bridge = dir.path().join("emufleet-mcp");
-    let app = dir.path().join("EmuFleet");
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let bridge = dir.path().join(format!("emufleet-mcp{suffix}"));
+    let app = dir.path().join(format!("EmuFleet{suffix}"));
     std::fs::write(&bridge, b"").expect("bridge");
+    for other in ["emufleet.d", "emufleet.pdb", "emufleet.txt"] {
+      std::fs::write(dir.path().join(other), b"").expect("not the app");
+    }
+    assert_eq!(app_beside(&bridge), None);
     std::fs::write(&app, b"").expect("app");
     assert_eq!(app_beside(&bridge), Some(app.clone()));
     assert_eq!(app_beside(&app), Some(app));
