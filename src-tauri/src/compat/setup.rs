@@ -265,9 +265,16 @@ impl Engine {
         // It comes with the files.
         there.push(abi::FIRST.to_string());
       }
-      let abi = self.next_abi(&there, &asked);
-      if platform.installed && abi.is_none() {
-        return Ok(());
+      let mut abi = self.next_abi(&there, &asked);
+      if platform.installed {
+        if abi.is_none() {
+          return Ok(());
+        }
+        // The apps that can open now do not wait for the others.
+        let engine = self.clone();
+        tauri::async_runtime::spawn(async move { engine.prepare_all().await });
+      } else if self.can_one_open_with(&there) {
+        abi = None;
       }
       if !platform.installed && !is_first {
         return Err(Failure::other(

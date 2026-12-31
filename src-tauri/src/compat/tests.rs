@@ -95,7 +95,14 @@ impl Fake {
     json!({ "installed": true, "api": 34, "abis": abis })
   }
 
-  /// `hold <method>` keeps an answer back until the word is gone.
+  /// `hold <method>` keeps an answer back until the word is gone, and `hold
+  /// libraries` that of a setup for one more processor type.
+  fn is_held(&self, request: &Value) -> bool {
+    let method = request["method"].as_str().expect("method");
+    let is_libraries = method == "setup" && request["params"]["abi"].is_string();
+    self.plan(&format!("hold {method}")) || is_libraries && self.plan("hold libraries")
+  }
+
   fn answer(&self, request: &Value) {
     let (id, params) = (&request["id"], &request["params"]);
     let method = request["method"].as_str().expect("method");
@@ -104,7 +111,7 @@ impl Fake {
     let facts = apk.map(|apk| super::apk::read(&[apk.into()]));
     let code = apk.map(processors_of);
     let abi = params["abi"].as_str();
-    while self.plan(&format!("hold {method}")) {
+    while self.is_held(request) {
       std::thread::sleep(Duration::from_millis(5));
     }
     let good = |result: Value| say(&json!({ "id": id, "result": result }));
@@ -232,9 +239,8 @@ fn fake_driver() {
   for line in std::io::stdin().lock().lines() {
     let request: Value = serde_json::from_str(&line.expect("line")).expect("request");
     fake.write_down("seen", &request.to_string());
-    let method = request["method"].as_str().expect("method");
     // Only a held answer needs a thread. The others keep their order.
-    if fake.plan(&format!("hold {method}")) {
+    if fake.is_held(&request) {
       let fake = fake.clone();
       std::thread::spawn(move || fake.answer(&request));
     } else {
@@ -812,7 +818,7 @@ async fn a_missing_processor_type_is_named_and_cleared_by_setup() {
   bench.plan("no platform, only arm");
   bench.engine.start_setup(true, failure.abi).expect("setup");
   assert_eq!(bench.setup_ends().await, Setup::Done);
-  assert_eq!(bench.seen("setup")[0]["abi"], "x86_64");
+  assert_eq!(bench.downloads(), [None, abi("x86_64")]);
   assert!(bench.engine.app(&app.id).expect("app").failure.is_some());
 
   let entry = Failure::new(FailureKind::SetupNeeded, "setup");
@@ -2184,4 +2190,30 @@ async fn an_app_that_was_not_prepared_in_time_is_prepared_at_the_next_start() {
   bench
     .wait_for("not prepared", |b| b.prepared() == [app.package.clone()])
     .await;
+}
+
+#[tokio::test]
+async fn an_app_does_not_wait_for_the_libraries_of_another_one() {
+  let bench = Bench::new();
+  bench.plan("no platform, slow setup");
+  let plain = bench.dropped(bench.apk()).await;
+  bench
+    .wait_for("no download", |b| b.downloads().len() == 1)
+    .await;
+  bench.engine.cancel_setup();
+  assert_eq!(bench.setup_ends().await, Setup::Idle);
+  bench.plan("no platform, hold libraries");
+  let native = bench.dropped(bench.native('a', &["x86_64"])).await;
+  bench
+    .wait_for("no libraries", |b| b.downloads().len() == 3)
+    .await;
+  assert_eq!(bench.downloads(), [None, None, abi("x86_64")]);
+  assert!(!bench.is_setting_up(&plain) && bench.is_setting_up(&native));
+  bench
+    .wait_for("not prepared", |b| b.prepared().len() == 1)
+    .await;
+  bench.engine.open(&plain.id).await.expect("open");
+  bench.plan("no platform");
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert!(!bench.is_setting_up(&native));
 }

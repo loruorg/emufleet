@@ -226,6 +226,15 @@ impl Engine {
       .find(|abi| !asked.contains(abi) && !there.iter().any(|known| known == abi))
   }
 
+  /// An app of the library needs no more than these processor types.
+  pub(super) fn can_one_open_with(&self, there: &[String]) -> bool {
+    let packages = self.library.packages();
+    let mut needs = packages
+      .iter()
+      .map(|package| abi::missing(package.machine_code(), there));
+    needs.any(|abi| abi.is_none())
+  }
+
   /// Tell the windows about each entry whose `setting_up` has changed.
   pub(super) fn tell_setting_up(&self) {
     for found in self.library.list() {
