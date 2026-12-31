@@ -220,6 +220,12 @@ export function AppsSetup() {
                       ? t("onboarding.apps.opensWhenReady")
                       : t("onboarding.apps.waits")
                   }
+                  onPress={
+                    app.id === chosen?.id
+                      ? undefined
+                      : () => setSetupApp(app.id)
+                  }
+                  chevron={false}
                 />
               ))}
               <Row
@@ -315,13 +321,15 @@ export function AppsSetup() {
 
 /**
  * When the files are ready, the chosen app opens, also when the user looks
- * around meanwhile. Without a chosen app a hidden setup says that it is done.
+ * around meanwhile. Without a chosen app the layer gives way to the library,
+ * and a hidden setup says that it is done.
  */
 export function useOpenAfterSetup() {
   const { t } = useTranslation();
   const { setTab } = useShell();
   const { subject, opened, hidden, appId } = useLayerState();
   const ready = useCompatStatus()?.ready ?? null;
+  const filled = useCompatApps().length > 0;
   const before = useRef(ready);
 
   useEffect(() => {
@@ -335,9 +343,14 @@ export function useOpenAfterSetup() {
       void openApp(appId);
       return;
     }
-    if (was === false && hidden) {
+    if (was !== false || subject !== "apps") return;
+    if (hidden) {
       closeSetup();
       toast(t("onboarding.apps.readyToast"));
+    } else if (opened && filled) {
+      // The apps of the library are the next thing to press.
+      closeSetup();
+      setTab("apps");
     }
-  }, [ready, appId, subject, opened, hidden, setTab, t]);
+  }, [ready, appId, subject, opened, hidden, filled, setTab, t]);
 }

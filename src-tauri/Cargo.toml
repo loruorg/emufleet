@@ -48,6 +48,9 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "7"
 
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
+# The program that runs Android apps comes as a .tar.gz.
+flate2 = "1.1"
+tar = { version = "0.4", default-features = false }
 quick-xml = { version = "0.42", features = ["serialize"] }
 sha1 = "0.11"
 sha2 = "0.11"
@@ -92,6 +95,10 @@ shadowsocks = { version = "1.25", default-features = false, features = ["aead-ci
 # lets the build use the prebuilt objects when NASM is not installed.
 [target.'cfg(windows)'.dependencies]
 aws-lc-rs = { version = "1.20", default-features = false, features = ["prebuilt-nasm"] }
+
+# The shape and the ground of a device window. The version that tauri uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.19", features = ["v3_24"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-plugin-webdriver-automation = { version = "=0.1.3", optional = true }

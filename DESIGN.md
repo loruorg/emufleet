@@ -368,7 +368,7 @@ Two react-three-fiber canvases: the fleet stage (`src/components/phone/stage/`) 
 
 ## Shapes
 
-- Radii: 8px and 12px inside; 18px grouped lists; 22px palette and sheets; 24px stage card; full round for buttons, switches, segmented controls and meters. Device frames: 36px outside, 28px at the glass; wall tiles 14px and 10px.
+- Radii: 8px and 12px inside; 18px grouped lists and the device window's menu; 22px palette and sheets; 24px stage card; full round for buttons, switches, segmented controls and meters. Device frames: 36px outside, 28px at the glass; wall tiles 14px and 10px.
 - Strokes: icons on a 20-unit grid, 1.7 stroke, round caps (2.0 for the active tab and Create).
 - Dashed means absent (the empty-fleet ghost slab). A diagonal strike means failed (a status ring, the first-run glass).
 - Logo: two offset rounded slabs with the overlap cut out, one path in `currentColor` from `src/components/icons/logo-geometry.json`.
@@ -418,9 +418,27 @@ A cover flow of slabs, 16px in from the edges, with previous and next buttons. U
 
 Every device as a tile: a 4px dark bezel around black glass. Running tiles show the live picture; others show their state on the glass.
 
+### Device strip
+
+One pill of round 36px buttons with 2px between them and 12px between groups, on the panel tone, 44px across. The order is fixed: power, volume up, volume down, rotate, screenshot, then back, home, overview. It is a row under the live screen on the device screen, and a column in the device window. Icons only: each has a tooltip and an accessible name.
+
+### Device window
+
+The bare screen of one device and, 8px to its right, the device strip. Nothing else: no title bar, frame, name or caption. The ground is transparent, so the desktop shows in the gap and around the strip. The device name is only the system's window title.
+
+- The screen reaches every edge of its shape. Its corners are as round as those that Android draws: 14% of the short side on a phone, 4% on a tablet. There is no shadow: the system would draw it around the see-through rectangle.
+- The window always has the shape of the screen, so no bar is beside the picture. A 5px see-through rim outside the screen holds the resize edges, and the cut corners hold the corner grips. The short side of the screen is at least 160px.
+- The strip starts with Close and Minimize at 28px and ends with More. Its empty parts, the column under it, and a drag that starts on a button move the window.
+- A key shows only when it works. A stopped, booting or paused device has Close, Minimize and More. A stopped screen is dark glass with one 80px start button.
+- In a short window the keys fold into More from the least used: screenshot, volume, overview, power, home. Rotate and Back stay longest. Nothing is cut off.
+- More opens a menu over the screen beside its button: folded keys, Keep on top, Full screen, Macros, game controls when there are any, All controls (the device screen of the main window), Stop.
+- A rotation turns the window around its center, inside the display. Size and place are kept for each device. A new window opens beside the main one.
+- Full screen shows the screen on black with square corners. The strip slides out after 2 seconds and comes back at the right edge. Esc and F11 leave.
+- On a Linux desktop without a compositor nothing can show through: the ground is solid, the screen has square corners and there is no rim.
+
 ### Device screen
 
-A dark frame (36px radius, 8px padding) holds the live screen. The first live picture powers on (from 0.35 opacity and 2.5% large, 360ms); a stopped device's picture powers down (fades and settles back 1.5%, 220ms) before the glass clears. While booting, the glass shows four bars and the step in plain words ("Starting Android"). Eight round device keys sit under it. Section groups (Device, Simulate, Operate, Contents, Advanced) push section screens.
+A dark frame (36px radius, 8px padding) holds the live screen. The first live picture powers on (from 0.35 opacity and 2.5% large, 360ms); a stopped device's picture powers down (fades and settles back 1.5%, 220ms) before the glass clears. While booting, the glass shows four bars and the step in plain words ("Starting Android"). The device strip lies under it as a row. Section groups (Device, Simulate, Operate, Contents, Advanced) push section screens.
 
 ## Do's and Don'ts
 

@@ -8,6 +8,9 @@
 //! again ([`crate::runtime::supervisor::reconcile`]). A kill of the app also
 //! leaves them running, and is found the same way.
 //!
+//! Android apps that run without an emulator ([`crate::compat`]) are part of
+//! EmuFleet, so they always end with it. They get a moment to save.
+//!
 //! A restart into an update asks the same question in its own words
 //! ([`ask_before_restart`]) and gets ready the same way ([`wind_down`]).
 
@@ -47,6 +50,7 @@ pub enum Devices {
 struct Prompt {
   title: &'static str,
   keep: &'static str,
+  /// Shown only when a device runs.
   stop: &'static str,
 }
 
@@ -65,17 +69,26 @@ const RESTART_PROMPT: Prompt = Prompt {
 /// What would stop if the app quit now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LiveWork {
+  /// Android apps that are open without an emulator.
+  pub apps: usize,
   pub devices: usize,
   pub recordings: usize,
 }
 
 impl LiveWork {
   pub fn is_empty(&self) -> bool {
-    self.devices == 0 && self.recordings == 0
+    *self == Self::default()
   }
 
   /// The question the dialog asks. Pure.
   pub fn question(&self) -> String {
+    let apps = match self.apps {
+      0 => None,
+      1 => Some("1 app is open. It closes when EmuFleet quits.".to_string()),
+      n => Some(format!(
+        "{n} apps are open. They close when EmuFleet quits."
+      )),
+    };
     let devices = match self.devices {
       0 => None,
       1 => Some(
@@ -95,11 +108,11 @@ impl LiveWork {
         "{n} recordings are live. They stop when EmuFleet quits."
       )),
     };
-    match (devices, recordings) {
-      (Some(d), Some(r)) => format!("{d} {r}"),
-      (Some(one), None) | (None, Some(one)) => one,
-      (None, None) => "Nothing is running.".to_string(),
+    let parts: Vec<String> = [apps, devices, recordings].into_iter().flatten().collect();
+    if parts.is_empty() {
+      return "Nothing is running.".to_string();
     }
+    parts.join(" ")
   }
 }
 
@@ -115,6 +128,7 @@ fn live_work(app: &AppHandle) -> LiveWork {
     })
     .unwrap_or(0);
   LiveWork {
+    apps: crate::compat::engine().open_count(),
     devices,
     recordings: crate::capture::record::registry().live().len(),
   }
@@ -156,20 +170,27 @@ fn question(
   if ASKING.swap(true, Ordering::SeqCst) {
     return;
   }
-  app
-    .dialog()
-    .message(live_work(app).question())
-    .title(prompt.title)
-    .kind(MessageDialogKind::Warning)
-    .buttons(MessageDialogButtons::YesNoCancelCustom(
+  let work = live_work(app);
+  // Without a device there is nothing to choose, only to agree or not.
+  let buttons = if work.devices > 0 {
+    MessageDialogButtons::YesNoCancelCustom(
       prompt.keep.to_string(),
       prompt.stop.to_string(),
       CANCEL.to_string(),
-    ))
+    )
+  } else {
+    MessageDialogButtons::OkCancelCustom(prompt.keep.to_string(), CANCEL.to_string())
+  };
+  app
+    .dialog()
+    .message(work.question())
+    .title(prompt.title)
+    .kind(MessageDialogKind::Warning)
+    .buttons(buttons)
     .show_with_result(move |result| {
       ASKING.store(false, Ordering::SeqCst);
       then(match result {
-        MessageDialogResult::Yes => Some(Devices::Keep),
+        MessageDialogResult::Yes | MessageDialogResult::Ok => Some(Devices::Keep),
         MessageDialogResult::Custom(label) if label == prompt.keep => Some(Devices::Keep),
         MessageDialogResult::No => Some(Devices::Stop),
         MessageDialogResult::Custom(label) if label == prompt.stop => Some(Devices::Stop),
@@ -201,10 +222,12 @@ pub async fn wind_down(app: &AppHandle, devices: Devices) -> bool {
     return false;
   }
   match devices {
-    Devices::Keep => finish_recordings(app).await,
+    Devices::Keep => {
+      tokio::join!(finish_recordings(app), close_apps());
+    }
     Devices::Stop => {
       STOP_DEVICES.store(true, Ordering::SeqCst);
-      stop_gracefully(app).await;
+      tokio::join!(stop_gracefully(app), close_apps());
     }
   }
   true
@@ -213,6 +236,7 @@ pub async fn wind_down(app: &AppHandle, devices: Devices) -> bool {
 /// The exit that [`wind_down`] prepared did not happen: the next close asks
 /// again.
 pub fn abandon() {
+  crate::compat::engine().stay();
   STOP_DEVICES.store(false, Ordering::SeqCst);
   QUITTING.store(false, Ordering::SeqCst);
 }
@@ -225,9 +249,18 @@ pub fn quit_keeping_devices(app: &AppHandle) {
   }
   let handle = app.clone();
   tauri::async_runtime::spawn(async move {
-    finish_recordings(&handle).await;
+    tokio::join!(finish_recordings(&handle), close_apps());
     handle.exit(0);
   });
+}
+
+/// End the Android apps that run without an emulator. All of them get the
+/// time to save at once.
+async fn close_apps() {
+  let closed = tauri::async_runtime::spawn_blocking(|| crate::compat::engine().shut_down()).await;
+  if let Err(error) = closed {
+    log::warn!("could not close the Android apps: {error}");
+  }
 }
 
 async fn finish_recordings(app: &AppHandle) {
@@ -251,7 +284,7 @@ pub fn quit(app: &AppHandle) {
   STOP_DEVICES.store(true, Ordering::SeqCst);
   let handle = app.clone();
   tauri::async_runtime::spawn(async move {
-    stop_gracefully(&handle).await;
+    tokio::join!(stop_gracefully(&handle), close_apps());
     handle.exit(0);
   });
 }
@@ -297,6 +330,7 @@ pub fn shut_down_now(handle: &AppHandle) {
   // this one if nothing kills it.
   crate::api::shutdown(handle);
   crate::folder::stop_all();
+  crate::compat::engine().shut_down();
   let stopped = teardown::everything();
   if !stopped.is_empty() {
     log::info!("stopped on exit: {stopped}");
@@ -342,7 +376,7 @@ mod tests {
   fn the_question_says_what_stays_and_what_stops() {
     let one = LiveWork {
       devices: 1,
-      recordings: 0,
+      ..LiveWork::default()
     };
     assert!(
       one
@@ -352,11 +386,21 @@ mod tests {
     let both = LiveWork {
       devices: 3,
       recordings: 2,
+      ..LiveWork::default()
     };
     let question = both.question();
     assert!(question.starts_with("3 devices are running. They keep running"));
     assert!(question.ends_with("2 recordings are live. They stop when EmuFleet quits."));
     assert!(LiveWork::default().is_empty());
     assert!(!one.is_empty());
+    let apps = LiveWork {
+      apps: 2,
+      ..LiveWork::default()
+    };
+    assert_eq!(
+      apps.question(),
+      "2 apps are open. They close when EmuFleet quits."
+    );
+    assert!(!apps.is_empty());
   }
 }

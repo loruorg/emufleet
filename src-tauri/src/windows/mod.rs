@@ -8,7 +8,14 @@
 //! Closing the main window is a quit, as before there were other windows: it
 //! asks about live devices, and a quit closes every other window with it.
 //! Closing any other window closes only that window and stops its streams.
+//!
+//! A device window has no title bar and no frame: the screen of the device,
+//! and one strip of buttons beside it, on a transparent ground.
 
+pub mod frame;
+#[cfg(target_os = "linux")]
+mod linux;
+pub mod place;
 pub mod prefs;
 
 use crate::catalog::find_preset;
@@ -29,14 +36,6 @@ const DEVICE_PREFIX: &str = "device-";
 /// payload is the device id.
 const START_EVENT: &str = "device-window-start";
 
-/// A new device window fits a screen this tall, in logical pixels.
-const SCREEN_HEIGHT: f64 = 720.0;
-/// And no wider than this, for a landscape screen.
-const SCREEN_WIDTH_MAX: f64 = 960.0;
-/// Room around the screen: the bar on top, the keys and the caption under
-/// it, and the frame. The same as `CHROME_*` in the device window's page.
-const CHROME_HEIGHT: f64 = 164.0;
-const CHROME_WIDTH: f64 = 48.0;
 /// The screen a device without a known preset is sized for.
 const FALLBACK_SCREEN: (u16, u16) = (1080, 2400);
 
@@ -48,6 +47,21 @@ pub struct DeviceWindowTarget {
   /// Start the device if it is stopped: the window was opened to launch it.
   /// True for one ask only.
   pub start: bool,
+  /// The desktop shows through the window around the screen.
+  pub floats: bool,
+  /// The page drags the edges of the window, not the system.
+  pub page_edges: bool,
+}
+
+/// Sent to the main window to show a device with all its controls.
+const SHOW_EVENT: &str = "show-device";
+
+/// The device that the main window shows, as its page gets it.
+#[derive(Debug, Clone, Serialize)]
+struct ShowDevice<'a> {
+  id: &'a str,
+  /// Open the editor of the game controls.
+  edit: bool,
 }
 
 /// Device windows opened to start their device, until their page asks.
@@ -71,27 +85,23 @@ pub fn device_target(label: &str) -> Result<DeviceWindowTarget, String> {
   Ok(DeviceWindowTarget {
     device_id: device_id.to_string(),
     start: pending_starts().remove(label),
+    floats: place::floats(label),
+    page_edges: place::PAGE_EDGES,
   })
 }
 
-/// The inner size of a new device window for a screen of `width` by `height`
-/// pixels, in logical pixels. Pure.
-fn device_window_size((width, height): (u16, u16)) -> (f64, f64) {
+/// Width over height of a screen in pixels.
+fn ratio_of((width, height): (u16, u16)) -> f64 {
   let (width, height) = if width == 0 || height == 0 {
     FALLBACK_SCREEN
   } else {
     (width, height)
   };
-  let ratio = f64::from(width) / f64::from(height);
-  let screen_height = SCREEN_HEIGHT.min(SCREEN_WIDTH_MAX / ratio);
-  (
-    (screen_height * ratio + CHROME_WIDTH).round(),
-    (screen_height + CHROME_HEIGHT).round(),
-  )
+  f64::from(width) / f64::from(height)
 }
 
-/// The look every extra window shares with the main one: on macOS the
-/// window buttons sit over the page's own top bar.
+/// The look the fleet window shares with the main one: on macOS the window
+/// buttons sit over the page's own top bar.
 fn styled<'a, R: Runtime, M: Manager<R>>(
   builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
@@ -125,28 +135,75 @@ pub fn open_device(app: &AppHandle, device: &Device, start: bool) -> Result<(), 
   if start {
     pending_starts().insert(label.clone());
   }
-  let screen = find_preset(&device.preset_id).map_or(FALLBACK_SCREEN, |p| (p.width, p.height));
-  let (width, height) = device_window_size(screen);
-  let kept = prefs::get(&device.id);
-  let built = styled(WebviewWindowBuilder::new(
-    app,
-    &label,
-    WebviewUrl::App("device".into()),
-  ))
-  .title(&device.display_name)
-  .inner_size(width, height)
-  .min_inner_size(320.0, 480.0)
-  .always_on_top(kept.pinned)
-  .fullscreen(kept.full_screen)
-  .build();
+  let built = build_device(app, &label, device);
   if let Err(error) = built {
+    // It can exist and be hidden still.
+    if let Some(window) = app.get_webview_window(&label) {
+      let _ = window.destroy();
+    }
     pending_starts().remove(&label);
+    place::forget(&label);
     return Err(format!(
       "The window for {} did not open: {error}",
       device.display_name
     ));
   }
   Ok(())
+}
+
+/// Build the window hidden, give it its place, then show it.
+fn build_device(app: &AppHandle, label: &str, device: &Device) -> Result<(), String> {
+  let screen = find_preset(&device.preset_id).map_or(FALLBACK_SCREEN, |p| (p.width, p.height));
+  let kept = prefs::get(&device.id);
+  #[cfg(target_os = "linux")]
+  let floats = linux::desktop_floats(app);
+  #[cfg(not(target_os = "linux"))]
+  let floats = true;
+  // No shadow: the system draws it around the window, not around the screen
+  // and the strip.
+  let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("device".into()))
+    .title(&device.display_name)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .resizable(!place::PAGE_EDGES)
+    .min_inner_size(frame::MIN_WINDOW.0, frame::MIN_WINDOW.1)
+    .maximizable(false)
+    .accept_first_mouse(true)
+    .always_on_top(kept.pinned)
+    .visible(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+  place::open(
+    app,
+    &window,
+    ratio_of(screen),
+    floats,
+    prefs::place(&device.id),
+  )?;
+  #[cfg(target_os = "linux")]
+  linux::follow(&window)?;
+  window.show().map_err(|e| e.to_string())?;
+  if kept.full_screen {
+    prefs::apply(&window, kept)?;
+  }
+  window.set_focus().map_err(|e| e.to_string())
+}
+
+/// Show a device with all its controls in the main window. With `edit`, the
+/// editor of its game controls opens there.
+pub fn show_in_main(app: &AppHandle, device_id: &str, edit: bool) -> Result<(), String> {
+  crate::lifecycle::quit::show_window(app);
+  app
+    .emit_to(
+      MAIN,
+      SHOW_EVENT,
+      ShowDevice {
+        id: device_id,
+        edit,
+      },
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// Open the fleet wall in its own window, or bring it to the front.
@@ -171,6 +228,7 @@ pub fn open_fleet(app: &AppHandle) -> Result<(), String> {
 pub fn close_others(app: &AppHandle) {
   for (label, window) in app.webview_windows() {
     if label != MAIN {
+      place::keep(&window);
       let _ = window.destroy();
     }
   }
@@ -181,6 +239,7 @@ pub fn close_others(app: &AppHandle) {
 pub fn forget(label: &str) {
   crate::stream::frames::streams().stop_window(label);
   pending_starts().remove(label);
+  place::forget(label);
 }
 
 /// A window the command line asks for.
@@ -268,23 +327,9 @@ mod tests {
   }
 
   #[test]
-  fn a_device_window_fits_its_screen() {
-    let (width, height) = device_window_size((1080, 2400));
-    assert_eq!(height, SCREEN_HEIGHT + CHROME_HEIGHT);
-    assert_eq!(width, (SCREEN_HEIGHT * 0.45 + CHROME_WIDTH).round());
-
-    let (width, height) = device_window_size((2560, 1600));
-    assert_eq!(
-      width,
-      SCREEN_WIDTH_MAX + CHROME_WIDTH,
-      "landscape is capped by width"
-    );
-    assert_eq!(height, (SCREEN_WIDTH_MAX / 1.6 + CHROME_HEIGHT).round());
-
-    assert_eq!(
-      device_window_size((0, 0)),
-      device_window_size(FALLBACK_SCREEN)
-    );
+  fn a_screen_without_a_size_has_the_shape_of_a_phone() {
+    assert_eq!(ratio_of((2560, 1600)), 1.6);
+    assert_eq!(ratio_of((0, 1600)), ratio_of(FALLBACK_SCREEN));
   }
 
   #[test]
@@ -293,13 +338,8 @@ mod tests {
     assert!(device_target(FLEET).is_err());
     let label = device_label("dev-1");
     pending_starts().insert(label.clone());
-    assert_eq!(
-      device_target(&label),
-      Ok(DeviceWindowTarget {
-        device_id: "dev-1".into(),
-        start: true
-      })
-    );
+    let target = device_target(&label).expect("target");
+    assert_eq!((target.device_id.as_str(), target.start), ("dev-1", true));
     assert!(!device_target(&label).expect("target").start);
   }
 }

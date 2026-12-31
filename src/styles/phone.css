@@ -215,13 +215,13 @@ body {
     box-shadow var(--dur-state) var(--ease-out);
 }
 
-.pill:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
 .pill:disabled {
   opacity: var(--disabled);
   cursor: not-allowed;
+}
+
+.pill:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 /* Every round control takes a pointer in a 44px square, also when it is

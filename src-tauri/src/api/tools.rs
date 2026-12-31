@@ -6,6 +6,7 @@
 //! then go through [`parse`], so the two surfaces cannot drift apart.
 
 use super::apps::{self, AppsOp};
+use super::compat::{self, CompatOp};
 use super::extras::{self, ExtrasOp};
 use super::folder::{self, FolderArgs};
 use super::hardware::{self, HardwareOp};
@@ -71,6 +72,7 @@ pub enum Op {
   Macros(MacroOp),
   Extras(ExtrasOp),
   Folder(FolderArgs),
+  Compat(CompatOp),
   /// `GET /v1/setup` and `POST /v1/setup`: for the command line, before
   /// there is a device for a tool to work on.
   SetupState,
@@ -464,6 +466,7 @@ pub fn parse(name: &str, value: Value) -> Result<Op, ParseError> {
     other if macros::NAMES.contains(&other) => Op::Macros(macros::parse(other, value)?),
     other if extras::NAMES.contains(&other) => Op::Extras(extras::parse(other, value)?),
     other if folder::NAMES.contains(&other) => Op::Folder(folder::parse(other, value)?),
+    other if compat::NAMES.contains(&other) => Op::Compat(compat::parse(other, value)?),
     other => return Err(ParseError::UnknownTool(other.to_string())),
   };
   Ok(op)
@@ -843,6 +846,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
   .chain(macros::tools())
   .chain(extras::tools())
   .chain(folder::tools())
+  .chain(compat::tools())
   .collect()
 });
 
@@ -870,7 +874,7 @@ mod tests {
           "path" | "local_path" => json!(absolute),
           "package" => json!("system-images;android-35;google_apis;x86_64"),
           "url" => json!("https://example.com"),
-          "on" => json!(true),
+          "on" | "accept_license" => json!(true),
           "paths" => json!([absolute]),
           _ => json!("x"),
         };
@@ -896,7 +900,7 @@ mod tests {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), TOOLS.len());
-    assert_eq!(names.len(), 61);
+    assert_eq!(names.len(), 71);
   }
 
   #[test]

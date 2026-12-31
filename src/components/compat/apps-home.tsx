@@ -10,13 +10,17 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import { addFiles, askRemove, launchApp } from "@/components/compat/actions";
+import {
+  addFiles,
+  askRemove,
+  chooseApps,
+  launchApp,
+} from "@/components/compat/actions";
 import { AddArea } from "@/components/compat/add-area";
 import { AppSheet } from "@/components/compat/app-sheet";
 import { AddTile, AppTile, ArrivalTile } from "@/components/compat/app-tile";
 import { gridColumns, moveInGrid } from "@/components/compat/grid-model";
 import { SetupLine } from "@/components/compat/setup-line";
-import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { Pill, Screen } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import {
@@ -78,8 +82,8 @@ function AppGrid({ apps }: { apps: CompatApp[] }) {
   );
   const menu = useCallback((app: CompatApp) => setMenuFor(app.id), []);
   const choose = useCallback(async () => {
-    await addFiles(await chooseApks(t("compat.add.choose")));
-  }, [t]);
+    await addFiles(await chooseApps());
+  }, []);
 
   const focus = (id: string | undefined) => {
     if (!id) return;

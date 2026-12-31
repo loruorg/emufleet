@@ -7,6 +7,7 @@ mod capture;
 mod catalog;
 mod cli;
 mod commands;
+mod compat;
 mod config;
 mod console;
 mod device;
@@ -137,6 +138,7 @@ pub fn run() {
           .load_warning()
           .map(str::to_string),
         app.state::<DeviceStore>().load_warning(),
+        compat::engine().warning(),
       ];
       for warning in warnings.into_iter().flatten() {
         log::error!("{warning}");
@@ -153,6 +155,7 @@ pub fn run() {
           .collect();
         egress::migrate_legacy(&known);
       }
+      compat::engine().bind(std::sync::Arc::new(app.handle().clone()));
       api::apply_args_at_start(app.handle(), &std::env::args().collect::<Vec<_>>());
       api::start_if_enabled(app.handle());
       integrations::refresh_at_start(app.handle());
@@ -235,6 +238,9 @@ pub fn run() {
         }
       }
       tauri::WindowEvent::Destroyed => windows::forget(window.label()),
+      tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+        windows::place::note(window.app_handle(), window.label());
+      }
       _ => {}
     })
     .invoke_handler(tauri::generate_handler![
@@ -510,6 +516,9 @@ pub fn run() {
       commands::open_device_window,
       commands::open_fleet_window,
       commands::device_window_target,
+      commands::fit_device_window,
+      commands::drag_device_window_edge,
+      commands::show_device_controls,
       commands::send_touch,
       commands::send_swipe,
       commands::send_key,
@@ -589,6 +598,21 @@ pub fn run() {
       commands::device_folder,
       commands::set_device_folder,
       commands::confirm_device_folder,
+      // Android apps without an emulator.
+      commands::compat_status,
+      commands::compat_licence,
+      commands::compat_setup,
+      commands::compat_cancel_setup,
+      commands::compat_apps,
+      commands::compat_plan,
+      commands::compat_add,
+      commands::compat_open,
+      commands::compat_close,
+      commands::compat_remove,
+      commands::compat_duplicate,
+      commands::compat_rename,
+      commands::compat_set_options,
+      commands::compat_screenshot,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application");

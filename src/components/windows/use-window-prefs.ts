@@ -2,14 +2,18 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
-import { ExitFullScreen, FullScreen, Pin } from "@/components/icons";
-import { RoundButton } from "@/components/phone/screen";
 import { messageOf } from "@/hooks/use-fleet";
+import { isMacPlatform } from "@/lib/format";
 import { showErrorToast } from "@/lib/toast-utils";
-import { cn } from "@/lib/utils";
 import { windowKeyAction } from "@/lib/window-keys";
 import type { WindowPrefs } from "@/types/device-window";
 
@@ -19,10 +23,13 @@ const DEFAULT: WindowPrefs = { pinned: false, fullScreen: false };
  * Pin on top and full screen for this device window. The backend keeps both
  * per device and opens the window with them, so this reads what the window
  * has. F11 turns full screen on and off and Esc leaves it, before the device
- * gets the key. A window that the OS takes out of full screen (the green
- * button, a shortcut) is read again when its size changes.
+ * gets the key. A window that the OS takes out of full screen (a shortcut)
+ * is read again when its size changes.
+ *
+ * A window without a title bar has no close button for the system, so ⌘W and
+ * ⌘M are handled here too. While `menu` is true, Esc belongs to the menu.
  */
-export function useWindowPrefs() {
+export function useWindowPrefs(menu: RefObject<boolean>) {
   const { t } = useTranslation();
   const [prefs, setPrefs] = useState<WindowPrefs>(DEFAULT);
   const current = useRef(prefs);
@@ -73,68 +80,27 @@ export function useWindowPrefs() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const action = windowKeyAction(event.key, current.current.fullScreen);
-      if (!action) return;
+      const { fullScreen } = current.current;
+      const action = windowKeyAction(event, fullScreen, isMacPlatform());
+      if (!action || (action === "leaveFullScreen" && menu.current)) return;
       event.preventDefault();
       event.stopPropagation();
-      void change({
-        fullScreen:
-          action === "toggleFullScreen" && !current.current.fullScreen,
-      });
+      if (action === "close") void getCurrentWebviewWindow().close();
+      else if (action === "minimize") void getCurrentWebviewWindow().minimize();
+      else {
+        void change({
+          fullScreen: action === "toggleFullScreen" && !fullScreen,
+        });
+      }
     };
     // Capture: the key must not reach the device screen first.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [change]);
+  }, [change, menu]);
 
   return {
     prefs,
     setPinned: (pinned: boolean) => void change({ pinned }),
     setFullScreen: (fullScreen: boolean) => void change({ fullScreen }),
   };
-}
-
-/** The Pin and Full screen buttons of the window's top bar. */
-export function WindowControls({
-  prefs,
-  onPin,
-  onFullScreen,
-}: {
-  prefs: WindowPrefs;
-  onPin: (pinned: boolean) => void;
-  onFullScreen: (fullScreen: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <RoundButton
-        label={prefs.pinned ? t("deviceWindow.unpin") : t("deviceWindow.pin")}
-        aria-pressed={prefs.pinned}
-        onClick={() => onPin(!prefs.pinned)}
-        className={cn(prefs.pinned && "bg-raised")}
-      >
-        <Pin className="size-5" weight={prefs.pinned ? 2.2 : 1.7} />
-      </RoundButton>
-      <RoundButton
-        label={t("deviceWindow.fullScreen")}
-        onClick={() => onFullScreen(true)}
-      >
-        <FullScreen className="size-5" />
-      </RoundButton>
-    </>
-  );
-}
-
-/** The way out of full screen, in a corner over the black. */
-export function LeaveFullScreen({ onLeave }: { onLeave: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <RoundButton
-      label={t("deviceWindow.leaveFullScreen")}
-      onClick={onLeave}
-      className="absolute top-3 right-3 z-10 text-(--white) hover:bg-(--night-panel)"
-    >
-      <ExitFullScreen className="size-5" />
-    </RoundButton>
-  );
 }

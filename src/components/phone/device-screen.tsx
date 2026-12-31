@@ -3,10 +3,12 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useDeviceKeys } from "@/components/device-strip/keys";
+import { KEY_GROUPS } from "@/components/device-strip/model";
+import { DeviceStrip } from "@/components/device-strip/strip";
 import { barrierMask, barrierScore } from "@/components/fleet-strip/barriers";
 import { DeviceFolderGroup } from "@/components/folder/device-folder";
 import { Icon, type IconName } from "@/components/icons";
-import { DeviceKeys } from "@/components/phone/device-keys";
 import { DeviceMenu } from "@/components/phone/device-menu";
 import { LiveDevice } from "@/components/phone/live-device";
 import { PowerButton } from "@/components/phone/power-button";
@@ -160,11 +162,9 @@ export function DeviceScreen({ id }: { id: string }) {
         ladder={barrierMask(event, device.status)}
         busy={busy}
         onStart={() => void actions.start(device)}
-      />
-      <DeviceKeys
-        device={device}
-        onShot={() => void actions.screenshot(device)}
-      />
+      >
+        <Keys device={device} onShot={() => void actions.screenshot(device)} />
+      </LiveDevice>
 
       <DeviceFolderGroup deviceId={device.id} />
 
@@ -184,6 +184,19 @@ export function DeviceScreen({ id }: { id: string }) {
         </Group>
       ))}
     </Screen>
+  );
+}
+
+/** The keys under the screen, in the same strip as in the device's window. */
+function Keys({ device, onShot }: { device: Device; onShot: () => void }) {
+  const keys = useDeviceKeys(device, onShot);
+  return (
+    <DeviceStrip
+      axis="x"
+      keys={keys}
+      groups={KEY_GROUPS}
+      disabled={device.status !== "running"}
+    />
   );
 }
 

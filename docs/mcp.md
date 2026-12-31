@@ -1,6 +1,6 @@
 # MCP server
 
-EmuFleet has an MCP server with 61 tools. An AI agent uses them to create,
+EmuFleet has an MCP server with 71 tools. An AI agent uses them to create,
 start and control Android devices on this computer. The server is part of the
 app, listens on `127.0.0.1` only, and is off until you turn on "Local API and
 MCP" in Connect or run `emufleet api on`.
@@ -55,6 +55,7 @@ The token is in the [token file](api.md#authentication) of the app.
 
 | Area | Tools |
 |---|---|
+| Android apps on this computer | `list_computer_apps`, `set_up_computer_apps`, `add_computer_app`, `open_computer_app`, `control_computer_app`, `screenshot_computer_app`, `update_computer_app`, `duplicate_computer_app`, `close_computer_app`, `remove_computer_app` |
 | Devices | `list_devices`, `get_device`, `create_device`, `delete_device`, `start_device`, `stop_device`, `restart_device`, `open_window`, `wait_for_boot`, `clone_device`, `wipe_device`, `pause_device`, `resume_device` |
 | Images and profiles | `list_images`, `install_image`, `list_device_profiles` |
 | Screen and input | `screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `rotate`, `shake_device`, `open_url`, `start_recording`, `stop_recording` |
@@ -68,6 +69,12 @@ The token is in the [token file](api.md#authentication) of the app.
 
 The [tool reference](tools.md) has the arguments of each tool.
 
+The tools that end in `computer_app` run Android apps on this computer without
+an emulator. `list_apps`, `launch_app` and `uninstall_app` work on the packages
+of an emulator. `control_computer_app` passes one action to an open app, such as
+`{"action": "tap", "arguments": {"selector": "text=Save"}}`. BareAPK has
+[a list of the actions](https://bareapk.com/docs/control).
+
 `tap` and `swipe` take points as fractions of the screen, from 0 to 1: `x /
 width` and `y / height` on a screenshot, scaled or not. `install_image` starts
 the download and returns; call `list_images` until the image is there.
@@ -80,12 +87,12 @@ to Download. `set_folder` gives a device a folder of this computer, which is
 `/sdcard/Computer` in Android and stays the same on both sides while the device
 runs. `set_eco_mode` returns the devices in the background now.
 
-`delete_device`, `wipe_device`, `uninstall_app`, `delete_snapshot`, `shell`,
-`save_snapshot`, `load_snapshot`, `delete_route` and `delete_macro` are marked
-destructive. The route tools never return a password, key or share link.
+`control_computer_app`, `remove_computer_app`, `delete_device`, `wipe_device`,
+`uninstall_app`, `delete_snapshot`, `shell`, `save_snapshot`, `load_snapshot`,
+`delete_route` and `delete_macro` are marked destructive. The route tools never return a password, key or share link.
 [Routes](routes.md) says what a route covers.
 
-No tool lists the texts on the screen:
+No tool lists the texts on the screen of an emulator:
 [read them with `uiautomator`](agents.md#tap-a-button-by-its-text). The app has
 controls that no tool has yet: hardware and disk editing,
 clipboard, locale and properties, GPS route playback, calls and SMS,

@@ -19,6 +19,7 @@ import {
   useShell,
 } from "@/components/shell/shell-context";
 import { UpdateNotice } from "@/components/updater/update-notice";
+import { useShowDevice } from "@/components/windows/use-show-device";
 import { usePlatformMark } from "@/hooks/use-platform-mark";
 import type { SdkStatus } from "@/types/sdk";
 
@@ -57,6 +58,7 @@ function PhoneFrame() {
   const firstRun = useLayerState().opened;
 
   usePlatformMark();
+  useShowDevice();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
