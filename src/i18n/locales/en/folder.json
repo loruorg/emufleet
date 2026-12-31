@@ -32,8 +32,8 @@
     "more_one": "{{list}} and {{count}} more",
     "more_other": "{{list}} and {{count}} more",
     "ok": "OK",
-    "set": "{{folder}} is in Android now",
-    "setBody": "Open Files, then Computer.",
+    "set": "{{folder}} is shared now",
+    "setBody": "In Android, open Files, then Computer.",
     "dropOne": "Use as the folder of {{name}}",
     "dropMany_one": "Use as the folder of {{count}} device",
     "dropMany_other": "Use as the folder of {{count}} devices"
