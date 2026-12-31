@@ -349,7 +349,7 @@ mod tests {
   use super::*;
 
   const X: &str = "0123456789ab";
-  const Y: &str = "ba9876543210";
+  const Y: &str = "fedcba987654";
 
   fn folders() -> (tempfile::TempDir, Folders) {
     let root = tempfile::tempdir().expect("root");

@@ -451,3 +451,19 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   engine.close(&app.id).await.expect("close");
   engine.shut_down();
 }
+
+/// On a file system of its own: `unshare -rm sh -c 'mount -t tmpfs -o
+/// size=40m none /tmp/small && EMUFLEET_TEST_OUT=/tmp/small ...'`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs apps and a disk that is almost full"]
+async fn a_full_disk_is_named_and_leaves_nothing_behind() {
+  let root = folder("EMUFLEET_TEST_OUT").join("compat");
+  let programs = Programs::Managed(root.join("program"));
+  let engine = Engine::new(Folders::new(root.clone()), programs);
+  let full = engine.add(vec![browser()]).await.expect_err("full");
+  println!("a full disk: {full} {:?}", full.detail);
+  assert_eq!(full.kind, FailureKind::DiskSpace);
+  assert_eq!(engine.apps().await.expect("apps"), []);
+  let left = std::fs::read_dir(root.join("apps")).map_or(0, Iterator::count);
+  assert_eq!(left, 0);
+}
