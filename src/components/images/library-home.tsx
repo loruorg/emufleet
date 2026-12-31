@@ -165,7 +165,9 @@ export function LibraryHome() {
         </div>
       ) : null}
 
-      {sdk && !sdk.ready ? <MissingTools onSetup={() => openSetup({ for: "emulator" })} /> : null}
+      {sdk && !sdk.ready ? (
+        <MissingTools onSetup={() => openSetup({ for: "emulator" })} />
+      ) : null}
 
       {queue.jobs.length > 0 ? (
         <Downloads jobs={queue.jobs} sdkPath={sdkPath} />

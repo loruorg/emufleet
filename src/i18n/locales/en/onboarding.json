@@ -119,8 +119,6 @@
       "readyTitle": "Ready",
       "readyBody": "Choose an Android app and it opens at once.",
       "readyToast": "Android apps can open now",
-      "addFailed": "This app was not added",
-      "openFailed": "The app did not open",
       "fix": {
         "network": {
           "title": "No connection",

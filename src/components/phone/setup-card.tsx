@@ -140,7 +140,11 @@ function SetupProgressCard() {
         <p className="text-muted mt-1 text-sm text-pretty">
           {t("onboarding.card.idleBody")}
         </p>
-        <Pill tone="solid" className="mt-3" onClick={() => openSetup({ for: "emulator" })}>
+        <Pill
+          tone="solid"
+          className="mt-3"
+          onClick={() => openSetup({ for: "emulator" })}
+        >
           {t("onboarding.card.idleAction")}
         </Pill>
       </div>

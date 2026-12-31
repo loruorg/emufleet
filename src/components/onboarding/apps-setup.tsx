@@ -27,10 +27,13 @@ import {
 import { Pill, Row } from "@/components/phone/screen";
 import { StatusDot } from "@/components/phone/status-dot";
 import { useShell } from "@/components/shell/shell-context";
+import { isFailure, nameOfFile } from "@/hooks/compat-model";
 import {
   addApps,
   cancelCompatSetup,
   openApp,
+  planApps,
+  reportProblem,
   startCompatSetup,
   useCompatApp,
   useCompatApps,
@@ -38,7 +41,6 @@ import {
 } from "@/hooks/use-compat";
 import { useFileDropClaim } from "@/lib/file-drop-claim";
 import { formatBytes, formatElapsed, formatRate } from "@/lib/format";
-import { showErrorToast } from "@/lib/toast-utils";
 import type { CompatFailure, CompatFailureKind } from "@/types/compat";
 
 /** The failures with words and a fix of their own; the rest read as `other`. */
@@ -50,6 +52,29 @@ const FIXES: readonly CompatFailureKind[] = [
 
 function fixOf(failure: CompatFailure): string {
   return FIXES.includes(failure.kind) ? failure.kind : "other";
+}
+
+/** Add the chosen files. The last app that lands is the one that opens. */
+async function addFirstApps(paths: string[]) {
+  if (paths.length === 0) return;
+  const groups = await planApps(paths).then(
+    (plan) => (plan.apps.length > 0 ? plan.apps : [paths]),
+    // `addApps` says what is wrong with them.
+    () => [paths],
+  );
+  for (const files of groups) {
+    const added = await addApps(files);
+    if (isFailure(added)) {
+      reportProblem({
+        appId: null,
+        name: nameOfFile(files[0]),
+        failure: added,
+        paths: files,
+      });
+    } else {
+      setSetupApp(added.app.id);
+    }
+  }
 }
 
 /**
@@ -72,11 +97,7 @@ export function AppsSetup() {
   const ready = status?.ready === true && !running;
   const size = status?.downloadBytes ?? null;
 
-  const start = useCallback(() => {
-    void startCompatSetup().catch((error: CompatFailure) =>
-      showErrorToast(t("onboarding.apps.fix.other.title"), error.message),
-    );
-  }, [t]);
+  const start = useCallback(() => void startCompatSetup(), []);
 
   // A tap on an app that needs no download starts by itself: there is no size
   // or licence to read first.
@@ -86,24 +107,12 @@ export function AppsSetup() {
     if (!status.ready && size === 0) start();
   }, [layer.autostart, status, running, size, start]);
 
-  const add = useCallback(
-    async (paths: string[]) => {
-      if (paths.length === 0) return;
-      const added = await addApps(paths);
-      if ("kind" in added) {
-        showErrorToast(t("onboarding.apps.addFailed"), added.message);
-        return;
-      }
-      setSetupApp(added.app.id);
-    },
-    [t],
-  );
   const choose = useCallback(async () => {
-    await add(await chooseApks(t("onboarding.apps.choose")));
-  }, [add, t]);
+    await addFirstApps(await chooseApks(t("onboarding.apps.choose")));
+  }, [t]);
   useFileDropClaim(layer.opened, {
     onOver: setOver,
-    onDrop: (paths) => void add(paths),
+    onDrop: (paths) => void addFirstApps(paths),
   });
 
   const fraction = running ? setupFraction(running) : 0;
@@ -318,9 +327,7 @@ export function useOpenAfterSetup() {
     if (appId && subject === "apps" && (opened || was === false)) {
       closeSetup();
       setTab("apps");
-      void openApp(appId).catch((error: CompatFailure) =>
-        showErrorToast(t("onboarding.apps.openFailed"), error.message),
-      );
+      void openApp(appId);
       return;
     }
     if (was === false && hidden) {
