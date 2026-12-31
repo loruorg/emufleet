@@ -3,12 +3,19 @@
 //! One JSON file, written atomically with one backup. A package holds its
 //! copies, so an entry without files cannot be written down. A file that
 //! cannot be read is kept aside ([`atomic_json::load_json`]) and reported.
+//!
+//! What a person asks for is on the disk before they hear that it worked.
+//! What an app does, such as a start or a crash, counts at once and is
+//! written a moment later ([`Library::note`]): a busy disk must not hold an
+//! app back. A write never blocks a reader.
 
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub const FILE_NAME: &str = "library.json";
 /// The longest name a person can give.
@@ -86,11 +93,17 @@ pub fn now() -> i64 {
 pub struct Library {
   path: PathBuf,
   contents: Mutex<Contents>,
+  /// Held during a write, so writes come one after the other.
+  writing: Mutex<()>,
+  /// Something in `contents` is not on the disk yet.
+  dirty: AtomicBool,
   warning: Option<String>,
+  /// The file was there and could be read.
+  is_whole: bool,
 }
 
 impl Library {
-  pub fn open(folder: &Path) -> Self {
+  pub fn open(folder: &Path) -> Arc<Self> {
     let path = folder.join(FILE_NAME);
     let (contents, warning) =
       atomic_json::load_json::<Contents>(&path, &atomic_json::now_stamp()).into_parts();
@@ -98,11 +111,24 @@ impl Library {
     if let Some(warning) = &warning {
       log::error!("{warning}");
     }
-    Self {
+    Arc::new(Self {
       path,
+      is_whole: contents.is_some() && warning.is_none(),
       contents: Mutex::new(contents.unwrap_or_default()),
+      writing: Mutex::default(),
+      dirty: AtomicBool::new(false),
       warning,
-    }
+    })
+  }
+
+  /// The ids of all entries. `None` when the file was not there or damaged:
+  /// then an id that is not here can still have data.
+  pub fn ids(&self) -> Option<HashSet<String>> {
+    let contents = self.lock();
+    let entries = contents.packages.iter().flat_map(|package| &package.copies);
+    self
+      .is_whole
+      .then(|| entries.map(|entry| entry.id.clone()).collect())
   }
 
   /// What was wrong with the file when it was read.
@@ -150,27 +176,64 @@ impl Library {
   }
 
   /// Change the contents and write them. Nothing changes when the change or
-  /// the write fails.
-  fn update<R>(
-    &self,
-    change: impl FnOnce(&mut Contents) -> Result<R, Failure>,
-  ) -> Result<R, Failure> {
-    let mut contents = self.lock();
-    let mut next = contents.clone();
+  /// the write fails. `change` runs twice: for the file, and then for the
+  /// memory, which can have news of [`Library::note`] by then.
+  fn update<R>(&self, change: impl Fn(&mut Contents) -> Result<R, Failure>) -> Result<R, Failure> {
+    let _one_write = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+    let before = self.lock().clone();
+    let mut next = before.clone();
     let result = change(&mut next)?;
-    if next != *contents {
-      let json = serde_json::to_vec_pretty(&next)
-        .map_err(|error| Failure::other(format!("Could not save the list of apps: {error}")))?;
-      atomic_json::write_bytes(&self.path, &json)
-        .map_err(|error| Failure::io("save the list of apps", &self.path, &error))?;
-      *contents = next;
+    if next != before {
+      self.write(&next)?;
+      change(&mut self.lock())?;
     }
     Ok(result)
+  }
+
+  fn write(&self, contents: &Contents) -> Result<(), Failure> {
+    let json = serde_json::to_vec_pretty(contents)
+      .map_err(|error| Failure::other(format!("Could not save the list of apps: {error}")))?;
+    atomic_json::write_bytes(&self.path, &json)
+      .map_err(|error| Failure::io("save the list of apps", &self.path, &error))
+  }
+
+  /// Change an entry at once and write it a moment later.
+  pub fn note(self: &Arc<Self>, id: &str, change: impl FnOnce(&mut Entry)) {
+    {
+      let mut contents = self.lock();
+      let mut entries = contents.packages.iter_mut().flat_map(|p| &mut p.copies);
+      let Some(entry) = entries.find(|entry| entry.id == id) else {
+        return;
+      };
+      change(entry);
+    }
+    self.write_soon();
+  }
+
+  fn write_soon(self: &Arc<Self>) {
+    // One write takes everything that has changed until it begins.
+    if !self.dirty.swap(true, Ordering::SeqCst) {
+      let library = self.clone();
+      tauri::async_runtime::spawn_blocking(move || library.flush());
+    }
+  }
+
+  /// Write what is not on the disk yet.
+  pub fn flush(&self) {
+    let _one_write = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+    if !self.dirty.swap(false, Ordering::SeqCst) {
+      return;
+    }
+    let contents = self.lock().clone();
+    if let Err(failure) = self.write(&contents) {
+      log::warn!("{failure} {}", failure.detail.clone().unwrap_or_default());
+    }
   }
 
   /// Put a package in, or replace the version of a known one. Its entries stay.
   pub fn put(&self, package: Package) -> Result<(), Failure> {
     self.update(|contents| {
+      let package = package.clone();
       match contents
         .packages
         .iter_mut()
@@ -188,6 +251,7 @@ impl Library {
 
   /// Add an entry with the options of `id`, and a name that tells them apart.
   pub fn duplicate(&self, id: &str, new_id: String) -> Result<Found, Failure> {
+    let blank = Entry::new(new_id, Options::default());
     self.update(|contents| {
       let package = contents
         .packages
@@ -210,7 +274,8 @@ impl Library {
         .find(|name| !taken.contains(&name.as_str()));
       let entry = Entry {
         name,
-        ..Entry::new(new_id, options)
+        options,
+        ..blank.clone()
       };
       package.copies.push(entry.clone());
       Ok(Found {
@@ -220,7 +285,7 @@ impl Library {
     })
   }
 
-  pub fn edit(&self, id: &str, change: impl FnOnce(&mut Entry)) -> Result<Found, Failure> {
+  pub fn edit(&self, id: &str, change: impl Fn(&mut Entry)) -> Result<Found, Failure> {
     self.update(|contents| {
       let package = contents
         .packages
@@ -245,7 +310,7 @@ impl Library {
   pub fn rename(&self, id: &str, name: &str) -> Result<Found, Failure> {
     let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
     self.edit(id, |entry| {
-      entry.name = (!name.is_empty()).then_some(name);
+      entry.name = (!name.is_empty()).then(|| name.clone());
     })
   }
 
@@ -263,17 +328,18 @@ impl Library {
   }
 
   /// Clear each failure that `is_over` accepts. Answers the changed entries.
-  pub fn clear_failures(&self, is_over: impl Fn(&Failure) -> bool) -> Result<Vec<String>, Failure> {
-    self.update(|contents| {
-      let mut changed = Vec::new();
-      for entry in contents.packages.iter_mut().flat_map(|p| &mut p.copies) {
-        if entry.failure.as_ref().is_some_and(&is_over) {
-          entry.failure = None;
-          changed.push(entry.id.clone());
-        }
+  pub fn clear_failures(self: &Arc<Self>, is_over: impl Fn(&Failure) -> bool) -> Vec<String> {
+    let mut changed = Vec::new();
+    for entry in self.lock().packages.iter_mut().flat_map(|p| &mut p.copies) {
+      if entry.failure.as_ref().is_some_and(&is_over) {
+        entry.failure = None;
+        changed.push(entry.id.clone());
       }
-      Ok(changed)
-    })
+    }
+    if !changed.is_empty() {
+      self.write_soon();
+    }
+    changed
   }
 }
 
@@ -329,6 +395,8 @@ mod tests {
     library.put(package("org.a", 2, &[])).expect("update");
 
     let again = Library::open(folder.path());
+    assert_eq!(library.ids(), None);
+    assert_eq!(again.ids().map(|ids| ids.len()), Some(3));
     assert_eq!(again.warning(), None);
     let ids: Vec<_> = again.list().into_iter().map(|f| f.entry.id).collect();
     assert_eq!(ids, ["x", "y", "z"]);
@@ -375,6 +443,7 @@ mod tests {
         .warning()
         .is_some_and(|text| text.contains("corrupt"))
     );
+    assert_eq!(library.ids(), None);
     library.put(package("org.a", 1, &["x"])).expect("put");
     let kept = std::fs::read_dir(folder.path())
       .expect("list")
@@ -404,17 +473,28 @@ mod tests {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
     library.put(package("org.a", 1, &["x", "y"])).expect("put");
-    let fail = |id: &str, kind| {
-      library
-        .edit(id, |entry| entry.failure = Some(Failure::new(kind, "no")))
-        .expect("fail");
-    };
+    let fail =
+      |id: &str, kind| library.note(id, |entry| entry.failure = Some(Failure::new(kind, "no")));
     fail("x", FailureKind::SetupNeeded);
     fail("y", FailureKind::Crashed);
-    let changed = library
-      .clear_failures(|failure| failure.kind == FailureKind::SetupNeeded)
-      .expect("clear");
+    let changed = library.clear_failures(|failure| failure.kind == FailureKind::SetupNeeded);
     assert_eq!(changed, ["x"]);
     assert!(library.find("y").expect("y").entry.failure.is_some());
+  }
+
+  #[test]
+  fn a_note_counts_at_once_and_reaches_the_disk() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    library.put(package("org.a", 1, &["x"])).expect("put");
+    library.note("x", |entry| entry.last_opened_at = Some(5));
+    library.note("gone", |entry| entry.last_opened_at = Some(6));
+    let opened = |library: &Library| library.find("x").expect("x").entry.last_opened_at;
+    assert_eq!(opened(&library), Some(5));
+    // A change that is written meanwhile does not lose it.
+    library.rename("x", "Work").expect("rename");
+    assert_eq!(opened(&library), Some(5));
+    library.flush();
+    assert_eq!(opened(&Library::open(folder.path())), Some(5));
   }
 }

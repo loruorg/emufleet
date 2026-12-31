@@ -14,12 +14,15 @@ use super::apk;
 use super::model::Failure;
 use crate::sdk::installer::{format_bytes, free_space_bytes};
 use crate::sdk::unpack::{swap_into_place, sweep_dir, unique_sibling};
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const ICON: &str = "icon.png";
+const BASE: &str = "base";
+const ENTRY_ID_CHARS: usize = 12;
 /// Kept from the name of a file, because an install on an emulator goes by it.
 const KINDS: [&str; 5] = ["apk", "apks", "xapk", "apkm", "zip"];
 /// Left free on the disk after a copy.
@@ -42,8 +45,15 @@ pub fn is_package_name(name: &str) -> bool {
   name.len() <= 223 && name.contains('.') && name.split('.').all(is_part)
 }
 
+/// A name for the data of a new entry. Short, because Windows limits the
+/// length of a path, and the data of an app has deep folders.
+pub fn new_entry_id() -> String {
+  let id = uuid::Uuid::new_v4().simple().to_string();
+  id[..ENTRY_ID_CHARS].to_string()
+}
+
 fn is_entry_id(id: &str) -> bool {
-  !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
+  id.len() == ENTRY_ID_CHARS && id.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 impl Folders {
@@ -158,25 +168,38 @@ impl Folders {
     Ok(())
   }
 
-  /// Delete the files of an app, all versions or all but one.
-  pub fn discard_versions(&self, package: &str, keep: Option<i64>) -> Result<(), Failure> {
+  /// Delete the files of an app, all versions or all but one. Answers the
+  /// base APK of each version that is gone.
+  pub fn discard_versions(
+    &self,
+    package: &str,
+    keep: Option<i64>,
+  ) -> Result<Vec<PathBuf>, Failure> {
     if !is_package_name(package) {
       return Err(Failure::other(
         "This app has a name that cannot be a folder.",
       ));
     }
     let folder = self.apps(package);
-    let Some(keep) = keep else {
-      return self.discard(&folder);
-    };
-    let keep = keep.to_string();
-    for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
-      let name = entry.file_name().to_string_lossy().into_owned();
-      if name != keep && name.parse::<i64>().is_ok() {
-        self.discard(&entry.path())?;
+    let entries = fs::read_dir(&folder).into_iter().flatten().flatten();
+    let mut gone = Vec::new();
+    for version in entries {
+      let code = version.file_name().to_string_lossy().parse::<i64>();
+      if code.is_err() || code.ok() == keep {
+        continue;
       }
+      let version = version.path();
+      let files = fs::read_dir(&version).into_iter().flatten().flatten();
+      let base = files
+        .map(|file| file.path())
+        .find(|file| file.file_stem().is_some_and(|stem| stem == BASE));
+      self.discard(&version)?;
+      gone.extend(base);
     }
-    Ok(())
+    if keep.is_none() {
+      self.discard(&folder)?;
+    }
+    Ok(gone)
   }
 
   /// Delete the copies that an app made of another one, to hand it over. Only
@@ -242,14 +265,19 @@ impl Folders {
     Ok(())
   }
 
-  /// Finish what a crash or a kill cut off: the trash, and copies that were
-  /// not complete.
-  pub fn sweep(&self) {
+  /// Finish what a crash or a kill cut off: the trash, copies that were not
+  /// complete, and data that belongs to no entry. `known` has the ids of all
+  /// entries. Without a library that can be trusted it is `None`, and no data
+  /// goes.
+  pub fn sweep(&self, known: Option<&HashSet<String>>) {
     let trash = self.trash();
     if trash.is_dir()
       && let Err(error) = fs::remove_dir_all(&trash)
     {
       log::warn!("could not empty {}: {error}", trash.display());
+    }
+    if let Some(known) = known {
+      self.discard_strays(known);
     }
     for package in fs::read_dir(self.root.join("apps"))
       .into_iter()
@@ -257,6 +285,28 @@ impl Folders {
       .flatten()
     {
       sweep_dir(&package.path());
+    }
+  }
+}
+
+impl Folders {
+  fn discard_strays(&self, known: &HashSet<String>) {
+    let names = |folder: &Path| -> Vec<String> {
+      let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+      entries
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+    };
+    let profiles = self.root.join("profiles");
+    for package in names(&profiles) {
+      for id in names(&profiles.join(&package)) {
+        if known.contains(&id) || !is_entry_id(&id) {
+          continue;
+        }
+        if let Err(error) = self.discard_data(&package, &id) {
+          log::warn!("could not remove the data of a removed app: {error}");
+        }
+      }
     }
   }
 }
@@ -272,7 +322,7 @@ fn copy_all(files: &[PathBuf], folder: &Path) -> Result<Vec<String>, Failure> {
       .filter(|kind| KINDS.contains(&kind.as_str()))
       .unwrap_or_else(|| "apk".to_string());
     let name = match index {
-      0 => format!("base.{kind}"),
+      0 => format!("{BASE}.{kind}"),
       _ => format!("split-{index}.{kind}"),
     };
     fs::copy(file, folder.join(&name))
@@ -298,6 +348,9 @@ pub fn folder_size(folder: &Path) -> u64 {
 mod tests {
   use super::*;
 
+  const X: &str = "0123456789ab";
+  const Y: &str = "fedcba987654";
+
   fn folders() -> (tempfile::TempDir, Folders) {
     let root = tempfile::tempdir().expect("root");
     let folders = Folders::new(root.path().join("compat"));
@@ -314,7 +367,7 @@ mod tests {
     assert_eq!(names, ["base.apk", "split-1.apk"]);
     let files = folders.files("org.a", 7, &names).expect("files");
     assert_eq!(fs::read_to_string(&files[1]).expect("read"), "two");
-    assert_eq!(folders.size("org.a", 7, "x"), 6);
+    assert_eq!(folders.size("org.a", 7, X), 6);
 
     let names = folders.store("org.a", 7, &[a]).expect("again");
     assert_eq!(names, ["base.apk"]);
@@ -352,32 +405,48 @@ mod tests {
       .join("..")
       .join("keep");
     assert!(folders.discard(&out).is_err());
-    for id in ["", "..", "a/b", "."] {
+    for id in ["", "..", "a/b", ".", "0123456789a/"] {
       assert!(folders.discard_data("org.a", id).is_err(), "{id:?}");
     }
-    assert!(folders.discard_data("..", "x").is_err());
+    assert!(folders.discard_data("..", X).is_err());
     assert!(keep.exists());
   }
 
   #[test]
   fn data_and_old_versions_go_and_the_rest_stays() {
     let (_root, folders) = folders();
-    for id in ["x", "y"] {
+    for id in [X, Y] {
       fs::create_dir_all(folders.profile("org.a", id).join("data")).expect("profile");
     }
     for code in [1, 2, 3] {
       fs::create_dir_all(folders.version("org.a", code)).expect("version");
     }
-    folders.discard_data("org.a", "x").expect("data");
-    assert!(!folders.profile("org.a", "x").exists());
-    assert!(folders.profile("org.a", "y").exists());
-    folders.discard_data("org.a", "x").expect("twice is fine");
+    folders.discard_data("org.a", X).expect("data");
+    assert!(!folders.profile("org.a", X).exists());
+    assert!(folders.profile("org.a", Y).exists());
+    folders.discard_data("org.a", X).expect("twice is fine");
 
-    folders.discard_versions("org.a", Some(2)).expect("old");
+    fs::write(folders.version("org.a", 1).join("base.apks"), "x").expect("base");
+    let gone = folders.discard_versions("org.a", Some(2)).expect("old");
+    assert_eq!(gone, [folders.version("org.a", 1).join("base.apks")]);
     assert!(folders.version("org.a", 2).exists());
     assert!(!folders.version("org.a", 1).exists() && !folders.version("org.a", 3).exists());
     folders.discard_versions("org.a", None).expect("all");
     assert!(!folders.apps("org.a").exists());
+  }
+
+  #[test]
+  fn data_without_an_entry_goes_only_when_the_library_is_known() {
+    let (_root, folders) = folders();
+    for id in [X, Y, "default"] {
+      fs::create_dir_all(folders.profile("org.a", id)).expect("profile");
+    }
+    folders.sweep(None);
+    assert!(folders.profile("org.a", X).exists());
+    folders.sweep(Some(&HashSet::from([Y.to_string()])));
+    assert!(!folders.profile("org.a", X).exists());
+    assert!(folders.profile("org.a", Y).exists());
+    assert!(folders.profile("org.a", "default").exists());
   }
 
   #[cfg(unix)]
@@ -387,10 +456,10 @@ mod tests {
     let keep = root.path().join("keep");
     fs::create_dir_all(&keep).expect("keep");
     fs::write(keep.join("file"), "x").expect("write");
-    let link = folders.profile("org.a", "x");
+    let link = folders.profile("org.a", X);
     fs::create_dir_all(link.parent().expect("parent")).expect("parent");
     std::os::unix::fs::symlink(&keep, &link).expect("link");
-    assert!(folders.discard_data("org.a", "x").is_err());
+    assert!(folders.discard_data("org.a", X).is_err());
     assert!(keep.join("file").exists());
   }
 

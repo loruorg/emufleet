@@ -118,6 +118,15 @@ impl Engine {
     }
   }
 
+  /// Apps can start now.
+  pub(super) async fn is_ready(&self) -> bool {
+    self.programs.find().is_some()
+      && self
+        .platform()
+        .await
+        .is_ok_and(|platform| platform.installed)
+  }
+
   /// The Android files, as BareAPK sees them.
   async fn platform(&self) -> Result<Platform, Failure> {
     if let Some(platform) = lock(&self.setup.platform).clone() {
@@ -199,6 +208,9 @@ impl Engine {
           engine.clear_failures(&platform);
           engine.report(Setup::Done);
           engine.fill_in().await;
+          for package in engine.library.packages() {
+            engine.prepare(&package.package);
+          }
         }
         Err(failure) if failure.kind == FailureKind::Cancelled => engine.report(Setup::Idle),
         Err(failure) => {
@@ -266,6 +278,11 @@ impl Engine {
           Ok(SetupEvent::Verify { done, total }) => progress(Stage::Verify, done, total),
           Ok(SetupEvent::Unpack { done, total }) => progress(Stage::Unpack, done, total),
           Ok(SetupEvent::Prepare | SetupEvent::Waiting) => progress(Stage::Prepare, 0, 0),
+          Ok(SetupEvent::Finished { warning }) => {
+            if let Some(warning) = warning {
+              log::warn!("setup: {warning}");
+            }
+          }
           Ok(SetupEvent::Other) => {}
           Err(error) => log::warn!("a step of setup cannot be read: {error}"),
         },
@@ -304,9 +321,8 @@ impl Engine {
         .is_some_and(|abi| platform.abis.contains(abi)),
       _ => false,
     };
-    match self.library.clear_failures(is_over) {
-      Ok(changed) => changed.iter().for_each(|id| self.tell(id)),
-      Err(failure) => log::warn!("could not clear old failures: {failure}"),
+    for id in self.library.clear_failures(is_over) {
+      self.tell(&id);
     }
   }
 }

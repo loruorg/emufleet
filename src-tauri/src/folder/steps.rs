@@ -135,8 +135,8 @@ impl Worker {
           record.keep(&step.key, Common { computer, android });
         }
         _ => {
-          self.failed(&step.key);
-          self.failed(&step.was);
+          self.changed(&step.key);
+          self.changed(&step.was);
         }
       }
     }
@@ -166,8 +166,8 @@ impl Worker {
           );
         }
         _ => {
-          self.failed(&step.key);
-          self.failed(&step.was);
+          self.changed(&step.key);
+          self.changed(&step.was);
         }
       }
     }
@@ -247,7 +247,8 @@ impl Worker {
           self.later.remove(&copy.key);
           self.unread.remove(&copy.key);
         }
-        _ => self.failed(&copy.key),
+        _ if self.unread.contains_key(&copy.key) => self.failed(&copy.key),
+        _ => self.changed(&copy.key),
       }
     }
     self.commit_now_and_then(record)
@@ -351,7 +352,8 @@ impl Worker {
           self.later.remove(&copy.key);
           self.unread.remove(&copy.key);
         }
-        None => self.failed(&copy.key),
+        None if self.unread.contains_key(&copy.key) => self.failed(&copy.key),
+        None => self.changed(&copy.key),
       }
       self.step(1);
       self.commit_now_and_then(record)?;

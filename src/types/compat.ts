@@ -42,7 +42,14 @@ export type CompatFailureKind =
   | "network"
   | "disk_space"
   | "cancelled"
+  /** The files of the app are gone. */
   | "not_found"
+  /** The folder that the app shares is not there. */
+  | "folder_missing"
+  /** The emulator that the app opens in is not there any more. */
+  | "device_missing"
+  /** The proxy or VPN of the app is gone or does not work. */
+  | "route_missing"
   | "other";
 
 export interface CompatFailure {
@@ -133,6 +140,16 @@ export const COMPAT_SETUP_EVENT = "compat-setup";
 export const COMPAT_APP_EVENT = "compat-app";
 /** Sent with the id of an entry that was removed. */
 export const COMPAT_REMOVED_EVENT = "compat-app-removed";
+/** Sent with a `CompatReport` payload when something failed that no command started. */
+export const COMPAT_PROBLEM_EVENT = "compat-problem";
+
+/** A failure outside of a command, such as a file dropped on the window of an app. */
+export interface CompatReport {
+  /** The app in the library, or null for a file that was not added. */
+  appId: string | null;
+  name: string;
+  failure: CompatFailure;
+}
 
 /** The commands, with their arguments and answers. Each rejects with a `CompatFailure`. */
 export interface CompatCommands {

@@ -96,7 +96,8 @@ shadowsocks = { version = "1.25", default-features = false, features = ["aead-ci
 [target.'cfg(windows)'.dependencies]
 aws-lc-rs = { version = "1.20", default-features = false, features = ["prebuilt-nasm"] }
 
-# The shape and the ground of a device window. The version that tauri uses.
+# The shape and the ground of a device window, and the Wayland permission to
+# bring the window of an app to the front. The version that tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = { version = "0.19", features = ["v3_24"] }
 
