@@ -1300,6 +1300,56 @@
         "summary": "Install the emulator and a system image and make a first device. Returns at once."
       }
     },
+    "/v1/tools/add_computer_app": {
+      "post": {
+        "description": "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version updates the app and keeps its data. outcome is added, updated or exists.",
+        "operationId": "tool_add_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "paths": {
+                    "description": "Absolute host paths of the files of one app.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "paths"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Add app to this computer"
+      }
+    },
     "/v1/tools/add_port_forward": {
       "post": {
         "description": "Forward a TCP port on 127.0.0.1 of this computer to a port on the device. host_port 0 picks a free port; the reply names it.",
@@ -1660,6 +1710,105 @@
           }
         },
         "summary": "Clone device"
+      }
+    },
+    "/v1/tools/close_computer_app": {
+      "post": {
+        "description": "Close an app. It has 3 seconds to save its data. Returns when it is closed.",
+        "operationId": "tool_close_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "app_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Close app on this computer"
+      }
+    },
+    "/v1/tools/control_computer_app": {
+      "post": {
+        "description": "Do one action in an open app. Read the screen: view_tree, find {selector}, wait_for {selector, timeout_ms}, wait_for_idle. Use it: tap {selector}, long_press {selector}, type_text {text, selector}, press_key {key: back, home, enter}, swipe {from: [x, y], to: [x, y]}, scroll {x, y, dx, dy}, tap_at {x, y}, pinch. Send something: open_url {url}, send_intent, set_clipboard {text}, open_shortcut {id}, tap_notification {id}. Change the device: rotate {orientation}, set_locale {locale}, set_location, set_battery, set_permission. Look inside: notifications, shortcuts, logs {level, limit}, info, stats, shell {command}. A selector is text=Save, text~=save, id=save, desc=Back, hint=Search or class=Button, joined with &. Points are pixels of a full-size screenshot. https://bareapk.com/docs/control has all actions.",
+        "operationId": "tool_control_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "description": "Name of the action, such as tap.",
+                    "type": "string"
+                  },
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  },
+                  "arguments": {
+                    "description": "Arguments of the action, such as {\"selector\": \"text=Save\"}.",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "app_id",
+                  "action"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Control app on this computer"
       }
     },
     "/v1/tools/create_device": {
@@ -2060,6 +2209,51 @@
           }
         },
         "summary": "Delete snapshot"
+      }
+    },
+    "/v1/tools/duplicate_computer_app": {
+      "post": {
+        "description": "Make a second entry of an app with data of its own, for a second account. Both can be open at the same time. Returns the new app.",
+        "operationId": "tool_duplicate_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "app_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Duplicate app on this computer"
       }
     },
     "/v1/tools/get_device": {
@@ -2535,6 +2729,44 @@
         "summary": "List apps"
       }
     },
+    "/v1/tools/list_computer_apps": {
+      "post": {
+        "description": "List the Android apps that run as programs of this computer, without an emulator: id, name, package, version, state, options and the last failure. ready is false until set_up_computer_apps has run. list_apps lists the packages on an emulator instead.",
+        "operationId": "tool_list_computer_apps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "List apps on this computer"
+      }
+    },
     "/v1/tools/list_device_profiles": {
       "post": {
         "description": "List the hardware profiles a device can be created from.",
@@ -2970,6 +3202,51 @@
         "summary": "Macro status"
       }
     },
+    "/v1/tools/open_computer_app": {
+      "post": {
+        "description": "Open an app in a window of this computer, or bring its window to the front. Returns when the app is on the screen, or fails with the reason.",
+        "operationId": "tool_open_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "app_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Open app on this computer"
+      }
+    },
     "/v1/tools/open_url": {
       "post": {
         "description": "Open a URL or a deep link in a running device, as a tap on the link would: an android.intent.action.VIEW intent. Fails when no app on the device opens it.",
@@ -3281,6 +3558,51 @@
           }
         },
         "summary": "Push file"
+      }
+    },
+    "/v1/tools/remove_computer_app": {
+      "post": {
+        "description": "Remove an app from EmuFleet and delete all its data. This cannot be undone. Other entries of the same app stay.",
+        "operationId": "tool_remove_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "app_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Remove app from this computer"
       }
     },
     "/v1/tools/restart_device": {
@@ -3667,6 +3989,74 @@
         "summary": "Take screenshot"
       }
     },
+    "/v1/tools/screenshot_computer_app": {
+      "post": {
+        "description": "Take a picture of an open app. For an agent, max_width 720 and format jpeg make a much smaller reply.",
+        "operationId": "tool_screenshot_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  },
+                  "format": {
+                    "description": "Default png.",
+                    "enum": [
+                      "png",
+                      "jpeg"
+                    ],
+                    "type": "string"
+                  },
+                  "max_width": {
+                    "description": "Scale the picture down to this width in pixels.",
+                    "minimum": 64,
+                    "type": "integer"
+                  },
+                  "quality": {
+                    "description": "JPEG quality. Default 80.",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "save": {
+                    "description": "Also save the full-size PNG in the EmuFleet folder of Pictures. Default false.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "app_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Take screenshot of app on this computer"
+      }
+    },
     "/v1/tools/set_eco_mode": {
       "post": {
         "description": "Turn eco mode on or off. With eco mode on, a running device that no EmuFleet window shows gets a low process priority after 5 seconds, and its normal priority back when a window shows it.",
@@ -3947,6 +4337,55 @@
           }
         },
         "summary": "Set sensor"
+      }
+    },
+    "/v1/tools/set_up_computer_apps": {
+      "post": {
+        "description": "Download what Android apps need to run on this computer, about 700 MB from Google, once. Returns at once. Call list_computer_apps until ready is true. An app that failed with missing_abi needs one more download: pass its abi.",
+        "operationId": "tool_set_up_computer_apps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "abi": {
+                    "description": "A processor type, such as x86_64, that an app needs.",
+                    "type": "string"
+                  },
+                  "accept_license": {
+                    "description": "true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "accept_license"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Set up apps on this computer"
       }
     },
     "/v1/tools/shake_device": {
@@ -4566,6 +5005,99 @@
           }
         },
         "summary": "Uninstall app"
+      }
+    },
+    "/v1/tools/update_computer_app": {
+      "post": {
+        "description": "Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
+        "operationId": "tool_update_computer_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "App id from list_computer_apps, or the app's exact name or package name when only one app has it.",
+                    "type": "string"
+                  },
+                  "device_id": {
+                    "description": "Open the app on this emulator, by its id from list_devices or its name. null opens it on this computer.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "folder": {
+                    "description": "Absolute path of a folder of this computer. The app sees it as /sdcard/Computer. null shares none.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "microphone": {
+                    "description": "Let the app hear the microphone of this computer.",
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "description": "A name to show. An empty one brings the app's own name back.",
+                    "type": "string"
+                  },
+                  "notifications": {
+                    "description": "Show the app's notifications as notifications of this computer.",
+                    "type": "boolean"
+                  },
+                  "online": {
+                    "description": "false takes the app off the network.",
+                    "type": "boolean"
+                  },
+                  "route_id": {
+                    "description": "Send the app's traffic through this route from list_routes. null sends it direct.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sound": {
+                    "type": "boolean"
+                  },
+                  "theme": {
+                    "enum": [
+                      "system",
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "app_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "Success."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error."
+          }
+        },
+        "summary": "Change app on this computer"
       }
     },
     "/v1/tools/wait_for_boot": {

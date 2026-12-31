@@ -1,5 +1,6 @@
 "use client";
 
+import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { openSetup } from "@/components/onboarding/store";
 import { askConfirm } from "@/components/shell/confirm";
 import { isFailure, nameOfFile } from "@/hooks/compat-model";
@@ -10,6 +11,7 @@ import {
   planApps,
   readCompatStatus,
   removeApp,
+  renameApp,
   reportProblem,
   setAppOptions,
 } from "@/hooks/use-compat";
@@ -79,6 +81,25 @@ export async function changeOptions(
   }
 }
 
+let choosing = false;
+
+/**
+ * Ask for the files of apps. The dialog of a busy system comes late, and a
+ * second press meanwhile must not open another one.
+ */
+export async function chooseApps(): Promise<string[]> {
+  if (choosing) return [];
+  choosing = true;
+  try {
+    return await chooseApks(i18n.t("compat.add.choose"));
+  } catch (cause) {
+    showErrorToast(i18n.t("compat.add.noDialog"), messageOf(cause));
+    return [];
+  } finally {
+    choosing = false;
+  }
+}
+
 /** Add the files of one drop or one file dialog: each app gets a place. */
 export async function addFiles(paths: string[]): Promise<void> {
   if (paths.length === 0) return;
@@ -143,6 +164,17 @@ export async function askRemove(app: CompatApp): Promise<boolean> {
       messageOf(cause),
     );
     return false;
+  }
+}
+
+export async function changeName(app: CompatApp, name: string): Promise<void> {
+  try {
+    await renameApp(app.id, name);
+  } catch (cause) {
+    showErrorToast(
+      i18n.t("compat.rename.failed", { name: app.name }),
+      messageOf(cause),
+    );
   }
 }
 

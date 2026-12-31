@@ -16,6 +16,21 @@ use std::fmt::Write as _;
 /// The tools by subject, in the order of `docs/mcp.md`.
 const AREAS: &[(&str, &[&str])] = &[
   (
+    "Android apps on this computer",
+    &[
+      "list_computer_apps",
+      "set_up_computer_apps",
+      "add_computer_app",
+      "open_computer_app",
+      "control_computer_app",
+      "screenshot_computer_app",
+      "update_computer_app",
+      "duplicate_computer_app",
+      "close_computer_app",
+      "remove_computer_app",
+    ],
+  ),
+  (
     "Devices",
     &[
       "list_devices",
@@ -118,7 +133,7 @@ const ENUM_SHOWN: usize = 8;
 const INTRO: &str = "\
 # Tool reference
 
-EmuFleet has 60 tools. An MCP client calls one with `tools/call`, and a script
+EmuFleet has 70 tools. An MCP client calls one with `tools/call`, and a script
 calls the same one with `POST /v1/tools/{name}` and the arguments as JSON:
 
 ```sh

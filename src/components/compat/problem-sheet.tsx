@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import {
   addFiles,
   askRemove,
+  chooseApps,
   launchApp,
   openOnDevice,
 } from "@/components/compat/actions";
@@ -14,7 +15,6 @@ import { AppIcon } from "@/components/compat/app-icon";
 import { problemBody, problemTitle } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
 import { STEP_SCREEN } from "@/components/create/flow";
-import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { openSetup } from "@/components/onboarding/store";
 import { Pill, Row } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
@@ -61,7 +61,7 @@ export function ProblemSheet() {
 
 function Problem({ problem }: { problem: CompatProblem }) {
   const { t } = useTranslation();
-  const { openDevice, show } = useShell();
+  const { openDevice, show, sdk } = useShell();
   const app = useCompatApp(problem.appId);
   const devices = useDevices();
   const [picking, setPicking] = useState(false);
@@ -89,7 +89,8 @@ function Problem({ problem }: { problem: CompatProblem }) {
     }
     done();
     if (devices.length === 1) void openOnDevice(app, devices[0].id, openDevice);
-    else show("create", STEP_SCREEN.form);
+    else if (sdk?.ready) show("create", STEP_SCREEN.form);
+    else openSetup({ for: "emulator" });
   };
   const emulator = (tone: "solid" | "soft") => (
     <Pill
@@ -143,7 +144,7 @@ function Problem({ problem }: { problem: CompatProblem }) {
             size="lg"
             className="w-full"
             onClick={async () => {
-              const paths = await chooseApks(t("compat.add.choose"));
+              const paths = await chooseApps();
               if (paths.length === 0) return;
               done();
               await addFiles(paths);

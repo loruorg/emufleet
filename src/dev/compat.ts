@@ -41,8 +41,8 @@ type Args = Record<string, unknown> | undefined;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const HOUR = 3_600_000;
-const DOWNLOAD_BYTES = 268_000_000;
-const INSTALLED_BYTES = 940_000_000;
+const DOWNLOAD_BYTES = 739_000_000;
+const INSTALLED_BYTES = 230_000_000;
 
 const OPTIONS: CompatOptions = {
   target: { kind: "computer" },
@@ -234,7 +234,7 @@ export function compatHandlers(
     const live = () => run === mine;
     const total = abi ? 46_000_000 : DOWNLOAD_BYTES;
     if (diskFull)
-      return fail("disk_space", "Setup needs 1.2 GB and this disk has 310 MB.");
+      return fail("disk_space", "Setup needs 2 GB and this disk has 310 MB.");
     await sendSetup({
       state: "running",
       stage: "program",
@@ -419,6 +419,7 @@ export function compatHandlers(
     },
     compat_rename: async (args) => {
       const app = find(args);
+      await sleep(250);
       app.name = String(args?.name).trim();
       await send(app);
       return structuredClone(app);
@@ -426,6 +427,7 @@ export function compatHandlers(
     compat_set_options: async (args) => {
       const app = find(args);
       const next = args?.options as CompatOptions;
+      await sleep(250);
       if (next.folder && /missing/i.test(next.folder))
         throw failure("not_found", "This folder does not exist.");
       const waits =

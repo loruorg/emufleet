@@ -120,10 +120,9 @@ export const AppTile = memo(function AppTile({
               state: t(`compat.state.${phase}`),
             })
       }
-      aria-haspopup="menu"
       onFocus={() => onFocus(app.id)}
       onClick={() => {
-        if (!swallow()) onOpen(app);
+        if (!swallow() && !busy) onOpen(app);
       }}
       onContextMenu={(event) => {
         event.preventDefault();

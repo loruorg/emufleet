@@ -25,6 +25,7 @@
       "refused_one": "{{name}} is not an Android app",
       "refused_other": "{{count}} files are not Android apps",
       "unread": "The files could not be read",
+      "noDialog": "The file dialog did not open",
       "linkFailed": "The browser did not open"
     },
     "drop": {

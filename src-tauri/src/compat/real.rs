@@ -1,0 +1,350 @@
+//! The engine with the real BareAPK and real apps, on a computer with a
+//! display. By hand:
+//!
+//! ```sh
+//! EMUFLEET_TEST_BAREAPK=/path/bareapk EMUFLEET_TEST_ANDROID=/path/android-34 \
+//! EMUFLEET_TEST_APPS=/folder/with/apks EMUFLEET_TEST_OUT=/tmp/out \
+//!   xvfb-run -a cargo test --lib compat::real -- --ignored --nocapture
+//! ```
+//!
+//! No app gets a network. `EMUFLEET_TEST_OUT` gets a picture of each app.
+
+use super::apk;
+use super::engine::Engine;
+use super::files::Folders;
+use super::model::{App, AppState, Failure, FailureKind, Network, Options, Outcome};
+use super::program::{Program, Programs};
+use futures_util::StreamExt;
+use futures_util::future::{join_all, try_join_all};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Apps that are tested at the same time.
+const LANES: usize = 5;
+const MARK: &str = "files/emufleet-mark";
+
+fn folder(name: &str) -> PathBuf {
+  std::env::var_os(name).map_or_else(|| panic!("set {name}"), PathBuf::from)
+}
+
+fn apks() -> Vec<PathBuf> {
+  let mut all: Vec<PathBuf> = std::fs::read_dir(folder("EMUFLEET_TEST_APPS"))
+    .expect("apps")
+    .flatten()
+    .map(|entry| entry.path())
+    .filter(|path| path.extension().is_some_and(|kind| kind == "apk"))
+    .collect();
+  all.sort();
+  all
+}
+
+/// An engine with an empty library and the Android files in place.
+fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
+  let out = folder("EMUFLEET_TEST_OUT").join(name);
+  let _ = std::fs::remove_dir_all(&out);
+  let root = out.join("compat");
+  std::fs::create_dir_all(root.join("platforms")).expect("folder");
+  std::os::unix::fs::symlink(
+    folder("EMUFLEET_TEST_ANDROID"),
+    root.join("platforms").join("android-34"),
+  )
+  .expect("link");
+  let program = Program {
+    path: folder("EMUFLEET_TEST_BAREAPK"),
+    arguments: Vec::new(),
+  };
+  (
+    Engine::new(Folders::new(root), Programs::Fixed(program)),
+    out,
+  )
+}
+
+fn said(what: &str) -> impl FnOnce(Failure) -> String + '_ {
+  move |failure| {
+    format!(
+      "{what}: {failure} {}",
+      failure.detail.clone().unwrap_or_default()
+    )
+  }
+}
+
+fn check(is_true: bool, what: &str) -> Result<(), String> {
+  is_true.then_some(()).ok_or_else(|| what.to_string())
+}
+
+async fn shell(engine: &Engine, app: &App, command: &str) -> Result<String, String> {
+  let answer = engine
+    .act(&app.id, "shell", json!({ "command": command }))
+    .await
+    .map_err(said("shell"))?;
+  Ok(match answer {
+    Value::String(text) => text,
+    other => other.to_string(),
+  })
+}
+
+async fn add_offline(engine: &Arc<Engine>, file: &Path) -> Result<App, String> {
+  let added = engine
+    .add(vec![file.to_path_buf()])
+    .await
+    .map_err(said("add"))?;
+  let options = Options {
+    network: Network::Off,
+    ..added.app.options
+  };
+  engine
+    .set_options(&added.app.id, options)
+    .await
+    .map_err(said("options"))
+}
+
+async fn picture(engine: &Engine, app: &App, to: &Path) -> Result<(), String> {
+  // Some apps never stop drawing.
+  let quiet = json!({ "quiet_ms": 400, "timeout_ms": 6000 });
+  let _ = engine.act(&app.id, "wait_for_idle", quiet).await;
+  let png = engine.picture(&app.id).await.map_err(said("picture"))?;
+  std::fs::write(to, png).map_err(|error| error.to_string())
+}
+
+/// Everything a person does with one app.
+async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<String, String> {
+  let began = Instant::now();
+  let own = apk::read(&[file.to_path_buf()]).map_err(said("own reader"))?;
+  let app = add_offline(engine, file).await?;
+  check(
+    own.package == app.package && own.version_code == app.version_code,
+    &format!("the own reader says {own:?}, BareAPK {app:?}"),
+  )?;
+  let names = if own.label == app.name && own.version == app.version {
+    String::new()
+  } else {
+    format!(
+      " [{} {} / {} {}]",
+      own.label, own.version, app.name, app.version
+    )
+  };
+
+  let opening = Instant::now();
+  engine.open(&app.id).await.map_err(said("open"))?;
+  let opened = opening.elapsed();
+  check(
+    engine.app(&app.id).map_err(said("app"))?.state == AppState::Running,
+    "not running",
+  )?;
+  picture(engine, &app, &out.join(format!("{}.png", app.package))).await?;
+  let data = format!("/data/data/{}", app.package);
+  let mark = format!("mkdir -p {data}/files; echo kept > {data}/{MARK}; cat {data}/{MARK}");
+  let wrote = shell(engine, &app, &mark).await?;
+  check(wrote.contains("kept"), &format!("no mark: {wrote}"))?;
+  let closing = Instant::now();
+  engine.close(&app.id).await.map_err(said("close"))?;
+  let closed = closing.elapsed();
+  let after = engine.app(&app.id).map_err(said("app"))?;
+  check(after.state == AppState::Stopped, "not stopped")?;
+  check(
+    after.failure.is_none(),
+    &format!("a failure after a close: {:?}", after.failure),
+  )?;
+
+  engine.open(&app.id).await.map_err(said("open again"))?;
+  let kept = shell(engine, &app, &format!("cat {data}/{MARK}")).await?;
+  check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
+
+  // A second copy beside the first, with data of its own.
+  let copy = engine.duplicate(&app.id).map_err(said("duplicate"))?;
+  engine.open(&copy.id).await.map_err(said("open the copy"))?;
+  let empty = shell(engine, &copy, &format!("cat {data}/{MARK}")).await?;
+  check(
+    !empty.contains("kept"),
+    "the copy sees the data of the first",
+  )?;
+  check(
+    engine.app(&app.id).map_err(said("app"))?.state == AppState::Running,
+    "the first one ended when the copy opened",
+  )?;
+  let root = out.join("compat");
+  engine
+    .remove(&copy.id)
+    .await
+    .map_err(said("remove the copy"))?;
+  check(
+    engine.app(&app.id).is_ok(),
+    "the first one went with its copy",
+  )?;
+  engine.remove(&app.id).await.map_err(said("remove"))?;
+  for area in ["apps", "profiles"] {
+    check(
+      !root.join(area).join(&app.package).exists(),
+      &format!("{area} stay"),
+    )?;
+  }
+  Ok(format!(
+    "open {:>5} ms, close {:>4} ms, all {:>4.1} s{names}",
+    opened.as_millis(),
+    closed.as_millis(),
+    began.elapsed().as_secs_f32()
+  ))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, apps and a display"]
+async fn every_app_can_be_added_opened_kept_doubled_and_removed() {
+  let (engine, out) = engine("every");
+  let files = apks();
+  let results: Vec<(String, Result<String, String>)> = futures_util::stream::iter(&files)
+    .map(|file| {
+      let (engine, out) = (engine.clone(), out.clone());
+      async move { (apk::file_name(file), live_with(&engine, &out, file).await) }
+    })
+    .buffer_unordered(LANES)
+    .collect()
+    .await;
+  let mut faults = 0;
+  for (name, result) in &results {
+    match result {
+      Ok(good) => println!("ok    {name}: {good}"),
+      Err(bad) => {
+        faults += 1;
+        println!(
+          "FAULT {name}: {}",
+          bad.chars().take(1500).collect::<String>()
+        );
+      }
+    }
+  }
+  println!(
+    "{} apps, {faults} faults, pictures in {}",
+    results.len(),
+    out.display()
+  );
+  let library = engine.apps().await.expect("apps");
+  engine.shut_down();
+  assert_eq!(faults, 0);
+  assert_eq!(library, []);
+}
+
+/// Sessions that were started from this folder and still run.
+fn sessions() -> usize {
+  let here = std::env::current_dir().ok();
+  std::fs::read_dir("/proc")
+    .expect("proc")
+    .flatten()
+    .filter(|entry| {
+      let command = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+      let is_session = command
+        .split(|byte| *byte == 0)
+        .any(|part| part == b"session");
+      is_session && std::fs::read_link(entry.path().join("cwd")).ok() == here
+    })
+    .count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, apps and a display"]
+async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
+  let (engine, out) = engine("eight");
+  let files: Vec<PathBuf> = apks().into_iter().skip(8).take(8).collect();
+  let mut apps = Vec::new();
+  for file in &files {
+    apps.push(add_offline(&engine, file).await.expect("add"));
+  }
+  let open_all = || try_join_all(apps.iter().map(|app| engine.open(&app.id)));
+  let began = Instant::now();
+  open_all().await.expect("open eight");
+  println!("eight apps are open after {:?}", began.elapsed());
+  assert_eq!(engine.open_count(), 8);
+  for result in join_all(apps.iter().map(|app| {
+    let to = out.join(format!("{}.png", app.package));
+    let engine = engine.clone();
+    async move { picture(&engine, app, &to).await }
+  }))
+  .await
+  {
+    result.expect("picture");
+  }
+  let before = sessions();
+  assert!(before >= 8, "{before} sessions");
+
+  engine.kill_driver();
+  let deadline = Instant::now() + Duration::from_secs(10);
+  while engine.open_count() > 0 {
+    assert!(
+      Instant::now() < deadline,
+      "{} apps still count as open",
+      engine.open_count()
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+  for app in &apps {
+    let app = engine.app(&app.id).expect("app");
+    assert_eq!(app.state, AppState::Stopped);
+    assert_eq!(app.failure.expect("failure").kind, FailureKind::Other);
+  }
+  while sessions() + 8 > before {
+    assert!(
+      Instant::now() < deadline,
+      "{} sessions outlive the driver",
+      sessions()
+    );
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
+
+  open_all().await.expect("open eight again");
+  assert!(
+    apps
+      .iter()
+      .all(|app| engine.app(&app.id).is_ok_and(|app| app.failure.is_none()))
+  );
+  let began = Instant::now();
+  let quitter = engine.clone();
+  tokio::task::spawn_blocking(move || quitter.shut_down())
+    .await
+    .expect("quit");
+  println!("eight apps are closed after {:?}", began.elapsed());
+  assert!(began.elapsed() < Duration::from_secs(6));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, apps and a display"]
+async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
+  let (engine, out) = engine("bad");
+  let text = out.join("letter.apk");
+  std::fs::write(&text, "Dear all").expect("write");
+  let refused = engine.add(vec![text]).await.expect_err("text");
+  println!("no APK: {refused}");
+  assert_eq!(refused.kind, FailureKind::NotAnApp);
+
+  let file = apks()
+    .into_iter()
+    .find(|file| apk::file_name(file).contains("circuittraining"))
+    .expect("app");
+  let bytes = std::fs::read(&file).expect("read");
+  let archive = apk::testing::zip(
+    &out.join("training.apks"),
+    &[("toc.pb", b"x"), ("splits/base-master.apk", &bytes)],
+  );
+  let app = add_offline(&engine, &archive).await.expect("archive");
+  engine.open(&app.id).await.expect("open the archive");
+  picture(&engine, &app, &out.join("archive.png"))
+    .await
+    .expect("picture");
+  let same = engine.add(vec![file]).await.expect("the plain APK");
+  assert_eq!(same.outcome, Outcome::Exists);
+
+  let crash = format!("am crash {}", app.package);
+  println!("am crash: {:?}", shell(&engine, &app, &crash).await);
+  let deadline = Instant::now() + Duration::from_secs(10);
+  while engine.app(&app.id).expect("app").state != AppState::Stopped {
+    assert!(Instant::now() < deadline, "the app goes on after a crash");
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+  let failure = engine.app(&app.id).expect("app").failure.expect("failure");
+  println!("a crash: {failure:?}");
+  assert_eq!(failure.kind, FailureKind::Crashed);
+  assert!(failure.detail.is_some());
+  engine.open(&app.id).await.expect("open after a crash");
+  assert_eq!(engine.app(&app.id).expect("app").failure, None);
+  engine.shut_down();
+}

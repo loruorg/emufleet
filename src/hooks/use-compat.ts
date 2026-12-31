@@ -35,10 +35,10 @@ import {
  */
 
 /** A tap that waits for the first event of the backend. */
-export type CompatIntent = "open" | "close";
+type CompatIntent = "open" | "close";
 
 /** A file that is being added: it has a place in the grid before its name. */
-export interface CompatArrival {
+interface CompatArrival {
   key: number;
   name: string;
 }
@@ -111,6 +111,8 @@ function call<K extends keyof CompatCommands>(
  * ---------------------------------------------------------------------- */
 
 let started = false;
+/** Gone from the screen, while the backend still closes and deletes them. */
+const leaving = new Set<string>();
 /** Ids with an event since the running read began. */
 let touched = new Set<string>();
 
@@ -138,7 +140,58 @@ function start() {
   });
 }
 
-function receive(app: CompatApp) {
+/**
+ * What the user changed and the backend has not saved yet. It lies over what
+ * the backend says, so an older answer never takes a newer choice back.
+ */
+interface Draft {
+  change: Partial<Pick<CompatApp, "name" | "options">>;
+  /** Writes on their way. They go one after the other. */
+  writes: number;
+  last: Promise<unknown>;
+}
+
+const drafts = new Map<string, Draft>();
+
+function drafted(app: CompatApp): CompatApp {
+  const draft = drafts.get(app.id);
+  return draft ? { ...app, ...draft.change } : app;
+}
+
+async function write(
+  id: string,
+  change: Draft["change"],
+  send: () => Promise<CompatApp>,
+): Promise<void> {
+  const app = state.apps.find((entry) => entry.id === id);
+  if (!app) return;
+  const draft: Draft = drafts.get(id) ?? {
+    change: {},
+    writes: 0,
+    last: Promise.resolve(),
+  };
+  drafts.set(id, draft);
+  draft.change = { ...draft.change, ...change };
+  draft.writes += 1;
+  set({ apps: putApp(state.apps, drafted(app)) });
+  const answer = draft.last.then(send);
+  draft.last = answer.catch(() => null);
+  try {
+    const saved = await answer;
+    draft.writes -= 1;
+    if (draft.writes === 0) drafts.delete(id);
+    receive(saved);
+  } catch (cause) {
+    // Refused: show what the backend has.
+    drafts.delete(id);
+    await reloadCompat();
+    throw asFailure(cause);
+  }
+}
+
+function receive(given: CompatApp) {
+  if (leaving.has(given.id)) return;
+  const app = drafted(given);
   touched.add(app.id);
   const previous = state.apps.find((entry) => entry.id === app.id);
   const failure = newFailure(previous, app);
@@ -157,7 +210,13 @@ export async function reloadCompat(): Promise<void> {
   try {
     const read = await call("compat_apps");
     set({
-      apps: mergeApps(state.apps, Array.isArray(read) ? read : [], touched),
+      apps: mergeApps(
+        state.apps,
+        (Array.isArray(read) ? read : [])
+          .filter((app) => !leaving.has(app.id))
+          .map(drafted),
+        touched,
+      ),
       loading: false,
       error: null,
     });
@@ -166,7 +225,7 @@ export async function reloadCompat(): Promise<void> {
   }
 }
 
-export async function reloadCompatStatus(): Promise<void> {
+async function reloadCompatStatus(): Promise<void> {
   try {
     set({ status: (await call("compat_status")) ?? null });
   } catch (cause) {
@@ -216,23 +275,31 @@ export async function cancelCompatSetup(): Promise<void> {
 
 let arrivalSerial = 0;
 
-/** Add the files of one app. Its place in the grid shows at once. */
+/** Hold a place in the grid while `work` brings the app for it. */
+async function arrive<T>(name: string, work: () => Promise<T>): Promise<T> {
+  arrivalSerial += 1;
+  const key = arrivalSerial;
+  set({ arrivals: [...state.arrivals, { key, name }] });
+  try {
+    return await work();
+  } finally {
+    set({ arrivals: state.arrivals.filter((entry) => entry.key !== key) });
+  }
+}
+
+/** Add the files of one app. */
 export async function addApps(
   paths: string[],
 ): Promise<CompatAdded | CompatFailure> {
-  arrivalSerial += 1;
-  const key = arrivalSerial;
-  const name = nameOfFile(paths[0] ?? "");
-  set({ arrivals: [...state.arrivals, { key, name }] });
   try {
-    const added = await call("compat_add", { paths });
-    touched.add(added.app.id);
-    set({ apps: putApp(state.apps, added.app), landed: added.app.id });
-    return added;
+    return await arrive(nameOfFile(paths[0] ?? ""), async () => {
+      const added = await call("compat_add", { paths });
+      touched.add(added.app.id);
+      set({ apps: putApp(state.apps, added.app), landed: added.app.id });
+      return added;
+    });
   } catch (cause) {
     return asFailure(cause);
-  } finally {
-    set({ arrivals: state.arrivals.filter((entry) => entry.key !== key) });
   }
 }
 
@@ -342,61 +409,52 @@ export async function closeAllApps(): Promise<void> {
   );
 }
 
-/** Rejects with a `CompatFailure`. */
+/**
+ * Remove an app. Its icon goes at once and comes back when the backend
+ * refuses. Rejects with a `CompatFailure`.
+ */
 export async function removeApp(id: string): Promise<void> {
+  leaving.add(id);
+  touched.add(id);
+  forgetProblem(id);
+  set({ apps: dropApp(state.apps, id) });
   try {
     await call("compat_remove", { id });
   } catch (cause) {
+    leaving.delete(id);
+    await reloadCompat();
     throw asFailure(cause);
   }
-  touched.add(id);
-  set({ apps: dropApp(state.apps, id) });
 }
 
 /** Rejects with a `CompatFailure`. */
-export async function copyApp(id: string): Promise<CompatApp> {
-  try {
+export async function copyApp(id: string): Promise<void> {
+  const name = state.apps.find((app) => app.id === id)?.name ?? "";
+  await arrive(name, async () => {
     const app = await call("compat_duplicate", { id });
     touched.add(app.id);
     set({ apps: putApp(state.apps, app), landed: app.id });
-    return app;
-  } catch (cause) {
+  }).catch((cause) => {
     throw asFailure(cause);
-  }
+  });
 }
 
-/** Rejects with a `CompatFailure`. */
-export async function renameApp(id: string, name: string): Promise<void> {
-  try {
-    receive(await call("compat_rename", { id, name }));
-  } catch (cause) {
-    throw asFailure(cause);
-  }
+/** The new name shows at once. Rejects with a `CompatFailure`. */
+export function renameApp(id: string, name: string): Promise<void> {
+  return write(id, { name }, () => call("compat_rename", { id, name }));
 }
 
-/**
- * Change some options of an app. The screen shows the new value at once and
- * goes back when the backend refuses it. Rejects with a `CompatFailure`.
- */
+/** The new values show at once. Rejects with a `CompatFailure`. */
 export async function setAppOptions(
   id: string,
   change: Partial<CompatOptions>,
 ): Promise<void> {
-  const before = state.apps.find((app) => app.id === id);
-  if (!before) return;
-  const options = { ...before.options, ...change };
-  set({ apps: putApp(state.apps, { ...before, options }) });
-  try {
-    receive(await call("compat_set_options", { id, options }));
-  } catch (cause) {
-    const now = state.apps.find((app) => app.id === id);
-    if (now) {
-      set({
-        apps: putApp(state.apps, { ...now, options: before.options }),
-      });
-    }
-    throw asFailure(cause);
-  }
+  const app = state.apps.find((entry) => entry.id === id);
+  if (!app) return;
+  const options = { ...app.options, ...change };
+  await write(id, { options }, () =>
+    call("compat_set_options", { id, options }),
+  );
 }
 
 /* -------------------------------------------------------------------------

@@ -48,6 +48,9 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "7"
 
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
+# The program that runs Android apps comes as a .tar.gz.
+flate2 = "1.1"
+tar = { version = "0.4", default-features = false }
 quick-xml = { version = "0.42", features = ["serialize"] }
 sha1 = "0.11"
 sha2 = "0.11"
