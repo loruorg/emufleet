@@ -94,6 +94,10 @@ impl Engine {
     if self.host.set(host).is_err() {
       return;
     }
+    // A person has asked for it before the last quit.
+    if self.library.wish().is_some() && program::obstacle().is_none() {
+      self.go_on(None);
+    }
     let engine = self.clone();
     tauri::async_runtime::spawn(async move {
       let folders = engine.folders.clone();
@@ -102,6 +106,11 @@ impl Engine {
       }
       engine.finish_removals().await;
       engine.update_program().await;
+      // The work does both at its end.
+      if engine.library.wish().is_none() {
+        engine.fill_in().await;
+        engine.prepare_all().await;
+      }
     });
   }
 
@@ -135,6 +144,7 @@ impl Engine {
         && runs_with
           .is_some_and(|with| with.options != entry.options || with.build != package.build()),
       state,
+      setting_up: self.is_setting_up(found),
       options: entry.options.clone(),
       size_bytes: lock(&self.sizes).get(&entry.id).copied(),
       failure: entry.failure.clone(),
@@ -171,9 +181,20 @@ impl Engine {
     lock(&self.icons).retain(|(known, _), _| known != package);
   }
 
-  /// Tell the windows about one entry.
+  /// Tell the windows about one entry. One word at a time, so the last one
+  /// that they hear is the newest.
   pub(super) fn tell(&self, id: &str) {
-    if let (Some(host), Ok(app)) = (self.host(), self.app(id)) {
+    let mut told = lock(&self.setup.told);
+    let Ok(app) = self.app(id) else {
+      told.remove(id);
+      return;
+    };
+    if app.setting_up {
+      told.insert(id.to_string());
+    } else {
+      told.remove(id);
+    }
+    if let Some(host) = self.host() {
       host.tell(Change::App(Box::new(app)));
     }
   }
@@ -379,8 +400,11 @@ impl Engine {
   }
 
   /// The quit did not happen: apps can open again.
-  pub fn stay(&self) {
+  pub fn stay(self: &Arc<Self>) {
     self.quitting.store(false, Ordering::SeqCst);
+    if self.library.wish().is_some() {
+      self.go_on(None);
+    }
   }
 
   #[cfg(test)]
@@ -402,7 +426,7 @@ fn adopt(library: &Library, folders: &Folders) {
       }
     };
     let name = package.package.clone();
-    if let Err(failure) = library.put(package) {
+    if let Err(failure) = library.put(package, false) {
       log::warn!("{name} did not come back into the list: {failure}");
     }
   }
@@ -436,5 +460,8 @@ fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> 
     signers: None,
     prepared: false,
     on_devices: BTreeMap::new(),
+    abis: None,
+    // Nobody knows any more who has added it.
+    waits_for_open: true,
   })
 }

@@ -15,15 +15,22 @@ use tokio::sync::MutexGuard;
 impl Engine {
   /// Add an app from its files. A newer version, or another build of the same
   /// one, updates every entry.
-  pub async fn add(self: &Arc<Self>, paths: Vec<PathBuf>) -> Result<Added, Failure> {
+  ///
+  /// With `set_up`, a person added it where Google's license shows: what the
+  /// app needs comes at once, and its first start is prepared.
+  pub async fn add(self: &Arc<Self>, paths: Vec<PathBuf>, set_up: bool) -> Result<Added, Failure> {
     // The caller can go away. A copy that has begun is finished.
     let engine = self.clone();
-    tauri::async_runtime::spawn(async move { engine.take_in(paths).await })
+    tauri::async_runtime::spawn(async move { engine.take_in(paths, set_up).await })
       .await
       .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
   }
 
-  pub(super) async fn take_in(self: &Arc<Self>, files: Vec<PathBuf>) -> Result<Added, Failure> {
+  pub(super) async fn take_in(
+    self: &Arc<Self>,
+    files: Vec<PathBuf>,
+    set_up: bool,
+  ) -> Result<Added, Failure> {
     if files.is_empty() {
       return Err(Failure::not_found("Choose an Android app."));
     }
@@ -45,6 +52,9 @@ impl Engine {
         )));
       }
       if facts.version_code == known.version_code && self.has_all(known, &files).await? {
+        if set_up {
+          self.want(known).await?;
+        }
         return self.added(&facts.package, Outcome::Exists);
       }
       self.check_maker(known, &facts).await?;
@@ -66,13 +76,17 @@ impl Engine {
       signers: facts.maker.map(|maker| maker.signers),
       prepared: false,
       on_devices: BTreeMap::new(),
+      abis: facts.abis,
+      waits_for_open: !set_up,
       copies: if is_new {
         vec![Entry::new(new_entry_id(), Options::default())]
       } else {
         Vec::new()
       },
     };
-    if let Err(failure) = self.save(move |library| library.put(next)).await {
+    let wants_setup = set_up && self.lacks_something(next.machine_code()).await;
+    let put = self.save(move |library| library.put(next, wants_setup));
+    if let Err(failure) = put.await {
       let files = self.folders.clone();
       let name = package.clone();
       if let Err(error) | Ok(Err(error)) = blocking(move || files.discard_build(&name, build)).await
@@ -80,6 +94,9 @@ impl Engine {
         log::warn!("could not remove files that nobody needs: {error}");
       }
       return Err(failure);
+    }
+    if wants_setup {
+      self.go_on(None);
     }
     self.forget_icon(&package);
     for entry in self
@@ -95,6 +112,9 @@ impl Engine {
       None => self.tell_all(&package),
     }
     self.discard_old_builds(&package, &adding).await;
+    if set_up && !wants_setup {
+      self.prepare_soon(&package);
+    }
     self.added(
       &package,
       if is_new {
@@ -103,6 +123,26 @@ impl Engine {
         Outcome::Updated
       },
     )
+  }
+
+  /// A person has added an app that is here already, maybe from an agent.
+  async fn want(self: &Arc<Self>, known: &Package) -> Result<(), Failure> {
+    let wants_setup = self.lacks_something(known.machine_code()).await;
+    let (package, build) = (known.package.clone(), known.build());
+    self
+      .save(move |library| library.is_wanted(&package, build, wants_setup))
+      .await?;
+    if wants_setup {
+      self.go_on(None);
+    } else {
+      self.prepare_soon(&known.package);
+    }
+    Ok(())
+  }
+
+  fn prepare_soon(self: &Arc<Self>, package: &str) {
+    let (engine, package) = (self.clone(), package.to_string());
+    tauri::async_runtime::spawn(async move { engine.prepare_once(&package).await });
   }
 
   fn added(&self, package: &str, outcome: Outcome) -> Result<Added, Failure> {
@@ -192,6 +232,7 @@ impl Engine {
             version_code: app.version_code,
             icon,
             maker,
+            abis: app.abis,
           });
         }
         Err(failure) if failure.kind == FailureKind::NotAnApp => {
@@ -204,10 +245,11 @@ impl Engine {
     blocking(move || apk::read(&files)).await?
   }
 
-  /// Get the name and the picture of apps that were added before setup.
+  /// Get what only BareAPK can read of apps that were added before setup: the
+  /// name, the picture and the processor types.
   pub(super) async fn fill_in(self: &Arc<Self>) {
     for package in self.library.packages() {
-      if self.has_icon(&package.package, package.build()) {
+      if package.abis.is_some() {
         continue;
       }
       let Ok(files) = self
@@ -227,12 +269,18 @@ impl Engine {
         }
       };
       let signers = app.maker().map(|maker| maker.signers);
-      if app.label != package.label || signers != package.signers {
+      if app.label != package.label || signers != package.signers || app.abis != package.abis {
         let name = &package.package;
-        let (known, label) = (package.clone(), app.label.clone());
+        let (known, label, abis) = (package.clone(), app.label.clone(), app.abis.clone());
         let described = self
           .save(move |library| {
-            library.describe(&known.package, known.build(), &label, signers.as_deref())
+            library.describe(
+              &known.package,
+              known.build(),
+              &label,
+              signers.as_deref(),
+              abis.as_deref(),
+            )
           })
           .await;
         if let Err(failure) = described {
@@ -249,7 +297,11 @@ impl Engine {
   /// Remove the builds that nothing needs. A running app keeps its files, so
   /// this also runs when an app ends. It needs the lock of an add: the files of
   /// a new build are there before the list names them.
-  pub(super) async fn discard_old_builds(&self, package: &str, _adding: &MutexGuard<'_, ()>) {
+  pub(super) async fn discard_old_builds(
+    self: &Arc<Self>,
+    package: &str,
+    _adding: &MutexGuard<'_, ()>,
+  ) {
     let Some(known) = self.library.package(package) else {
       return;
     };
@@ -267,9 +319,13 @@ impl Engine {
 
   /// Remove the files of builds, and what BareAPK made out of them. What stays
   /// costs only space.
-  async fn discard_builds(&self, package: &str, keep: Option<Build>) {
-    let (folders, name) = (self.folders.clone(), package.to_string());
-    let gone = match blocking(move || folders.discard_builds(&name, keep)).await {
+  async fn discard_builds(self: &Arc<Self>, package: &str, keep: Option<Build>) {
+    let (engine, name) = (self.clone(), package.to_string());
+    let discard = move || {
+      engine.preparer.leave(&name, keep);
+      engine.folders.discard_builds(&name, keep)
+    };
+    let gone = match blocking(discard).await {
       Ok(Ok(gone)) => gone,
       Err(error) | Ok(Err(error)) => {
         log::warn!("could not remove old files of {package}: {error}");
@@ -351,7 +407,7 @@ impl Engine {
   }
 
   /// Finish the removals that a quit or a crash cut off.
-  pub(super) async fn finish_removals(&self) {
+  pub(super) async fn finish_removals(self: &Arc<Self>) {
     let _no_add = self.adding.lock().await;
     for removing in self.library.removing() {
       let mut gone = self.discard_data(&removing.package, &removing.id).await;

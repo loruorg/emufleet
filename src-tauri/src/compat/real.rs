@@ -56,15 +56,18 @@ fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
     root.join("platforms").join("android-34"),
   )
   .expect("link");
+  (engine_on(&out), out)
+}
+
+/// An engine with the library that is there.
+fn engine_on(out: &Path) -> Arc<Engine> {
   let program = Program {
     path: folder("EMUFLEET_TEST_BAREAPK"),
     version: "0.1.0".to_string(),
     arguments: Vec::new(),
   };
-  (
-    Engine::new(Folders::new(root), Programs::Fixed(program)),
-    out,
-  )
+  let folders = Folders::new(out.join("compat"));
+  Engine::new(folders, Programs::Fixed(program))
 }
 
 fn said(what: &str) -> impl FnOnce(Failure) -> String + '_ {
@@ -91,9 +94,10 @@ async fn shell(engine: &Engine, app: &App, command: &str) -> Result<String, Stri
   })
 }
 
+/// A person drops an app. Its first start is prepared while the test goes on.
 async fn add_offline(engine: &Arc<Engine>, file: &Path) -> Result<App, String> {
   let added = engine
-    .add(vec![file.to_path_buf()])
+    .add(vec![file.to_path_buf()], true)
     .await
     .map_err(said("add"))?;
   let options = Options {
@@ -357,7 +361,7 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   let (engine, out) = engine("bad");
   let text = out.join("letter.apk");
   std::fs::write(&text, "Dear all").expect("write");
-  let refused = engine.add(vec![text]).await.expect_err("text");
+  let refused = engine.add(vec![text], false).await.expect_err("text");
   println!("no APK: {refused}");
   assert_eq!(refused.kind, FailureKind::NotAnApp);
 
@@ -375,7 +379,10 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   picture(&engine, &app, &out.join("archive.png"))
     .await
     .expect("picture");
-  let same = engine.add(vec![archive]).await.expect("the archive again");
+  let same = engine
+    .add(vec![archive], false)
+    .await
+    .expect("the archive again");
   assert_eq!(same.outcome, Outcome::Exists);
 
   for session in sessions() {
@@ -449,58 +456,95 @@ impl Ears {
   }
 }
 
-/// Downloads 700 MB from Google.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs BareAPK, an app, a display and 700 MB from Google"]
-async fn the_real_setup_goes_on_after_a_cancel_and_an_app_opens() {
-  let (engine, out) = engine("setup");
-  let link = out.join("compat").join("platforms").join("android-34");
-  std::fs::remove_file(link).expect("start without the Android files");
-  let ears = Arc::new(Ears::default());
-  engine.bind(ears.clone());
-  let status = engine.status().await;
-  println!("before: {status:?}");
-  assert!(!status.ready);
-  let app = add_offline(&engine, &browser()).await.expect("add");
-  let early = engine.open(&app.id).await.expect_err("not ready");
-  assert_eq!(early.kind, FailureKind::SetupNeeded);
+/// A person drops an app. Nobody asks for anything else.
+async fn drop_offline(engine: &Arc<Engine>, name: &str) -> App {
+  let file = apks()
+    .into_iter()
+    .find(|file| apk::file_name(file).contains(name))
+    .expect("app");
+  let app = add_offline(engine, &file).await.expect("drop");
+  println!("{} is setting up: {}", app.name, app.setting_up);
+  app
+}
 
-  engine.start_setup(true, None).expect("setup");
-  let deadline = Instant::now() + Duration::from_secs(600);
-  while ears.downloaded().is_none_or(|(_, done)| done < 50 << 20) {
+/// Wait until this many bytes are there.
+async fn download_to(ears: &Ears, bytes: u64) {
+  let deadline = Instant::now() + Duration::from_secs(900);
+  while ears.downloaded().is_none_or(|(_, done)| done < bytes) {
     let last = ears.0.lock().expect("ears").last().cloned();
     assert!(!matches!(last, Some(Setup::Failed { .. })), "{last:?}");
     assert!(Instant::now() < deadline, "no download: {last:?}");
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
+}
+
+/// Downloads 1.4 GB from Google.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, two apps, a display and 1.4 GB from Google"]
+async fn dropped_apps_are_set_up_through_a_stop_and_a_quit() {
+  let (engine, out) = engine("setup");
+  let link = out.join("compat").join("platforms").join("android-34");
+  std::fs::remove_file(link).expect("start without the Android files");
+  let ears = Arc::new(Ears::default());
+  engine.bind(ears.clone());
+  assert!(!engine.status().await.ready);
+  let first = drop_offline(&engine, "jquarks").await;
+  assert!(first.setting_up);
+  let early = engine.open(&first.id).await.expect_err("not ready");
+  assert_eq!(early.kind, FailureKind::SetupNeeded);
+  download_to(&ears, 50 << 20).await;
   engine.cancel_setup();
   assert_eq!(ears.end(Duration::from_secs(20)).await, Setup::Idle);
-  let (_, before) = ears.downloaded().expect("download");
-  println!("stopped at {} MB", before >> 20);
-  assert!(!engine.status().await.ready);
+  assert!(!engine.app(&first.id).expect("app").setting_up);
+  let (_, stopped) = ears.downloaded().expect("download");
+  println!("a person has stopped it at {} MB", stopped >> 20);
 
+  // It has code for x86_64 only.
   ears.0.lock().expect("ears").clear();
+  let second = drop_offline(&engine, "pipes").await;
+  assert!(second.setting_up && engine.app(&first.id).expect("app").setting_up);
+  download_to(&ears, 90 << 20).await;
+  let (again, quit) = ears.downloaded().expect("download");
+  println!("went on at {} MB, quit at {} MB", again >> 20, quit >> 20);
+  assert!(again + (8 << 20) >= stopped, "the download began again");
+  let quitter = engine.clone();
+  tokio::task::spawn_blocking(move || quitter.shut_down())
+    .await
+    .expect("quit");
+
+  let next = engine_on(&out);
+  let ears = Arc::new(Ears::default());
   let began = Instant::now();
-  engine.start_setup(true, None).expect("setup");
-  let end = ears.end(Duration::from_secs(2400)).await;
-  println!("the second setup: {end:?}");
+  next.bind(ears.clone());
+  let end = ears.end(Duration::from_secs(3600)).await;
   let (again, _) = ears.downloaded().expect("download");
   println!(
-    "went on at {} MB and ended after {:?}",
+    "the next start went on at {} MB and was done after {:?}: {end:?}",
     again >> 20,
     began.elapsed()
   );
   assert_eq!(end, Setup::Done);
-  assert!(again + (8 << 20) >= before, "the download began again");
-  let status = engine.status().await;
+  assert!(again + (8 << 20) >= quit, "the download began again");
+  let status = next.status().await;
   println!("after: {status:?}");
-  assert!(status.ready);
-  assert_eq!(engine.app(&app.id).expect("app").failure, None);
-  engine.open(&app.id).await.expect("open");
-  picture(&engine, &app, &out.join("after-setup.png"))
-    .await
-    .expect("picture");
-  engine.shut_down();
+  assert!(status.ready && status.abis.iter().any(|abi| abi == "x86_64"));
+
+  let deadline = Instant::now() + Duration::from_secs(400);
+  while !next.library.packages().iter().all(|app| app.prepared) {
+    assert!(Instant::now() < deadline, "the apps are not prepared");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+  }
+  println!("both are prepared after {:?}", began.elapsed());
+  for app in [&first, &second] {
+    let known = next.app(&app.id).expect("app");
+    assert!(!known.setting_up && known.failure.is_none(), "{known:?}");
+    let opening = Instant::now();
+    next.open(&app.id).await.expect("open");
+    println!("{} opens in {:?}", app.name, opening.elapsed());
+    let file = format!("setup-{}.png", app.package);
+    picture(&next, app, &out.join(file)).await.expect("picture");
+  }
+  next.shut_down();
 }
 
 /// The browser among the test apps: it opens any address.
@@ -609,7 +653,7 @@ async fn a_full_disk_is_named_and_leaves_nothing_behind() {
   let root = folder("EMUFLEET_TEST_OUT").join("compat");
   let programs = Programs::Managed(root.join("program"));
   let engine = Engine::new(Folders::new(root.clone()), programs);
-  let full = engine.add(vec![browser()]).await.expect_err("full");
+  let full = engine.add(vec![browser()], false).await.expect_err("full");
   println!("a full disk: {full} {:?}", full.detail);
   assert_eq!(full.kind, FailureKind::DiskSpace);
   assert_eq!(engine.apps().await.expect("apps"), []);
@@ -635,7 +679,7 @@ async fn somebody_else_cannot_update_a_real_app() {
   engine.open(&app.id).await.expect("open");
   engine.close(&app.id).await.expect("close");
   let refused = engine
-    .add(vec![forged.clone()])
+    .add(vec![forged.clone()], false)
     .await
     .expect_err("it would get the data of the real app");
   println!("the forged update: {refused}");
@@ -646,7 +690,10 @@ async fn somebody_else_cannot_update_a_real_app() {
   );
   // Without the real one it is an app like any other.
   engine.remove(&app.id).await.expect("remove");
-  let added = engine.add(vec![forged]).await.expect("add the forged one");
+  let added = engine
+    .add(vec![forged], false)
+    .await
+    .expect("add the forged one");
   assert_eq!(added.outcome, Outcome::Added);
   engine.shut_down();
 }
@@ -670,7 +717,7 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
   println!("the first build: {wrote:?}");
   assert!(wrote.expect("shell").contains("emufleet-build-one"));
 
-  let updated = engine.add(vec![two.clone()]).await.expect("update");
+  let updated = engine.add(vec![two.clone()], false).await.expect("update");
   assert_eq!(updated.outcome, Outcome::Updated);
   assert_eq!(updated.app.state, AppState::Running);
   assert!(updated.app.needs_restart);
@@ -693,7 +740,7 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
   picture(&engine, &app, &out.join("again.png"))
     .await
     .expect("picture");
-  let same = engine.add(vec![two]).await.expect("the same again");
+  let same = engine.add(vec![two], false).await.expect("the same again");
   assert_eq!(same.outcome, Outcome::Exists);
 
   engine.close(&app.id).await.expect("close");

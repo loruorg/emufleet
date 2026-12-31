@@ -5,7 +5,7 @@ use super::calls::{self, Ended, Event, Start};
 use super::driver::{Driver, Events};
 use super::engine::{Engine, blocking};
 use super::host::{Change, OnDevice};
-use super::library::{Found, now};
+use super::library::Found;
 use super::live::{Closing, End, Opening, RunsWith};
 use super::model::{App, AppState, Failure, FailureKind, Network, Options, Problem, Target, Theme};
 use super::route;
@@ -125,7 +125,8 @@ impl Engine {
     if let Target::Device { device_id } = &found.entry.options.target {
       let result = self.run_on_device(&found, device_id.clone()).await;
       if result.is_ok() {
-        self.opened(&found.entry.id);
+        let build = found.package.build();
+        self.library.is_opened(&found.entry.id, Some(build));
       }
       self.end(&found, attempt, result.err());
       return;
@@ -234,17 +235,10 @@ impl Engine {
     let Some(told) = self.live.shown(id, attempt) else {
       return;
     };
-    self.opened(id);
+    let build = self.live.runs_with(id).map(|with| with.build);
+    self.library.is_opened(id, build);
     self.tell(id);
     let _ = told.send(Ok(()));
-  }
-
-  /// A good start: it clears the failure of an earlier one.
-  fn opened(&self, id: &str) {
-    self.library.note(id, |entry| {
-      entry.last_opened_at = Some(now());
-      entry.failure = None;
-    });
   }
 
   /// Read the events of a session until it ends. Answers what went wrong.
@@ -297,12 +291,15 @@ impl Engine {
   /// the answer, so a failure goes to the main window.
   async fn open_dropped(self: &Arc<Self>, path: PathBuf) {
     let file = apk::file_name(&path);
-    let (app_id, name, failure) = match self.take_in(vec![path]).await {
+    let (app_id, name, failure) = match self.take_in(vec![path], true).await {
       Err(failure) => (None, file, failure),
-      Ok(added) => match self.open(&added.app.id).await {
-        Err(failure) => (Some(added.app.id), added.app.name, failure),
-        Ok(()) => return,
-      },
+      Ok(added) => {
+        self.until_set_up(&added.app.id).await;
+        match self.open(&added.app.id).await {
+          Err(failure) => (Some(added.app.id), added.app.name, failure),
+          Ok(()) => return,
+        }
+      }
     };
     log::warn!("could not open an app that was dropped on a window: {failure}");
     if let Some(host) = self.host() {
@@ -322,7 +319,7 @@ impl Engine {
     number: u32,
     files: Vec<PathBuf>,
   ) {
-    let added = self.take_in(files.clone()).await;
+    let added = self.take_in(files.clone(), true).await;
     let error = added.err().map(|failure| failure.message);
     if let Err(failure) = calls::answer_install(driver, session, number, error.as_deref()).await {
       log::warn!("could not answer an app that installs another one: {failure}");

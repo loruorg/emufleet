@@ -13,7 +13,7 @@ use super::files::Build;
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -29,6 +29,18 @@ struct Contents {
   /// what is in this list is ever deleted at a start.
   #[serde(default)]
   removing: Vec<Removing>,
+  /// Setup that a person has asked for and that is not over.
+  #[serde(default)]
+  setup: Option<Wish>,
+}
+
+/// What a person wants from setup, next to what the apps need. They have
+/// accepted Google's license with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wish {
+  /// Processor types.
+  #[serde(default)]
+  pub abis: BTreeSet<String>,
 }
 
 /// An entry on its way out.
@@ -62,10 +74,22 @@ pub struct Package {
   /// clock.
   #[serde(default)]
   pub on_devices: BTreeMap<String, String>,
+  /// The processor types that it has machine code for. `None` until BareAPK
+  /// has looked.
+  #[serde(default)]
+  pub abis: Option<Vec<String>>,
+  /// An agent added this build, so it runs only when somebody opens it.
+  #[serde(default)]
+  pub waits_for_open: bool,
   pub copies: Vec<Entry>,
 }
 
 impl Package {
+  /// The processor types that it has machine code for, as far as known.
+  pub fn machine_code(&self) -> &[String] {
+    self.abis.as_deref().unwrap_or_default()
+  }
+
   pub fn build(&self) -> Build {
     Build {
       version_code: self.version_code,
@@ -279,9 +303,13 @@ impl Library {
   }
 
   /// Put a package in, or replace the version of a known one. Its entries stay.
-  /// It counts as not prepared.
-  pub fn put(&self, package: Package) -> Result<(), Failure> {
+  /// It counts as not prepared. With `wants_setup`, setup is wanted from the
+  /// same moment.
+  pub fn put(&self, package: Package, wants_setup: bool) -> Result<(), Failure> {
     self.update(|contents| {
+      if wants_setup {
+        contents.setup.get_or_insert_default();
+      }
       let package = package.clone();
       match contents
         .packages
@@ -371,6 +399,7 @@ impl Library {
     build: Build,
     label: &str,
     signers: Option<&[String]>,
+    abis: Option<&[String]>,
   ) -> Result<(), Failure> {
     self.update(|contents| {
       let known = contents
@@ -380,9 +409,64 @@ impl Library {
       if let Some(known) = known {
         known.label = label.to_string();
         known.signers = signers.map(<[String]>::to_vec);
+        known.abis = abis.map(<[String]>::to_vec);
       }
       Ok(())
     })
+  }
+
+  /// A person has added a build that is here already.
+  pub fn is_wanted(&self, package: &str, build: Build, wants_setup: bool) -> Result<(), Failure> {
+    self.update(|contents| {
+      if wants_setup {
+        contents.setup.get_or_insert_default();
+      }
+      let mut packages = contents.packages.iter_mut();
+      let known = packages.find(|known| known.package == package && known.build() == build);
+      if let Some(known) = known {
+        known.waits_for_open = false;
+      }
+      Ok(())
+    })
+  }
+
+  /// A good start of an entry, with this build. It clears the failure of an
+  /// earlier one.
+  pub fn is_opened(self: &Arc<Self>, id: &str, build: Option<Build>) {
+    self.note(id, |entry| {
+      entry.last_opened_at = Some(now());
+      entry.failure = None;
+    });
+    if let (Ok(found), Some(build)) = (self.find(id), build)
+      && found.package.waits_for_open
+    {
+      self.note_build(&found.package.package, build, |known| {
+        known.waits_for_open = false;
+      });
+    }
+  }
+
+  /// What a person wants from setup, until it is there.
+  pub fn wish(&self) -> Option<Wish> {
+    self.lock().setup.clone()
+  }
+
+  /// A person wants setup, and maybe the libraries for one more processor
+  /// type.
+  pub fn want_setup(self: &Arc<Self>, abi: Option<&str>) {
+    {
+      let mut contents = self.lock();
+      let wish = contents.setup.get_or_insert_default();
+      wish.abis.extend(abi.map(str::to_string));
+    }
+    self.write_soon();
+  }
+
+  /// Setup is over, or a person has stopped it.
+  pub fn forget_wish(self: &Arc<Self>) {
+    if self.lock().setup.take().is_some() {
+      self.write_soon();
+    }
   }
 
   /// Remember that a build was made ready for fast starts.
@@ -504,6 +588,8 @@ mod tests {
       signers: None,
       prepared: false,
       on_devices: BTreeMap::new(),
+      abis: None,
+      waits_for_open: false,
       copies: ids
         .iter()
         .enumerate()
@@ -519,7 +605,9 @@ mod tests {
   fn entries_survive_a_restart_and_an_update_of_the_app() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     library
       .edit("x", |entry| entry.options.theme = Theme::Dark)
       .expect("edit");
@@ -530,7 +618,9 @@ mod tests {
       library.duplicate("y", "z".into()).expect("third").name(),
       "Notes 3"
     );
-    library.put(package("org.a", 2, &[])).expect("update");
+    library
+      .put(package("org.a", 2, &[]), false)
+      .expect("update");
 
     let again = Library::open(folder.path());
     assert_eq!(again.warning(), None);
@@ -545,7 +635,9 @@ mod tests {
   fn a_package_goes_with_its_last_entry() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x", "y"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x", "y"]), false)
+      .expect("put");
     library.remove("x").expect("remove");
     assert!(library.package("org.a").is_some());
     library.remove("y").expect("remove");
@@ -560,7 +652,9 @@ mod tests {
   fn an_empty_name_brings_the_own_name_back() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     assert_eq!(library.rename("x", "  Work ").expect("name").name(), "Work");
     assert_eq!(library.rename("x", " ").expect("reset").name(), "Notes");
     let long = "é".repeat(200);
@@ -580,7 +674,9 @@ mod tests {
         .is_some_and(|text| text.contains("corrupt"))
     );
     assert!(library.is_lost());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     let kept = std::fs::read_dir(folder.path())
       .expect("list")
       .flatten()
@@ -596,7 +692,9 @@ mod tests {
   fn a_write_that_fails_changes_nothing() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     // A folder in place of the file: the rename onto it cannot work.
     std::fs::remove_file(folder.path().join(FILE_NAME)).expect("remove");
     std::fs::create_dir_all(folder.path().join(FILE_NAME).join("in")).expect("block");
@@ -608,7 +706,9 @@ mod tests {
   fn only_failures_that_are_over_are_cleared() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x", "y"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x", "y"]), false)
+      .expect("put");
     let fail =
       |id: &str, kind| library.note(id, |entry| entry.failure = Some(Failure::new(kind, "no")));
     fail("x", FailureKind::SetupNeeded);
@@ -622,7 +722,9 @@ mod tests {
   fn a_note_counts_at_once_and_reaches_the_disk() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     library.note("x", |entry| entry.last_opened_at = Some(5));
     library.note("gone", |entry| entry.last_opened_at = Some(6));
     let opened = |library: &Library| library.find("x").expect("x").entry.last_opened_at;
@@ -642,18 +744,20 @@ mod tests {
     };
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 2, &["x"])).expect("put");
     library
-      .describe("org.a", build(1), "Old", None)
+      .put(package("org.a", 2, &["x"]), false)
+      .expect("put");
+    library
+      .describe("org.a", build(1), "Old", None, None)
       .expect("old");
     library
-      .describe("org.b", build(1), "Gone", None)
+      .describe("org.b", build(1), "Gone", None, None)
       .expect("gone");
     assert_eq!(library.find("x").expect("x").name(), "Notes");
     assert_eq!(library.packages().len(), 1);
     let signers = ["aa".to_string()];
     library
-      .describe("org.a", build(2), "New", Some(&signers))
+      .describe("org.a", build(2), "New", Some(&signers), None)
       .expect("new");
     let found = library.find("x").expect("x");
     assert_eq!(found.name(), "New");
@@ -679,7 +783,9 @@ mod tests {
   fn a_removal_is_remembered_until_the_data_is_gone() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     library.begin_removal("x").expect("begin");
     let again = Library::open(folder.path());
     assert_eq!(again.removing().len(), 1);
@@ -694,7 +800,9 @@ mod tests {
   fn a_failure_of_a_new_kind_costs_only_itself() {
     let folder = tempfile::tempdir().expect("folder");
     let library = Library::open(folder.path());
-    library.put(package("org.a", 1, &["x"])).expect("put");
+    library
+      .put(package("org.a", 1, &["x"]), false)
+      .expect("put");
     let path = folder.path().join(FILE_NAME);
     let text = std::fs::read_to_string(&path).expect("read");
     let text = text.replace(
@@ -705,5 +813,49 @@ mod tests {
     let again = Library::open(folder.path());
     assert_eq!(again.warning(), None);
     assert_eq!(again.find("x").expect("x").entry.failure, None);
+  }
+
+  #[test]
+  fn a_wish_for_setup_is_kept_until_it_is_over() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    assert_eq!(library.wish(), None);
+    // The app and the wish are on the disk together.
+    library.put(package("org.a", 1, &["x"]), true).expect("put");
+    let library = Library::open(folder.path());
+    assert_eq!(library.wish(), Some(Wish::default()));
+    library.want_setup(Some("x86_64"));
+    library.want_setup(None);
+    library.flush();
+    let library = Library::open(folder.path());
+    let wish = library.wish().expect("wish");
+    assert!(wish.abis.contains("x86_64"));
+    library.forget_wish();
+    library.flush();
+    assert_eq!(Library::open(folder.path()).wish(), None);
+  }
+
+  #[test]
+  fn an_app_of_an_agent_waits_until_this_build_was_opened() {
+    let folder = tempfile::tempdir().expect("folder");
+    let library = Library::open(folder.path());
+    let mut app = package("org.a", 1, &["x"]);
+    app.waits_for_open = true;
+    let build = app.build();
+    library.put(app.clone(), false).expect("put");
+    let waits = || library.package("org.a").expect("package").waits_for_open;
+    let other = Build {
+      version_code: 2,
+      number: 0,
+    };
+    library.is_opened("x", Some(other));
+    assert!(waits());
+    library.is_opened("x", Some(build));
+    assert!(!waits());
+    // An update by an agent waits again, and a person ends that.
+    library.put(app, false).expect("update");
+    assert!(waits());
+    library.is_wanted("org.a", build, false).expect("wanted");
+    assert!(!waits());
   }
 }
