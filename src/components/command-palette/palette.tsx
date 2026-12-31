@@ -206,7 +206,9 @@ export function CommandPalette() {
             name: context.device.display_name,
             serial: serialFor(context.device.port),
           })
-        : t("palette.scopeNone");
+        : context.allDevices.length > 0
+          ? t("palette.scopeNone")
+          : null;
 
   const optionId = (index: number) => `${listId}-option-${index}`;
   let index = -1;
