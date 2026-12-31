@@ -27,8 +27,9 @@ Download what Android apps need to run on this computer, about 700 MB from Googl
 
 | Argument | Type and meaning |
 |---|---|
-| `accept_license` | boolean, required. true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms. |
 | `abi` | string. A processor type, such as x86_64, that an app needs. |
+| `accept_license` | boolean. true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms. |
+| `stop` | boolean. Stop the setup that runs. The next one goes on with the download. |
 
 ### add_computer_app
 
@@ -70,7 +71,7 @@ Take a picture of an open app. For an agent, max_width 720 and format jpeg make 
 
 ### update_computer_app
 
-Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.
+Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once, and so does another route in place of its route. Other changes wait for its next start, and needsRestart is true until then.
 
 | Argument | Type and meaning |
 |---|---|

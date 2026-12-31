@@ -27,6 +27,8 @@ pub enum Signal {
   Wake,
   /// What the user said to the question of the folder.
   Answer(Answer),
+  /// The record is written, or that did not work.
+  Flushed,
 }
 
 /// A watch that ends this soon never worked: the image has no `inotifyd`.

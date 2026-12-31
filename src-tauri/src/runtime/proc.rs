@@ -141,6 +141,8 @@ pub const FOREIGN_ENV: &[&str] = &[
 pub const ADB_SERVER_PORT_ENV: &str = "ANDROID_ADB_SERVER_PORT";
 /// `0` turns off the adb server's mDNS discovery (in the strings of adb 37).
 pub const ADB_MDNS_ENV: &str = "ADB_MDNS";
+/// `1` compresses the RAM file of a snapshot (in the strings of emulator 37).
+pub const SNAPSHOT_COMPRESS_ENV: &str = "ANDROID_SNAPSHOT_COMPRESS";
 
 /// The managed locations every child process is pointed at.
 ///
@@ -221,6 +223,10 @@ impl ManagedEnv {
     // phones on Wi-Fi. This server serves only emulators, and the listener
     // made Windows Firewall ask about adb.exe on the first start.
     vars.push((ADB_MDNS_ENV, Some(OsString::from("0"))));
+    // Without this the emulator writes gigabytes of RAM from its main loop. On
+    // a slow or busy disk its own watchdog takes that for a hang and ends the
+    // emulator in the middle of the save. Compressed, the main loop goes on.
+    vars.push((SNAPSHOT_COMPRESS_ENV, Some(OsString::from("1"))));
     if cfg!(unix) {
       vars.push(("HOME", Some(self.tool_home.clone().into_os_string())));
     }
@@ -749,6 +755,7 @@ mod tests {
         crate::runtime::port_pool::ADB_SCAN_MAX_ENV,
         super::ADB_SERVER_PORT_ENV,
         super::ADB_MDNS_ENV,
+        super::SNAPSHOT_COMPRESS_ENV,
       ]
       .contains(name)
       {
@@ -777,6 +784,15 @@ mod tests {
         "{name} must be removed from every child"
       );
     }
+  }
+
+  /// A snapshot on a slow disk ends the emulator without this.
+  #[test]
+  fn snapshots_are_compressed() {
+    assert!(layout().vars().contains(&(
+      super::SNAPSHOT_COMPRESS_ENV,
+      Some(std::ffi::OsString::from("1"))
+    )));
   }
 
   /// adb and the emulator must agree on EmuFleet's own server, never the

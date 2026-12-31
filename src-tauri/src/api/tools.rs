@@ -874,7 +874,7 @@ mod tests {
           "path" | "local_path" => json!(absolute),
           "package" => json!("system-images;android-35;google_apis;x86_64"),
           "url" => json!("https://example.com"),
-          "on" | "accept_license" => json!(true),
+          "on" => json!(true),
           "paths" => json!([absolute]),
           _ => json!("x"),
         };
@@ -883,6 +883,9 @@ mod tests {
       // One of two optional fields is needed.
       if tool.name == "set_network" {
         args.insert("speed".into(), json!("lte"));
+      }
+      if tool.name == "set_up_computer_apps" {
+        args.insert("accept_license".into(), json!(true));
       }
       if tool.name == "run_macro" {
         args.insert("all_running".into(), json!(true));

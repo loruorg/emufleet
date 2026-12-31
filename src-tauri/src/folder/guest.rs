@@ -22,6 +22,8 @@ pub const RESERVE: u64 = 300 * 1024 * 1024;
 const INDEXES_BY_ITSELF: u32 = 30;
 /// How long the disk of a busy computer may take for all that Android has.
 const SETTLE: Duration = Duration::from_secs(300);
+/// The same for the mark alone.
+const MARK: Duration = Duration::from_secs(10);
 /// Beyond this many folders the command that watches them is too long.
 const MAX_WATCHED: usize = 400;
 /// The slowest rate that a file is read with, in bytes a second.
@@ -141,11 +143,36 @@ pub fn drop_gone() -> String {
   format!("rm -rf {}", gone_dir())
 }
 
-/// Write all that Android has to its disk. The record may only call a file
-/// known when a crash of the emulator cannot take it away again.
-pub fn settle(serial: &Serial, go_on: GoOn) -> io::Result<()> {
-  wire::shell_within(serial, "sync", SETTLE, go_on)?;
-  Ok(())
+/// Write all that Android has to its disk. False when that did not work.
+///
+/// Android goes on with this when nobody waits for it any more, for as long as
+/// it takes. So nothing else may be in this command.
+pub fn settle(serial: &Serial, go_on: GoOn) -> io::Result<bool> {
+  let said = wire::shell_within(serial, "sync && echo settled", SETTLE, go_on)?;
+  Ok(said.trim() == "settled")
+}
+
+/// Put the mark `to` in the place of the mark `from`. False when Android has
+/// another one by now.
+pub fn replace_mark(
+  serial: &Serial,
+  from: &str,
+  to: &str,
+  owner: &str,
+  go_on: GoOn,
+) -> io::Result<bool> {
+  let command = replace_mark_command(from, to, owner);
+  let said = wire::shell_within(serial, &command, MARK, go_on)?;
+  Ok(said.trim() == "marked")
+}
+
+/// The new mark comes in one step: a round can read it at any time.
+fn replace_mark_command(from: &str, to: &str, owner: &str) -> String {
+  let file = mark_file();
+  format!(
+    "read -r m o < {file} && [ \"$m\" = {from} ] && echo '{to} {owner}' > {file}.new && \
+     mv -f {file}.new {file} && echo marked"
+  )
 }
 
 /// Android's version, and how many seconds its clock is ahead.
@@ -451,6 +478,31 @@ mod tests {
          '/sdcard/Computer/.emufleet/gone/1700000000/My photos'/",
       ]
     );
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn a_mark_replaces_only_the_one_that_it_follows() {
+    let dir = tempfile::tempdir().expect("dir");
+    let folder = dir.path().to_str().expect("path");
+    std::fs::create_dir(dir.path().join(OWN_DIR)).expect("folder");
+    let mark = dir.path().join(OWN_DIR).join("mark");
+    let run = |from, to| {
+      let command = replace_mark_command(from, to, "owner").replace(ROOT, folder);
+      let out = std::process::Command::new("sh")
+        .args(["-c", &command])
+        .output()
+        .expect("sh");
+      String::from_utf8_lossy(&out.stdout).trim() == "marked"
+    };
+    let now = || std::fs::read_to_string(&mark).unwrap_or_default();
+
+    assert!(!run("one", "two"), "there is no mark");
+    std::fs::write(&mark, "one owner\n").expect("mark");
+    assert!(run("one", "two"));
+    assert_eq!(now(), "two owner\n");
+    assert!(!run("one", "three"), "it comes too late");
+    assert_eq!(now(), "two owner\n");
   }
 
   #[test]

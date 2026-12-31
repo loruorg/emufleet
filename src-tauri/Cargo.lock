@@ -1389,6 +1389,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
+ "winapi-util",
  "yaml-rust2",
  "zip",
 ]

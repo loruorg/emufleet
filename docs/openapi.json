@@ -4449,16 +4449,18 @@
                   "accept_license": {
                     "description": "true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms.",
                     "type": "boolean"
+                  },
+                  "stop": {
+                    "description": "Stop the setup that runs. The next one goes on with the download.",
+                    "type": "boolean"
                   }
                 },
-                "required": [
-                  "accept_license"
-                ],
+                "required": [],
                 "type": "object"
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -5104,7 +5106,7 @@
     },
     "/v1/tools/update_computer_app": {
       "post": {
-        "description": "Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
+        "description": "Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once, and so does another route in place of its route. Other changes wait for its next start, and needsRestart is true until then.",
         "operationId": "tool_update_computer_app",
         "requestBody": {
           "content": {

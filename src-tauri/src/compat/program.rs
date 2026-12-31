@@ -28,8 +28,11 @@ const NAME: &str = if cfg!(windows) {
 } else {
   "bareapk"
 };
-/// What EmuFleet takes from the archive. The rest is for programmers.
-const WANTED: [&str; 3] = [NAME, "LICENSE", "NOTICE"];
+/// What EmuFleet takes from the archive: the program, and the licenses of the
+/// code in it.
+const WANTED: [&str; 4] = [NAME, "LICENSE", "NOTICE", "THIRD-PARTY.txt"];
+/// The oldest GNU C library that the program starts with.
+const OLDEST_GLIBC: (u32, u32) = (2, 35);
 const VERSION_LIMIT: Duration = Duration::from_secs(15);
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
@@ -74,6 +77,44 @@ pub fn target() -> Option<&'static str> {
     ("linux", "aarch64") if cfg!(target_env = "gnu") => "aarch64-unknown-linux-gnu",
     _ => return None,
   })
+}
+
+/// Why no Android app can run on this computer, whatever a person does here.
+pub fn obstacle() -> Option<Failure> {
+  static OBSTACLE: OnceLock<Option<Failure>> = OnceLock::new();
+  OBSTACLE.get_or_init(|| glibc().and_then(too_old)).clone()
+}
+
+/// The failure of a computer with this GNU C library, when it is too old.
+fn too_old((major, minor): (u32, u32)) -> Option<Failure> {
+  if (major, minor) >= OLDEST_GLIBC {
+    return None;
+  }
+  let failure = Failure::new(
+    FailureKind::Unsupported,
+    "Android apps need a newer Linux here, such as Ubuntu 22.04 or Debian 12.",
+  )
+  .detail(format!(
+    "glibc is {major}.{minor}, and {}.{} is the oldest that works",
+    OLDEST_GLIBC.0, OLDEST_GLIBC.1
+  ));
+  Some(failure)
+}
+
+/// The version of the GNU C library. `None` on other systems.
+fn glibc() -> Option<(u32, u32)> {
+  if !cfg!(all(target_os = "linux", target_env = "gnu")) {
+    return None;
+  }
+  let mut command = user_command("getconf");
+  command.arg("GNU_LIBC_VERSION");
+  glibc_version(&proc::stdout_of(command, VERSION_LIMIT)?)
+}
+
+/// Reads `glibc 2.41`. Pure.
+fn glibc_version(text: &str) -> Option<(u32, u32)> {
+  let mut parts = text.split_whitespace().last()?.split('.');
+  Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -424,6 +465,9 @@ mod tests {
     let files = [
       (name.as_str(), "program"),
       ("bareapk-1/LICENSE", "license"),
+      ("bareapk-1/NOTICE", "notice"),
+      ("bareapk-1/THIRD-PARTY.txt", "more licenses"),
+      ("bareapk-1/README.md", "no"),
       ("bareapk-1/lib/bareapk", "no"),
       ("bareapk-1/lib/libbareapk.a", "no"),
     ];
@@ -445,7 +489,7 @@ mod tests {
       .map(|entry| entry.file_name().to_string_lossy().into_owned())
       .collect();
     names.sort();
-    assert_eq!(names, ["LICENSE", NAME]);
+    assert_eq!(names, ["LICENSE", "NOTICE", "THIRD-PARTY.txt", NAME]);
     assert_eq!(
       fs::read_to_string(installed.join(NAME)).expect("read"),
       "program"
@@ -464,6 +508,19 @@ mod tests {
     fs::create_dir_all(&older).expect("older");
     discard_others(&folder.path().join("program"), &installed);
     assert!(!older.exists() && installed.exists());
+  }
+
+  #[test]
+  fn an_old_linux_is_named_in_plain_words() {
+    assert_eq!(glibc_version("glibc 2.41\n"), Some((2, 41)));
+    assert_eq!(glibc_version("glibc 2.4"), Some((2, 4)));
+    assert_eq!(glibc_version("musl"), None);
+    assert_eq!(too_old((2, 35)), None);
+    assert_eq!(too_old((3, 0)), None);
+    assert!(too_old((2, 4)).is_some());
+    let failure = too_old((2, 31)).expect("too old");
+    assert_eq!(failure.kind, FailureKind::Unsupported);
+    assert!(!failure.message.contains("glibc"), "{failure}");
   }
 
   #[test]

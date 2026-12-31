@@ -4,7 +4,7 @@ use super::calls::{self, Platform, SetupEvent};
 use super::engine::{Engine, blocking, lock};
 use super::host::Change;
 use super::model::{Failure, FailureKind, Licence, Setup, Stage, Status};
-use super::program::{Programs, pins};
+use super::program::{self, Programs, pins};
 use crate::sdk::installer::{CancellationToken, format_bytes, free_space_bytes};
 use crate::sdk::repository::fetch_main_manifest;
 use crate::sdk::throttle::Throttle;
@@ -83,9 +83,16 @@ impl Meter {
 
 impl Engine {
   pub async fn status(self: &Arc<Self>) -> Status {
-    let program = self.programs.find();
+    let obstacle = program::obstacle();
+    // A program that cannot start is none.
+    let program = self.programs.find().filter(|_| obstacle.is_none());
     let has_program = program.is_some();
     let mut setup = self.setup.state();
+    if let Some(failure) = &obstacle {
+      setup = Setup::Failed {
+        failure: failure.clone(),
+      };
+    }
     let platform = if has_program {
       self.platform().await.unwrap_or_else(|failure| {
         log::warn!("the Android files cannot be looked at: {failure}");
@@ -111,7 +118,7 @@ impl Engine {
     let root = self.folders.root().to_path_buf();
     Status {
       ready: platform.installed,
-      supported: has_program || Programs::pin().is_some(),
+      supported: obstacle.is_none() && (has_program || Programs::pin().is_some()),
       download_bytes: Some(if platform.installed {
         0
       } else {
@@ -188,6 +195,9 @@ impl Engine {
     accept_licence: bool,
     abi: Option<String>,
   ) -> Result<(), Failure> {
+    if let Some(obstacle) = program::obstacle() {
+      return Err(obstacle);
+    }
     if !accept_licence {
       return Err(Failure::other(
         "Accept Google's license first. The Android files come with it.",

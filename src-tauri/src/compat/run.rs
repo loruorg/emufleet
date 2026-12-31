@@ -7,7 +7,7 @@ use super::engine::{Engine, blocking};
 use super::host::{Change, OnDevice};
 use super::library::{Found, now};
 use super::live::{Closing, End, Opening, RunsWith};
-use super::model::{App, Failure, FailureKind, Network, Options, Problem, Target, Theme};
+use super::model::{App, AppState, Failure, FailureKind, Network, Options, Problem, Target, Theme};
 use super::route;
 use crate::capture::history::{self, CaptureEntry};
 use crate::capture::{self, NamePlan};
@@ -16,7 +16,7 @@ use serde_json::Value;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// An app that draws nothing this long after its start still counts as
 /// running. Its window is there.
@@ -25,6 +25,9 @@ const SHOWN_AFTER: Duration = Duration::from_secs(5);
 const CLOSE_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 /// The event of an end comes together with the answer of a stop.
 const LAST_EVENT: Duration = Duration::from_secs(2);
+/// How long a start tries again while the data of the app is in use.
+const DATA_LIMIT: Duration = Duration::from_secs(20);
+const DATA_AGAIN: Duration = Duration::from_millis(300);
 /// Log lines kept for the report of a crash.
 const LOG_LINES: usize = 80;
 
@@ -192,8 +195,25 @@ impl Engine {
       ..Start::default()
     }
     .theme(options.theme);
-    let session = calls::start(&driver, &start).await?;
-    Ok((driver, session))
+    let deadline = Instant::now() + DATA_LIMIT;
+    loop {
+      match calls::start(&driver, &start).await {
+        Ok(session) => return Ok((driver, session)),
+        // The session before this one is on its way out. A person who opens
+        // an app right after closing it must not read about that.
+        Err(failure) if calls::is_data_in_use(&failure) => {
+          let is_wanted = self.live.state(&entry.id) == AppState::Starting;
+          if !is_wanted || Instant::now() > deadline {
+            return Err(
+              Failure::other("The app is still closing. Try again in a moment.")
+                .detail(failure.message),
+            );
+          }
+          tokio::time::sleep(DATA_AGAIN).await;
+        }
+        Err(failure) => return Err(failure),
+      }
+    }
   }
 
   /// The app is on the screen.
@@ -395,53 +415,61 @@ impl Engine {
     self
       .save(move |library| library.edit(&entry, |entry| entry.options = chosen.clone()))
       .await?;
-    self.change_running(id, &options).await;
+    self.change_running(id, &before, &options).await;
     self.tell(id);
     self.app(id)
   }
 
-  async fn change_running(&self, id: &str, options: &Options) {
-    let (
-      Some((attempt, session)),
-      Some(driver),
-      Some(RunsWith {
-        options: runs_with, ..
-      }),
-    ) = (
-      self.live.session(id),
-      self.running_driver(),
-      self.live.runs_with(id),
-    )
+  async fn change_running(&self, id: &str, before: &Options, options: &Options) {
+    let (Some((attempt, session)), Some(driver)) = (self.live.session(id), self.running_driver())
     else {
       return;
     };
-    if options.theme != runs_with.theme && options.theme != Theme::System {
+    if options.theme != before.theme && options.theme != Theme::System {
       match calls::set_theme(&driver, &session, options.theme == Theme::Dark).await {
         Ok(()) => self.live.applied(id, |now| now.theme = options.theme),
         Err(failure) => log::warn!("the theme waits for the next start: {failure}"),
       }
     }
-    if options.network != runs_with.network {
-      let gateway = route::gateway(id, attempt);
-      let changed = match route::connect(&gateway, &options.network).await {
-        Ok(proxy) => {
-          let online = options.network != Network::Off;
-          calls::set_network(&driver, &session, online, proxy.as_deref()).await
-        }
-        Err(failure) => Err(failure),
-      };
-      match changed {
-        Ok(()) => {
-          self
-            .live
-            .applied(id, |now| now.network = options.network.clone());
-          if !matches!(options.network, Network::Route { .. }) {
-            route::disconnect(&gateway);
-          }
-        }
+    if options.network != before.network {
+      match self
+        .change_network(id, attempt, &driver, &session, &options.network)
+        .await
+      {
+        Ok(true) => self
+          .live
+          .applied(id, |now| now.network = options.network.clone()),
+        Ok(false) => {}
         Err(failure) => log::warn!("the network waits for the next start: {failure}"),
       }
     }
+  }
+
+  /// Give a running app another network. True when all of it uses the new one
+  /// now.
+  ///
+  /// The browser that shows the web pages of an app keeps the proxy that it
+  /// was started with. So from one route to another only the gateway changes
+  /// what is behind it, and every page goes with it. All other changes reach
+  /// the rest of the app at once and the pages at the next start, and nobody
+  /// may read that they are done. The gateway stays until the app ends: a page
+  /// that has it must not find another way.
+  async fn change_network(
+    &self,
+    id: &str,
+    attempt: u64,
+    driver: &Driver,
+    session: &str,
+    network: &Network,
+  ) -> Result<bool, Failure> {
+    let started_on_route = self
+      .live
+      .runs_with(id)
+      .is_some_and(|with| matches!(with.options.network, Network::Route { .. }));
+    let proxy = route::connect(&route::gateway(id, attempt), network).await?;
+    let is_online = *network != Network::Off;
+    calls::set_network(driver, session, is_online, proxy.as_deref()).await?;
+    Ok(started_on_route && proxy.is_some())
   }
 
   /// Do an action of BareAPK on a running app. A picture comes as Base64.

@@ -61,7 +61,11 @@ pub struct AppArgs {
 #[serde(deny_unknown_fields)]
 pub struct SetUpArgs {
   /// The user accepted Google's Android SDK license.
+  #[serde(default)]
   pub accept_license: bool,
+  /// Stop the setup that runs instead.
+  #[serde(default)]
+  pub stop: bool,
   #[serde(default)]
   pub abi: Option<String>,
 }
@@ -161,7 +165,7 @@ pub fn parse(name: &str, value: Value) -> Result<CompatOp, ParseError> {
     }
     "set_up_computer_apps" => {
       let a: SetUpArgs = args(name, value)?;
-      if !a.accept_license {
+      if !a.accept_license && !a.stop {
         return Err(invalid(
           "accept_license must be true. Ask the user to accept Google's Android SDK license first.",
         ));
@@ -258,8 +262,9 @@ pub fn tools() -> Vec<Tool> {
         json!({
           "accept_license": { "type": "boolean", "description": "true when the user has accepted Google's Android SDK license, https://developer.android.com/studio/terms." },
           "abi": { "type": "string", "description": "A processor type, such as x86_64, that an app needs." },
+          "stop": { "type": "boolean", "description": "Stop the setup that runs. The next one goes on with the download." },
         }),
-        &["accept_license"],
+        &[],
       ),
     },
     Tool {
@@ -318,7 +323,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "update_computer_app",
       title: "Change app on this computer",
-      description: "Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
+      description: "Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once, and so does another route in place of its route. Other changes wait for its next start, and needsRestart is true until then.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(
@@ -423,6 +428,10 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
         "setup": status.setup,
         "apps": apps.into_iter().map(plain).collect::<Vec<_>>(),
       }))
+    }
+    CompatOp::SetUp(a) if a.stop => {
+      engine.cancel_setup();
+      to_json(json!({ "stopped": true }))
     }
     CompatOp::SetUp(a) => {
       engine
@@ -615,6 +624,13 @@ mod tests {
       "screenshot_computer_app",
       json!({ "app_id": "x", "max_width": 1 }),
     );
+  }
+
+  #[test]
+  fn a_setup_can_be_stopped_without_a_word_about_the_license() {
+    let stop = parse("set_up_computer_apps", json!({ "stop": true }));
+    assert!(matches!(stop, Ok(CompatOp::SetUp(a)) if a.stop));
+    assert!(parse("set_up_computer_apps", json!({})).is_err());
   }
 
   #[test]

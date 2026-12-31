@@ -9,15 +9,6 @@ use super::library::{Entry, Package};
 use super::model::{Added, App, AppState, Failure, FailureKind, Options, Outcome};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
-
-/// The browser of an app with web pages ends a little later than the app, and
-/// can write its data once more. So a removal looks again after these times.
-const LOOK_AGAIN: [Duration; 3] = [
-  Duration::from_secs(1),
-  Duration::from_secs(4),
-  Duration::from_secs(15),
-];
 
 impl Engine {
   /// Add an app from its files. A newer version updates every entry.
@@ -339,17 +330,7 @@ impl Engine {
     if let Some(host) = self.host() {
       host.tell(Change::Removed(id.to_string()));
     }
-    let (engine, id) = (self.clone(), id.to_string());
-    tauri::async_runtime::spawn(async move {
-      for wait in LOOK_AGAIN {
-        tokio::time::sleep(wait).await;
-        if let Err(error) = engine.discard_data(&package, &id).await {
-          log::warn!("could not remove the last data of an app: {error}");
-          return;
-        }
-      }
-      engine.library.is_removed(&id);
-    });
+    self.library.is_removed(id);
     Ok(())
   }
 
