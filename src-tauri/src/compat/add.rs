@@ -3,18 +3,21 @@
 use super::apk::{self, Facts, file_name};
 use super::calls;
 use super::engine::{Engine, blocking};
+use super::files::new_entry_id;
 use super::host::Change;
 use super::library::{Entry, Package};
 use super::model::{Added, App, AppState, Failure, FailureKind, Options, Outcome};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-/// Short, because Windows limits the length of a path, and the data of an
-/// app has deep folders.
-fn new_id() -> String {
-  let id = uuid::Uuid::new_v4().simple().to_string();
-  id[..12].to_string()
-}
+/// The browser of an app with web pages ends a little later than the app, and
+/// can write its data once more. So a removal looks again after these times.
+const LOOK_AGAIN: [Duration; 3] = [
+  Duration::from_secs(1),
+  Duration::from_secs(4),
+  Duration::from_secs(15),
+];
 
 impl Engine {
   /// Add an app from its files. A newer version updates every entry.
@@ -68,7 +71,7 @@ impl Engine {
       version_code,
       files: names,
       copies: if is_new {
-        vec![Entry::new(new_id(), Options::default())]
+        vec![Entry::new(new_entry_id(), Options::default())]
       } else {
         Vec::new()
       },
@@ -214,7 +217,7 @@ impl Engine {
 
   /// A second entry of the same app, with data of its own.
   pub fn duplicate(&self, id: &str) -> Result<App, Failure> {
-    let found = self.library.duplicate(id, new_id())?;
+    let found = self.library.duplicate(id, new_entry_id())?;
     self.tell(&found.entry.id);
     Ok(self.view(&found))
   }
@@ -238,6 +241,19 @@ impl Engine {
     }
     self.library.remove(id)?;
     self.forget_size(id);
+    {
+      let (folders, package, id) = (self.folders.clone(), package.clone(), id.to_string());
+      tauri::async_runtime::spawn(async move {
+        for wait in LOOK_AGAIN {
+          tokio::time::sleep(wait).await;
+          let (folders, package, id) = (folders.clone(), package.clone(), id.clone());
+          let discarded = blocking(move || folders.discard_data(&package, &id)).await;
+          if let Err(error) | Ok(Err(error)) = discarded {
+            log::warn!("could not remove the last data of an app: {error}");
+          }
+        }
+      });
+    }
     if self.library.package(&package).is_none() {
       self.forget_icon(&package);
       let folders = self.folders.clone();

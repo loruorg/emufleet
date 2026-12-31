@@ -21,7 +21,7 @@ const QUIT_LIMIT: Duration = Duration::from_secs(6);
 
 pub struct Engine {
   pub(super) folders: Folders,
-  pub(super) library: Library,
+  pub(super) library: Arc<Library>,
   pub(super) programs: Programs,
   pub(super) live: Table,
   pub(super) setup: Job,
@@ -84,7 +84,8 @@ impl Engine {
       return;
     }
     let folders = self.folders.clone();
-    tauri::async_runtime::spawn_blocking(move || folders.sweep());
+    let known = self.library.ids();
+    tauri::async_runtime::spawn_blocking(move || folders.sweep(known.as_ref()));
   }
 
   pub(super) fn host(&self) -> Option<&Arc<dyn Host>> {
@@ -277,6 +278,7 @@ impl Engine {
   pub fn shut_down(&self) {
     self.quitting.store(true, Ordering::SeqCst);
     let Some(driver) = lock(&self.driver).take() else {
+      self.library.flush();
       return;
     };
     let open = self.open_count();
@@ -285,6 +287,7 @@ impl Engine {
     } else {
       log::warn!("the program of {open} Android app(s) did not end in time and was stopped");
     }
+    self.library.flush();
   }
 
   /// The quit did not happen: apps can open again.

@@ -23,7 +23,9 @@ use std::time::{Duration, Instant};
 
 /// Apps that are tested at the same time.
 const LANES: usize = 5;
-const MARK: &str = "files/emufleet-mark";
+/// In the shared storage, which belongs to the data of an entry too. The
+/// shell may not write to the private folder of an app.
+const MARK: &str = "/sdcard/emufleet-mark";
 
 fn folder(name: &str) -> PathBuf {
   std::env::var_os(name).map_or_else(|| panic!("set {name}"), PathBuf::from)
@@ -134,8 +136,7 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
     "not running",
   )?;
   picture(engine, &app, &out.join(format!("{}.png", app.package))).await?;
-  let data = format!("/data/data/{}", app.package);
-  let mark = format!("mkdir -p {data}/files; echo kept > {data}/{MARK}; cat {data}/{MARK}");
+  let mark = format!("echo kept > {MARK}; cat {MARK}");
   let wrote = shell(engine, &app, &mark).await?;
   check(wrote.contains("kept"), &format!("no mark: {wrote}"))?;
   let closing = Instant::now();
@@ -149,13 +150,13 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
   )?;
 
   engine.open(&app.id).await.map_err(said("open again"))?;
-  let kept = shell(engine, &app, &format!("cat {data}/{MARK}")).await?;
+  let kept = shell(engine, &app, &format!("cat {MARK}")).await?;
   check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
 
   // A second copy beside the first, with data of its own.
   let copy = engine.duplicate(&app.id).map_err(said("duplicate"))?;
   engine.open(&copy.id).await.map_err(said("open the copy"))?;
-  let empty = shell(engine, &copy, &format!("cat {data}/{MARK}")).await?;
+  let empty = shell(engine, &copy, &format!("cat {MARK}")).await?;
   check(
     !empty.contains("kept"),
     "the copy sees the data of the first",
@@ -174,6 +175,11 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
     "the first one went with its copy",
   )?;
   engine.remove(&app.id).await.map_err(said("remove"))?;
+  // A browser of the app can write once more, and is looked after.
+  let deadline = Instant::now() + Duration::from_secs(8);
+  while root.join("profiles").join(&app.package).exists() && Instant::now() < deadline {
+    tokio::time::sleep(Duration::from_millis(100)).await;
+  }
   for area in ["apps", "profiles"] {
     check(
       !root.join(area).join(&app.package).exists(),
@@ -246,10 +252,12 @@ fn sessions() -> usize {
 async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
   let (engine, out) = engine("eight");
   let files: Vec<PathBuf> = apks().into_iter().skip(8).take(8).collect();
+  let began = Instant::now();
   let mut apps = Vec::new();
   for file in &files {
     apps.push(add_offline(&engine, file).await.expect("add"));
   }
+  println!("eight apps are added after {:?}", began.elapsed());
   let open_all = || try_join_all(apps.iter().map(|app| engine.open(&app.id)));
   let began = Instant::now();
   open_all().await.expect("open eight");
@@ -267,6 +275,7 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
   let before = sessions();
   assert!(before >= 8, "{before} sessions");
 
+  let killed = Instant::now();
   engine.kill_driver();
   let deadline = Instant::now() + Duration::from_secs(10);
   while engine.open_count() > 0 {
@@ -277,6 +286,10 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
     );
     tokio::time::sleep(Duration::from_millis(20)).await;
   }
+  println!(
+    "all have ended {:?} after a kill of the driver",
+    killed.elapsed()
+  );
   for app in &apps {
     let app = engine.app(&app.id).expect("app");
     assert_eq!(app.state, AppState::Stopped);
@@ -290,6 +303,8 @@ async fn eight_apps_run_at_once_and_survive_what_happens_to_the_driver() {
     );
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
+
+  println!("no session is left {:?} after the kill", killed.elapsed());
 
   open_all().await.expect("open eight again");
   assert!(

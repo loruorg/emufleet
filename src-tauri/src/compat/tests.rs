@@ -443,7 +443,7 @@ async fn a_route_that_is_gone_never_becomes_a_direct_connection() {
   bench
     .engine
     .library
-    .edit(&app.id, |entry| entry.options = options)
+    .edit(&app.id, |entry| entry.options = options.clone())
     .expect("edit");
   let failure = bench.engine.open(&app.id).await.expect_err("no route");
   assert_eq!(failure.kind, FailureKind::Network);
@@ -599,8 +599,7 @@ async fn a_missing_processor_type_is_named_and_cleared_by_setup() {
   bench
     .engine
     .library
-    .edit(&app.id, |e| e.failure = Some(entry))
-    .expect("edit");
+    .note(&app.id, |e| e.failure = Some(entry));
   bench.ears.heard.lock().expect("ears").clear();
   bench.engine.start_setup(true, None).expect("setup");
   assert_eq!(bench.setup_ends().await, Setup::Done);

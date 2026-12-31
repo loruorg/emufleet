@@ -193,13 +193,10 @@ impl Engine {
 
   /// A good start: it clears the failure of an earlier one.
   fn opened(&self, id: &str) {
-    let saved = self.library.edit(id, |entry| {
+    self.library.note(id, |entry| {
       entry.last_opened_at = Some(now());
       entry.failure = None;
     });
-    if let Err(failure) = saved {
-      log::warn!("could not save that an app was opened: {failure}");
-    }
   }
 
   /// Read the events of a session until it ends. Answers what went wrong.
@@ -307,10 +304,7 @@ impl Engine {
         self.setup.forget_platform();
       }
       log::warn!("{} has ended: {failure}", found.package.package);
-      let saved = self.library.edit(id, |entry| entry.failure = Some(failure));
-      if let Err(failure) = saved {
-        log::warn!("could not save why an app ended: {failure}");
-      }
+      self.library.note(id, |entry| entry.failure = Some(failure));
     }
     self.live.over(id, attempt);
     self.tell(id);

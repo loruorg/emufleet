@@ -304,9 +304,8 @@ impl Engine {
         .is_some_and(|abi| platform.abis.contains(abi)),
       _ => false,
     };
-    match self.library.clear_failures(is_over) {
-      Ok(changed) => changed.iter().for_each(|id| self.tell(id)),
-      Err(failure) => log::warn!("could not clear old failures: {failure}"),
+    for id in self.library.clear_failures(is_over) {
+      self.tell(&id);
     }
   }
 }
