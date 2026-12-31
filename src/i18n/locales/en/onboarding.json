@@ -107,7 +107,7 @@
       "chooseBody": "An APK file. You can also drop it on this window.",
       "chooseAnother": "Add another app",
       "opensWhenReady": "Opens when setup is done",
-      "waits": "Ready in Apps after setup",
+      "waits": "Press to open this one first",
       "emulatorInstead": "I need a whole Android phone",
       "stage": {
         "program": "Getting BareAPK, the program that runs the apps",

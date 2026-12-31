@@ -260,6 +260,28 @@ const SCENES = [
     wait: 9000,
   },
   {
+    // Two apps, the first one picked again: it opens at the end.
+    name: "setup-apps-pick",
+    query: "scene=fresh&speed=20",
+    act: async (page) => {
+      await drop("/Users/dev/Downloads/Notes.apk")(page);
+      await page.waitForTimeout(1500);
+      await drop("/Users/dev/Downloads/Chess.apk")(page);
+      await page.waitForTimeout(1500);
+      // The library behind the layer has the same names.
+      await page
+        .locator(".first-run")
+        .getByRole("button", { name: /^Notes/ })
+        .click();
+      await press("^Set up and open Notes")(page);
+      await page.waitForSelector(".first-run", {
+        state: "detached",
+        timeout: 20_000,
+      });
+    },
+    wait: 2600,
+  },
+  {
     name: "setup-emulator",
     query: "scene=fresh",
     act: press(EMULATOR),
