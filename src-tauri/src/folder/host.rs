@@ -48,28 +48,49 @@ pub fn system_time(seconds: i64) -> SystemTime {
 }
 
 /// Tells one folder from another that later has the same path, such as the
-/// empty mount point of a disk that was taken out.
+/// empty mount point of a disk that was taken out, or a folder from a backup.
+///
+/// The number and the time belong together, because each of them can come back:
+/// a disk gives the number of a deleted folder to a new one, and Windows gives
+/// a new folder the time of the one that had its name some seconds before.
 pub fn identity(root: &Path) -> Result<String, Unreadable> {
   let meta = fs::metadata(root).map_err(|e| unreadable(&e))?;
   if !meta.is_dir() {
     return Err(Unreadable::Gone);
   }
-  #[cfg(unix)]
-  {
-    use std::os::unix::fs::MetadataExt;
-    Ok(meta.ino().to_string())
-  }
-  #[cfg(not(unix))]
-  {
-    Ok(
-      meta
-        .created()
-        .ok()
-        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-        .map(|span| span.as_nanos().to_string())
-        .unwrap_or_default(),
-    )
-  }
+  let number = number_on_disk(root, &meta).map_err(|e| unreadable(&e))?;
+  // Some disks do not keep the time. The number has to do there.
+  let made = meta
+    .created()
+    .ok()
+    .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+    .map_or(0, |span| span.as_nanos());
+  Ok(format!("{number}-{made}"))
+}
+
+#[cfg(unix)]
+fn number_on_disk(_: &Path, meta: &fs::Metadata) -> io::Result<String> {
+  use std::os::unix::fs::MetadataExt;
+  Ok(meta.ino().to_string())
+}
+
+/// With the serial number of the disk. NTFS counts in the number how often it
+/// was given away.
+#[cfg(windows)]
+fn number_on_disk(root: &Path, _: &fs::Metadata) -> io::Result<String> {
+  use std::os::windows::fs::OpenOptionsExt;
+  /// `FILE_FLAG_BACKUP_SEMANTICS`, without which a folder cannot be opened.
+  const FOLDER: u32 = 0x0200_0000;
+  let folder = fs::OpenOptions::new()
+    .access_mode(0)
+    .custom_flags(FOLDER)
+    .open(root)?;
+  let found = winapi_util::file::information(&folder)?;
+  Ok(format!(
+    "{:x}-{:x}",
+    found.volume_serial_number(),
+    found.file_index()
+  ))
 }
 
 fn unreadable(error: &io::Error) -> Unreadable {
@@ -445,11 +466,24 @@ mod tests {
   fn a_new_folder_at_the_same_path_is_another_folder() {
     let parent = tempfile::tempdir().expect("parent");
     let path = parent.path().join("disk");
-    fs::create_dir(&path).expect("mkdir");
-    let before = identity(&path).expect("identity");
-    fs::rename(&path, parent.path().join("moved")).expect("move");
-    fs::create_dir(&path).expect("mkdir");
-    assert_ne!(identity(&path).expect("identity"), before);
+    let moved = parent.path().join("moved");
+    let make = || {
+      // The clock of a disk has steps of some milliseconds.
+      std::thread::sleep(Duration::from_millis(50));
+      fs::create_dir(&path).expect("mkdir");
+      identity(&path).expect("identity")
+    };
+    let first = make();
+    assert_eq!(identity(&path), Ok(first.clone()), "it stays the same");
+    write(&path, "a.txt", "a");
+    assert_eq!(identity(&path), Ok(first.clone()), "also with a new file");
+
+    fs::rename(&path, &moved).expect("move");
+    let second = make();
+    assert_ne!(second, first, "the old one was moved away");
+    fs::remove_dir(&path).expect("remove");
+    assert_ne!(make(), second, "the old one was deleted");
+    assert_eq!(identity(&moved), Ok(first), "it moves with the folder");
   }
 
   #[test]
