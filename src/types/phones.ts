@@ -523,10 +523,19 @@ export interface PhoneCalendarEvent {
 // Movement
 // ---------------------------------------------------------------------------
 
-/** A track from a GPX, KML or KMZ file that the place follows. */
+/** What the place follows: a GPX, KML or KMZ file, or a way through points. */
+export type PhoneTrack =
+  | { kind: "file"; file: string }
+  | {
+      kind: "points";
+      /** Two or more. The steps between them are made. */
+      points: [latitude: number, longitude: number][];
+      meters_per_second: number;
+    };
+
 export interface PhoneMovement {
-  /** The file on this computer. */
-  file: string;
+  /** The file on this computer. Null for a way through points. */
+  file: string | null;
   name: string | null;
   state: "playing" | "paused" | "finished";
   /** 1 is the time of the track. 0.1 to 10. */
@@ -681,9 +690,15 @@ export interface PhoneCommands {
   /**
    * Another country, with a SIM, a language, a time zone, a place and networks
    * from there. `operator` is a `PhoneOperator.code`, null takes one of them.
+   * With `keepsPlace` the phone stays where it is.
    */
   phone_set_country: {
-    args: { id: string; country: string; operator: string | null };
+    args: {
+      id: string;
+      country: string;
+      operator: string | null;
+      keepsPlace: boolean;
+    };
     answer: Phone;
   };
   /**
@@ -708,14 +723,26 @@ export interface PhoneCommands {
   };
   /** Ask where the traffic leaves now, and take country and place from it. */
   phone_follow_route: { args: { id: string }; answer: Phone };
-  /** Let the place follow a track. */
+  /** Let the place follow a track, from its start. */
   phone_move: {
-    args: { id: string; file: string; speed: number; repeat: boolean };
+    args: { id: string; track: PhoneTrack; speed: number; repeat: boolean };
     answer: Phone;
   };
-  /** `stop` ends the movement, and the place stays where it is. */
+  /**
+   * `stop` ends the movement, and the place stays where it is. A `speed` counts
+   * from now on, null keeps it.
+   */
   phone_movement: {
-    args: { id: string; action: "play" | "pause" | "stop" };
+    args: {
+      id: string;
+      action: "play" | "pause" | "stop";
+      speed: number | null;
+    };
     answer: Phone;
+  };
+  /** The line on a map, about 500 points at most. Empty without a movement. */
+  phone_track: {
+    args: { id: string };
+    answer: [latitude: number, longitude: number][];
   };
 }
