@@ -3,6 +3,9 @@ extend-exclude = [
   "pnpm-lock.yaml",
   # Names of cities, and shapes as base64.
   "src/components/phones/map/data/",
+  # Country codes, names of operators, and names from the files of makers.
+  "src-tauri/src/phones/countries.json",
+  "src-tauri/src/phones/catalog/",
 ]
 
 [default]
