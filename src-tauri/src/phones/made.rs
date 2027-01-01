@@ -88,7 +88,6 @@ fn own(model: &Model, variant: Variant, seed: &str, now: i64) -> Object {
       "wifi": { "mac_address": address(model, seed, "wifi") },
     },
     "clock": { "offset_ms": 0, "started_at": now - up_for },
-    "apps": [],
     "files": [],
     "settings": { "global": {}, "secure": {}, "system": {} },
     "web": {},

@@ -775,11 +775,7 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
 // ---------------------------------------------------------------------------
 
 /// One phone of each of three makers, with three graphics chips.
-const MAKERS: [&str; 3] = [
-  "google-pixel-8",
-  "samsung-galaxy-s24",
-  "redmi-note-13-pro-5g",
-];
+const MAKERS: [&str; 3] = ["google-pixel-8", "samsung-galaxy-s24", "xiaomi-14"];
 
 /// The same value, with the small error that a 32-bit number brings.
 fn is_same(given: &Value, shown: &Value) -> bool {

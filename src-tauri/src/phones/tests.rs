@@ -203,11 +203,19 @@ fn the_facts_of_each_model_fit_together() {
       has("android.sensor.accelerometer") && has("android.sensor.light"),
       "{id}"
     );
-    assert_eq!(
-      has("android.sensor.gyroscope"),
-      device["features"]["android.hardware.sensor.gyroscope"] == true,
-      "{id}"
-    );
+    // An app that looks for a feature finds the sensor, and the other way.
+    for (kind, feature) in [
+      ("accelerometer", "accelerometer"),
+      ("gyroscope", "gyroscope"),
+      ("light", "light"),
+      ("pressure", "barometer"),
+      ("step_counter", "stepcounter"),
+      ("step_detector", "stepdetector"),
+    ] {
+      let feature = format!("android.hardware.sensor.{feature}");
+      let has_feature = device["features"].get(&feature).is_some();
+      assert_eq!(has(&format!("android.sensor.{kind}")), has_feature, "{id}: {kind}");
+    }
 
     if model.slots == 0 {
       assert_eq!(model.kind, Kind::Tablet, "{id}");
@@ -223,7 +231,7 @@ fn the_facts_of_each_model_fit_together() {
       );
     }
   }
-  assert!(ids.len() >= 12, "{} models", ids.len());
+  assert!(ids.len() >= 30, "{} models", ids.len());
 }
 
 #[test]
