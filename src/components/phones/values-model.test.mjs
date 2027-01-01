@@ -54,6 +54,24 @@ test("values stand first and each part has its own section", () => {
   assert.deepEqual(cutout.path, ["screen", "cutout"]);
 });
 
+test("what a person looks for comes first", () => {
+  const sorted = { identity: { android_id: "0", board: "b", model: "m" } };
+  const [own] = sectionsAt(sorted, ["identity"]);
+  assert.deepEqual(
+    own.entries.map((entry) => entry.path.at(-1)),
+    ["model", "android_id", "board"],
+  );
+});
+
+test("an empty list of things is no text", () => {
+  const radio = { bluetooth: { is_on: true, paired: [] } };
+  const [own] = sectionsAt(radio, ["bluetooth"]);
+  assert.deepEqual(
+    own.entries.map((entry) => entry.path.at(-1)),
+    ["is_on"],
+  );
+});
+
 test("a sensor is one thing with a screen of its own", () => {
   const [list] = sectionsAt(device, ["sensors"]);
   assert.deepEqual(list.entries, [

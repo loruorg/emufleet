@@ -88,9 +88,12 @@ export function modelName(model: PhoneModel | null, phone?: Phone): string {
   return phone ? phone.device.identity.model : "";
 }
 
-/** What stands under the name of a phone: not the same words again. */
+/**
+ * What stands under the name of a phone: the model, or what the name does not
+ * say of it. Empty when the name is that of the model.
+ */
 export function modelLine(model: PhoneModel | null, phone: Phone): string {
   const full = modelName(model, phone);
-  if (!model) return full;
-  return phone.name === model.name || phone.name === full ? model.maker : full;
+  if (phone.name === full) return "";
+  return phone.name === model?.name ? model.maker : full;
 }

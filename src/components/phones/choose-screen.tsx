@@ -19,6 +19,7 @@ import { useShell } from "@/components/shell/shell-context";
 import {
   changePhone,
   setPhoneCountry,
+  setPhoneRoute,
   usePhoneCountries,
 } from "@/hooks/use-phones";
 import type { Phone, PhoneCountry } from "@/types/phones";
@@ -70,7 +71,12 @@ function optionsFor(
             note: "",
           }))
           .sort(byLabel),
-        choose: (key) => setPhoneCountry(phone.id, key),
+        choose: async (key) => {
+          await setPhoneCountry(phone.id, key);
+          // A country that a person chose does not come from the connection.
+          if (phone.followsRoute && phone.route.kind === "route")
+            await setPhoneRoute(phone.id, phone.route, false);
+        },
       };
     case "language": {
       const option = (locale: string): Option => ({

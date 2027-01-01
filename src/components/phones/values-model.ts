@@ -52,6 +52,84 @@ export interface Section {
   entries: Entry[];
 }
 
+/** What a person looks for first. The backend sends names by the alphabet. */
+const ORDER = [
+  "brand",
+  "manufacturer",
+  "model",
+  "name",
+  "serial",
+  "android_id",
+  "device",
+  "product",
+  "display",
+  "id",
+  "security_patch",
+  "fingerprint",
+  "incremental",
+  "kernel_release",
+  "abis",
+  "total_bytes",
+  "available_bytes",
+  "storage_total_bytes",
+  "storage_free_bytes",
+  "vendor",
+  "renderer",
+  "version",
+  "width",
+  "height",
+  "density",
+  "x_dpi",
+  "y_dpi",
+  "refresh_rate",
+  "refresh_rates",
+  "percent",
+  "status",
+  "plugged",
+  "is_power_save",
+  "health",
+  "temperature",
+  "capacity_mah",
+  "cycles",
+  "voltage_mv",
+  "current_ma",
+  "is_on",
+  "latitude",
+  "longitude",
+  "altitude",
+  "accuracy",
+  "kind",
+  "addresses",
+  "ssid",
+  "bssid",
+  "type",
+  "state",
+  "operator_name",
+  "operator",
+  "number",
+  "imei",
+  "imsi",
+  "iccid",
+  "locale",
+  "time_zone",
+  "is_24_hour",
+  "font_scale",
+];
+const rank = (name: string) => {
+  const at = ORDER.indexOf(name);
+  return at < 0 ? ORDER.length : at;
+};
+
+/** Lists of things and not of texts, also while they are empty. */
+const THINGS = new Set([
+  "sensors",
+  "cameras",
+  "codecs",
+  "processor.cores",
+  "bluetooth.paired",
+  "network.wifi.nearby",
+]);
+
 /** Values that are absent while they follow from the rest of the phone. */
 const DERIVED: Record<string, readonly string[]> = {
   web: ["user_agent"],
@@ -116,6 +194,7 @@ export function sectionsAt(
     const here = [...path, key];
     if (isPlain(entry)) own.push({ kind: "value", path: here, value: entry });
     else if (Array.isArray(entry)) {
+      if (entry.length === 0 && THINGS.has(here.join("."))) return;
       if (entry.every(isPlain))
         own.push({ kind: "value", path: here, value: entry as Plain[] });
       else parts.push(...sectionsAt(device, here));
@@ -126,7 +205,10 @@ export function sectionsAt(
       if (isObject(entry)) own.push(itemAt([...path, String(index)], entry));
       else add(String(index), entry);
   } else if (isObject(value)) {
-    for (const [key, entry] of Object.entries(value)) add(key, entry);
+    // Names that are data keep the order of the alphabet.
+    const named = Object.entries(value);
+    if (!isOpenObject(path)) named.sort(([a], [b]) => rank(a) - rank(b));
+    for (const [key, entry] of named) add(key, entry);
     for (const key of DERIVED[path.join(".")] ?? [])
       if (value[key] === undefined)
         own.push({ kind: "value", path: [...path, key], value: undefined });

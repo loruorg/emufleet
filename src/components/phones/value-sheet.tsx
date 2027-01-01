@@ -64,6 +64,7 @@ const focusOnce = (element: HTMLTextAreaElement | null) => element?.focus();
 
 /** Save and close, or stay open with the sentence of the backend. */
 function useSave(phone: Phone, onClose: () => void) {
+  const labels = useLabels();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async (path: readonly string[], value: Value | null) => {
@@ -72,7 +73,13 @@ function useSave(phone: Phone, onClose: () => void) {
       await changePhone(phone.id, changeAt(phone.device, path, value));
       onClose();
     } catch (cause) {
-      setProblem(asPhoneFailure(cause).message);
+      const { message, path: named } = asPhoneFailure(cause);
+      // The backend names a value by its path, and the sheet by its words.
+      setProblem(
+        named
+          ? message.replaceAll(named, labels.value(named.split(".")))
+          : message,
+      );
       setBusy(false);
     }
   };

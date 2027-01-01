@@ -225,28 +225,31 @@ function Routes({ phone }: { phone: Phone }) {
           onPress={() => push(ROUTES.import, { kind: "vpn" })}
         />
       </Group>
-      <Group>
-        <Toggle
-          label={t("phones.internet.follows")}
-          description={t("phones.internet.followsNote")}
-          checked={phone.followsRoute}
-          disabled={busy}
-          onChange={(follows) =>
-            void run(() => setPhoneRoute(phone.id, phone.route, follows))
-          }
-        />
-        {phone.followsRoute ? (
-          <div className="px-4 pb-3.5">
-            <Pill
-              size="sm"
-              disabled={busy}
-              onClick={() => void run(() => followPhoneRoute(phone.id))}
-            >
-              {t(busy ? "phones.internet.reading" : "phones.internet.again")}
-            </Pill>
-          </div>
-        ) : null}
-      </Group>
+      {/* The own connection of the computer moves the phone nowhere. */}
+      {route.kind === "route" ? (
+        <Group>
+          <Toggle
+            label={t("phones.internet.follows")}
+            description={t("phones.internet.followsNote")}
+            checked={phone.followsRoute}
+            disabled={busy}
+            onChange={(follows) =>
+              void run(() => setPhoneRoute(phone.id, phone.route, follows))
+            }
+          />
+          {phone.followsRoute ? (
+            <div className="px-4 pb-3.5">
+              <Pill
+                size="sm"
+                disabled={busy}
+                onClick={() => void run(() => followPhoneRoute(phone.id))}
+              >
+                {t(busy ? "phones.internet.reading" : "phones.internet.again")}
+              </Pill>
+            </div>
+          ) : null}
+        </Group>
+      ) : null}
     </>
   );
 }
