@@ -203,7 +203,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "get_phone",
       title: "Get phone",
-      description: "Read what apps read from a phone, by group: identity, build, processor, memory, graphics, screen, battery, place, network, sim, sensors, cameras, codecs, audio, bluetooth, features, apps, settings, region, clock, web, files, contacts, messages, calls, events. changed lists the values that were changed by hand, live those that reach an open app at once, waiting those that an open app gets at its next start, and unseen those that apps cannot see yet.",
+      description: "Read what apps read from a phone, by group: identity, build, processor, memory, graphics, screen, battery, place, network, sim, sensors, cameras, codecs, audio, bluetooth, features, apps, settings, region, clock, web, files, contacts, messages, calls, calendar. changed lists the values that were changed by hand, live those that reach an open app at once, waiting those that an open app gets at its next start, and unseen those that apps cannot see yet.",
       effect: Effect::ReadOnly,
       idempotent: true,
       input_schema: object(

@@ -193,25 +193,25 @@
     {
      "implementer": "0x41",
      "part": "0xd80",
-     "min_khz": 820000,
+     "min_khz": 324000,
      "max_khz": 1950000
     },
     {
      "implementer": "0x41",
      "part": "0xd80",
-     "min_khz": 820000,
+     "min_khz": 324000,
      "max_khz": 1950000
     },
     {
      "implementer": "0x41",
      "part": "0xd80",
-     "min_khz": 820000,
+     "min_khz": 324000,
      "max_khz": 1950000
     },
     {
      "implementer": "0x41",
      "part": "0xd80",
-     "min_khz": 820000,
+     "min_khz": 324000,
      "max_khz": 1950000
     },
     {

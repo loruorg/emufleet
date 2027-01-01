@@ -391,6 +391,13 @@ fn values_follow_until_somebody_changes_them_too() {
   let device = change(json!({ "build": { "id": "AP2A.240905.003" } }));
   assert_eq!(text(&device, "build.display"), "AP2A.240905.003");
 
+  let other = "google/shiba/shiba:14/UD1A.230803.041/10808477:user/release-keys";
+  let build = json!({ "incremental": null, "id": null, "fingerprint": other });
+  let device = change(json!({ "build": build }));
+  assert_eq!(text(&device, "build.id"), "UD1A.230803.041");
+  assert_eq!(text(&device, "build.incremental"), "10808477");
+  change(json!({ "build": { "fingerprint": null } }));
+
   let device = change(json!({ "battery": { "plugged": "usb", "percent": 100 } }));
   assert_eq!(text(&device, "battery.status"), "full");
   let device = change(json!({ "battery": { "percent": 50 } }));
@@ -453,6 +460,22 @@ fn a_wrong_value_changes_nothing_and_is_named() {
     (
       json!({ "web": { "browser_version": "1" } }),
       "web.browser_version",
+    ),
+    (
+      json!({ "build": { "fingerprint": "google/shiba" } }),
+      "build.fingerprint",
+    ),
+    (
+      json!({ "build": { "id": "A", "fingerprint": "a/b/c:14/B/1:user/release-keys" } }),
+      "build.fingerprint",
+    ),
+    (
+      json!({ "build": { "properties": { "vendor": { "ro.product.model": "X" } } } }),
+      "build.properties.vendor",
+    ),
+    (
+      json!({ "settings": { "secure": { "android_id": "1" } } }),
+      "settings.secure",
     ),
   ] {
     let failure = phones.change(&phone.id, &object(value)).expect_err(path);

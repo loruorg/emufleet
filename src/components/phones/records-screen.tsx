@@ -195,8 +195,8 @@ function lineOf(
         detail: shortTime(call.at, now),
       };
     }
-    case "events": {
-      const event = record as RecordTypes["events"];
+    case "calendar": {
+      const event = record as RecordTypes["calendar"];
       return {
         title: event.title,
         note: event.place,

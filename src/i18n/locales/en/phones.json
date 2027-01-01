@@ -221,7 +221,7 @@
         "edit": "Call",
         "empty": "Apps that may read the list of calls find none here."
       },
-      "events": {
+      "calendar": {
         "title": "Calendar",
         "add": "Add an event",
         "edit": "Event",

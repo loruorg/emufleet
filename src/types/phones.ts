@@ -131,7 +131,7 @@ export interface PhoneDevice {
   contacts: PhoneContact[];
   messages: PhoneMessage[];
   calls: PhoneCall[];
-  events: PhoneCalendarEvent[];
+  calendar: PhoneCalendarEvent[];
 }
 
 export interface PhoneIdentity {

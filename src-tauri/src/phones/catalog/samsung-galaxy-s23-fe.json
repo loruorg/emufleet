@@ -1,0 +1,1783 @@
+{
+ "id": "samsung-galaxy-s23-fe",
+ "maker": "Samsung",
+ "name": "Galaxy S23 FE",
+ "year": 2023,
+ "kind": "phone",
+ "diagonal": 6.4,
+ "processor": "Samsung Exynos 2200",
+ "variants": [
+  {
+   "ram": 8,
+   "storage": 128
+  },
+  {
+   "ram": 8,
+   "storage": 256
+  }
+ ],
+ "front": {
+  "width": 76.5,
+  "height": 158.0,
+  "corner": 8.5,
+  "screen": {
+   "x": 4.2,
+   "y": 5.2,
+   "width": 68.1,
+   "height": 147.6,
+   "corner": 7.0
+  },
+  "camera": {
+   "shape": "hole",
+   "x": 38.2,
+   "y": 7.7,
+   "width": 3.7,
+   "height": 5.0
+  }
+ },
+ "slots": 2,
+ "wifi": "ax",
+ "serial": "samsung",
+ "prefixes": "samsung",
+ "imei_types": [
+  "35001160",
+  "35019451",
+  "35032925",
+  "35035364",
+  "35038991",
+  "35041187",
+  "35055987",
+  "35061979",
+  "35092537",
+  "35097216",
+  "35100519",
+  "35106338",
+  "35108196",
+  "35116851",
+  "35127056",
+  "35147362",
+  "35243048",
+  "35274683",
+  "35306289",
+  "35374784",
+  "35375376",
+  "35387336",
+  "35410446",
+  "35519530"
+ ],
+ "reserved_ram": 620000000,
+ "sources": [
+  "https://dumps.tadiphone.dev/dumps/samsung/r11s/?h=r11sxxx-user-14-UP1A.231005.007-S711BXXS4DXH8-release-keys",
+  "https://opengles.gpuinfo.org/displayreport.php?id=7607",
+  "https://www.samsung.com/"
+ ],
+ "device": {
+  "identity": {
+   "brand": "samsung",
+   "manufacturer": "samsung",
+   "model": "SM-S711B",
+   "device": "r11s",
+   "product": "r11sxxx",
+   "board": "s5e9925",
+   "hardware": "s5e9925",
+   "platform": "universal9925",
+   "soc_manufacturer": "Samsung",
+   "soc_model": "s5e9925",
+   "bootloader": "S711BXXS4DXH8",
+   "radio": "S711BXXS4DXH8,S711BXXS4DXH8",
+   "name": "Galaxy S23 FE"
+  },
+  "build": {
+   "id": "UP1A.231005.007",
+   "display": "UP1A.231005.007.S711BXXS4DXH8",
+   "incremental": "S711BXXS4DXH8",
+   "security_patch": "2024-09-01",
+   "time": 1724811658000,
+   "type": "user",
+   "tags": "release-keys",
+   "user": "dpi",
+   "host": "21DKGA19",
+   "first_api_level": 33,
+   "kernel_release": "5.10.198-android12-9-29559365-abS711BXXS4DXH8",
+   "base_os": "samsung/r11sxxx/r11s:14/UP1A.231005.007/S711BXXU4DXH7:user/release-keys",
+   "fingerprint": "samsung/r11sxxx/r11s:14/UP1A.231005.007/S711BXXS4DXH8:user/release-keys",
+   "properties": {
+    "system": {
+     "ro.adb.secure": "1",
+     "ro.apex.updatable": "true",
+     "ro.audio.spatializer_enabled": "true",
+     "ro.build.2ndbrand": "false",
+     "ro.build.PDA": "S711BXXS4DXH8",
+     "ro.build.changelist": "29543898",
+     "ro.build.characteristics": "phone",
+     "ro.build.display_build_number": "true",
+     "ro.build.official.developer": "false",
+     "ro.build.official.release": "true",
+     "ro.build.selinux": "1",
+     "ro.build.version.oneui": "60101",
+     "ro.build.version.security_index": "1",
+     "ro.build.version.sem": "3402",
+     "ro.build.version.sep": "150500",
+     "ro.config.dmverity": "G",
+     "ro.config.knox": "v30",
+     "ro.debuggable": "0",
+     "ro.oem_unlock_supported": "1",
+     "ro.product.locale": "en-GB",
+     "ro.product.property_source_order": "odm,vendor,product,system_ext,system",
+     "ro.product.system.device": "essi",
+     "ro.secure": "1",
+     "ro.system.build.date": "Wed Aug 28 02:20:58 UTC 2024",
+     "ro.system.build.fingerprint": "samsung/r11sxxx/essi:14/UP1A.231005.007/S711BXXS4DXH8:user/release-keys",
+     "ro.system.build.version.release": "14",
+     "ro.system.build.version.release_or_codename": "14",
+     "ro.system.build.version.sdk": "34",
+     "ro.system.build.version.sehi": "3405",
+     "ro.treble.enabled": "true"
+    },
+    "system_ext": {
+     "ro.product.system_ext.device": "essi",
+     "ro.system_ext.build.date": "Wed Aug 28 02:20:58 UTC 2024",
+     "ro.system_ext.build.fingerprint": "samsung/r11sxxx/essi:14/UP1A.231005.007/S711BXXS4DXH8:user/release-keys",
+     "ro.system_ext.build.version.release": "14",
+     "ro.system_ext.build.version.release_or_codename": "14",
+     "ro.system_ext.build.version.sdk": "34"
+    },
+    "product": {
+     "ro.build.characteristics": "phone",
+     "ro.com.google.clientidbase": "android-samsung-ss",
+     "ro.com.google.clientidbase.tx": "android-samsung-rvod2",
+     "ro.com.google.gmsversion": "14_202406",
+     "ro.product.build.date": "Wed Aug 28 02:20:58 UTC 2024",
+     "ro.product.build.fingerprint": "samsung/r11sxxx/essi:14/UP1A.231005.007/S711BXXS4DXH8:user/release-keys",
+     "ro.product.build.version.release": "14",
+     "ro.product.build.version.release_or_codename": "14",
+     "ro.product.build.version.sdk": "34",
+     "ro.product.cpu.pagesize.max": "4096",
+     "ro.product.product.device": "essi",
+     "ro.product.vndk.version": "34"
+    },
+    "vendor": {
+     "ro.apex.updatable": "true",
+     "ro.board.first_api_level": "31",
+     "ro.carrier": "unknown",
+     "ro.config.alarm_alert": "Homecoming.ogg",
+     "ro.config.notification_sound": "Spaceline.ogg",
+     "ro.config.notification_sound_2": "Signal.ogg",
+     "ro.config.ringtone": "Galaxy_Bells.ogg",
+     "ro.config.ringtone_2": "Atomic_Bell.ogg",
+     "ro.control_privapp_permissions": "enforce",
+     "ro.hardware.egl": "samsung",
+     "ro.hardware.keystore": "mdfpp",
+     "ro.hardware.keystore_desede": "true",
+     "ro.hardware.vulkan": "samsung",
+     "ro.minui.pixel_format": "RGBX_8888",
+     "ro.opengles.version": "196610",
+     "ro.telephony.default_cdma_sub": "0",
+     "ro.vendor.build.date": "Wed Aug 28 02:27:20 UTC 2024",
+     "ro.vendor.build.date.utc": "1724812040",
+     "ro.vendor.build.fingerprint": "samsung/r11sxxx/r11s:12/SP1A.210812.016/S711BXXS4DXH8:user/release-keys",
+     "ro.vendor.build.id": "SP1A.210812.016",
+     "ro.vendor.build.security_patch": "2024-09-01",
+     "ro.vendor.build.version.release": "12",
+     "ro.vendor.build.version.release_or_codename": "12",
+     "ro.vendor.build.version.sdk": "31",
+     "ro.vendor.product.cpu.abilist": "arm64-v8a,armeabi-v7a,armeabi",
+     "ro.vendor.product.cpu.abilist32": "armeabi-v7a,armeabi",
+     "ro.vendor.product.cpu.abilist64": "arm64-v8a",
+     "ro.vndk.version": "31",
+     "ro.zygote": "zygote64_32"
+    },
+    "odm": {
+     "ro.odm.build.date": "Wed Aug 28 02:27:20 UTC 2024",
+     "ro.odm.build.date.utc": "1724812040",
+     "ro.odm.build.fingerprint": "samsung/r11sxxx/r11s:12/SP1A.210812.016/S711BXXS4DXH8:user/release-keys",
+     "ro.odm.build.id": "SP1A.210812.016",
+     "ro.odm.build.version.release": "12",
+     "ro.odm.build.version.release_or_codename": "12",
+     "ro.odm.build.version.sdk": "31"
+    }
+   }
+  },
+  "processor": {
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "cores": [
+    {
+     "implementer": "0x41",
+     "part": "0xd46",
+     "min_khz": 400000,
+     "max_khz": 1824000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd46",
+     "min_khz": 400000,
+     "max_khz": 1824000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd46",
+     "min_khz": 400000,
+     "max_khz": 1824000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd46",
+     "min_khz": 400000,
+     "max_khz": 1824000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd47",
+     "min_khz": 576000,
+     "max_khz": 2515000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd47",
+     "min_khz": 576000,
+     "max_khz": 2515000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd47",
+     "min_khz": 576000,
+     "max_khz": 2515000
+    },
+    {
+     "implementer": "0x41",
+     "part": "0xd48",
+     "min_khz": 576000,
+     "max_khz": 2803000
+    }
+   ]
+  },
+  "memory": {
+   "is_low_ram": false,
+   "heap_growth_limit_mb": 256,
+   "heap_size_mb": 512
+  },
+  "graphics": {
+   "vendor": "Samsung Electronics Co., Ltd.",
+   "renderer": "ANGLE (Samsung Xclipse 920) on Vulkan 1.3.231",
+   "version": "OpenGL ES 3.2 ANGLE git hash: 72640fd9af5e",
+   "egl_vendor": "Android",
+   "egl_version": "1.5 Android META-EGL",
+   "extensions": [
+    "GL_EXT_debug_marker",
+    "GL_AMD_performance_monitor",
+    "GL_EXT_robustness",
+    "GL_EXT_texture_format_BGRA8888",
+    "GL_EXT_texture_type_2_10_10_10_REV",
+    "GL_NV_fence",
+    "GL_OES_compressed_ETC1_RGB8_texture",
+    "GL_OES_depth_texture",
+    "GL_OES_depth24",
+    "GL_OES_EGL_image",
+    "GL_OES_EGL_image_external",
+    "GL_OES_element_index_uint",
+    "GL_OES_fbo_render_mipmap",
+    "GL_OES_get_program_binary",
+    "GL_OES_packed_depth_stencil",
+    "GL_OES_rgb8_rgba8",
+    "GL_OES_standard_derivatives",
+    "GL_OES_texture_3D",
+    "GL_OES_texture_float",
+    "GL_OES_texture_half_float",
+    "GL_OES_texture_half_float_linear",
+    "GL_OES_texture_npot",
+    "GL_OES_vertex_half_float",
+    "GL_OES_vertex_type_10_10_10_2",
+    "GL_OES_vertex_array_object",
+    "GL_EXT_texture_filter_anisotropic",
+    "GL_OES_depth32",
+    "GL_OES_texture_float_linear",
+    "GL_OES_EGL_sync",
+    "GL_EXT_debug_label",
+    "GL_EXT_discard_framebuffer",
+    "GL_OES_depth_texture_cube_map",
+    "GL_EXT_sRGB",
+    "GL_EXT_color_buffer_float",
+    "GL_EXT_color_buffer_half_float",
+    "GL_EXT_disjoint_timer_query",
+    "GL_ANGLE_framebuffer_multisample",
+    "GL_ANGLE_framebuffer_blit",
+    "GL_EXT_blend_minmax",
+    "GL_EXT_multisampled_render_to_texture",
+    "GL_EXT_shader_texture_lod",
+    "GL_OES_surfaceless_context",
+    "GL_OES_mapbuffer",
+    "GL_EXT_texture_compression_dxt1",
+    "GL_EXT_read_format_bgra",
+    "GL_EXT_unpack_subimage",
+    "GL_NV_pack_subimage",
+    "GL_NV_read_depth",
+    "GL_NV_read_stencil",
+    "GL_KHR_debug",
+    "GL_EXT_texture_storage",
+    "GL_NV_pixel_buffer_object",
+    "GL_NV_framebuffer_blit",
+    "GL_EXT_occlusion_query_boolean",
+    "GL_EXT_texture_rg",
+    "GL_EXT_sRGB_write_control",
+    "GL_EXT_texture_sRGB_decode",
+    "GL_EXT_frag_depth",
+    "GL_EXT_shadow_samplers",
+    "GL_KHR_texture_compression_astc_ldr",
+    "GL_EXT_draw_buffers",
+    "GL_ANGLE_texture_compression_dxt3",
+    "GL_ANGLE_texture_compression_dxt5",
+    "GL_EXT_copy_image",
+    "GL_EXT_draw_buffers_indexed",
+    "GL_EXT_geometry_shader",
+    "GL_EXT_gpu_shader5",
+    "GL_EXT_map_buffer_range",
+    "GL_EXT_primitive_bounding_box",
+    "GL_EXT_shader_io_blocks",
+    "GL_EXT_tessellation_shader",
+    "GL_EXT_texture_border_clamp",
+    "GL_EXT_texture_buffer",
+    "GL_EXT_texture_cube_map_array",
+    "GL_NV_read_depth_stencil",
+    "GL_KHR_blend_equation_advanced",
+    "GL_OES_sample_shading",
+    "GL_OES_sample_variables",
+    "GL_OES_shader_image_atomic",
+    "GL_OES_shader_multisample_interpolation",
+    "GL_OES_texture_stencil8",
+    "GL_OES_texture_storage_multisample_2d_array",
+    "GL_ANDROID_extension_pack_es31a",
+    "GL_EXT_base_instance",
+    "GL_EXT_draw_elements_base_vertex",
+    "GL_EXT_multi_draw_indirect",
+    "GL_KHR_robust_buffer_access_behavior",
+    "GL_NV_shader_noperspective_interpolation",
+    "GL_EXT_instanced_arrays",
+    "GL_EXT_buffer_storage",
+    "GL_EXT_YUV_target",
+    "GL_OVR_multiview",
+    "GL_OVR_multiview2",
+    "GL_EXT_texture_sRGB_R8",
+    "GL_OES_draw_buffers_indexed",
+    "GL_OES_draw_elements_base_vertex",
+    "GL_OES_texture_border_clamp",
+    "GL_OES_texture_buffer",
+    "GL_OES_geometry_shader",
+    "GL_OES_shader_io_blocks",
+    "GL_OES_primitive_bounding_box",
+    "GL_OES_texture_cube_map_array",
+    "GL_EXT_blend_func_extended",
+    "GL_EXT_float_blend",
+    "GL_OES_EGL_image_external_essl3",
+    "GL_EXT_compressed_ETC1_RGB8_sub_texture",
+    "GL_EXT_texture_sRGB_RG8",
+    "GL_EXT_protected_textures",
+    "GL_EXT_clip_cull_distance",
+    "GL_EXT_shader_non_constant_global_initializers",
+    "GL_EXT_multisampled_render_to_texture2",
+    "GL_EXT_external_buffer",
+    "GL_EXT_EGL_image_array",
+    "GL_EXT_memory_object",
+    "GL_EXT_memory_object_fd",
+    "GL_EXT_semaphore",
+    "GL_EXT_semaphore_fd",
+    "GL_ANGLE_instanced_arrays",
+    "GL_EXT_clip_control",
+    "GL_EXT_texture_format_sRGB_override",
+    "GL_ANGLE_depth_texture",
+    "GL_ANGLE_texture_usage",
+    "GL_EXT_EGL_image_external_wrap_modes",
+    "GL_EXT_texture_compression_s3tc_srgb",
+    "GL_ANGLE_client_arrays",
+    "GL_ANGLE_program_cache_control",
+    "GL_ANGLE_request_extension",
+    "GL_ANGLE_robust_client_memory",
+    "GL_CHROMIUM_bind_generates_resource",
+    "GL_CHROMIUM_bind_uniform_location",
+    "GL_CHROMIUM_copy_compressed_texture",
+    "GL_CHROMIUM_copy_texture",
+    "GL_NV_depth_buffer_float2",
+    "GL_APPLE_clip_distance",
+    "GL_QCOM_shading_rate",
+    "GL_OES_compressed_EAC_R11_signed_texture",
+    "GL_OES_compressed_EAC_R11_unsigned_texture",
+    "GL_OES_compressed_EAC_RG11_signed_texture",
+    "GL_OES_compressed_EAC_RG11_unsigned_texture",
+    "GL_OES_compressed_ETC2_RGB8_texture",
+    "GL_OES_compressed_ETC2_RGBA8_texture",
+    "GL_OES_compressed_ETC2_punchthroughA_RGBA8_texture",
+    "GL_OES_compressed_ETC2_punchthroughA_sRGB8_alpha_texture",
+    "GL_OES_compressed_ETC2_sRGB8_alpha8_texture",
+    "GL_OES_compressed_ETC2_sRGB8_texture",
+    "GL_ANGLE_compressed_texture_etc",
+    "GL_ANGLE_copy_texture_3d",
+    "GL_ANGLE_get_image",
+    "GL_ANGLE_get_serialized_context_string",
+    "GL_ANGLE_get_tex_level_parameter",
+    "GL_ANGLE_memory_object_flags",
+    "GL_ANGLE_memory_size",
+    "GL_ANGLE_multi_draw",
+    "GL_ANGLE_relaxed_vertex_attribute_type",
+    "GL_CHROMIUM_lose_context",
+    "GL_ANGLE_base_vertex_base_instance",
+    "GL_ANGLE_yuv_internal_format",
+    "GL_ANGLE_base_vertex_base_instance_shader_builtin",
+    "GL_ANGLE_read_only_depth_stencil_feedback_loops",
+    "GL_ANGLE_robust_fragment_shader_output",
+    "GL_ANGLE_texture_multisample",
+    "GL_ANGLE_vulkan_image"
+   ],
+   "egl_extensions": [
+    "EGL_KHR_image",
+    "EGL_KHR_image_base",
+    "EGL_KHR_gl_texture_2D_image",
+    "EGL_KHR_gl_texture_cubemap_image",
+    "EGL_KHR_gl_renderbuffer_image",
+    "EGL_KHR_fence_sync",
+    "EGL_ANDROID_image_native_buffer",
+    "EGL_KHR_create_context",
+    "EGL_EXT_create_context_robustness",
+    "EGL_KHR_wait_sync",
+    "EGL_KHR_get_all_proc_addresses",
+    "EGL_ANDROID_presentation_time",
+    "EGL_ANDROID_recordable",
+    "EGL_KHR_reusable_sync",
+    "EGL_KHR_surfaceless_context",
+    "EGL_IMG_context_priority",
+    "EGL_EXT_buffer_age",
+    "EGL_KHR_swap_buffers_with_damage",
+    "EGL_KHR_gl_texture_3D_image",
+    "EGL_KHR_partial_update",
+    "EGL_KHR_create_context_no_error",
+    "EGL_KHR_gl_colorspace",
+    "EGL_ANDROID_front_buffer_auto_refresh",
+    "EGL_KHR_mutable_render_buffer",
+    "EGL_EXT_protected_content",
+    "EGL_ANDROID_get_native_client_buffer",
+    "EGL_ANDROID_get_frame_timestamps",
+    "EGL_EXT_pixel_format_float",
+    "EGL_KHR_no_config_context",
+    "EGL_EXT_gl_colorspace_bt2020_linear",
+    "EGL_EXT_gl_colorspace_bt2020_pq",
+    "EGL_EXT_gl_colorspace_scrgb_linear",
+    "EGL_EXT_surface_SMPTE2086_metadata",
+    "EGL_EXT_gl_colorspace_scrgb",
+    "EGL_EXT_gl_colorspace_display_p3_linear",
+    "EGL_EXT_gl_colorspace_display_p3",
+    "EGL_EXT_surface_CTA861_3_metadata",
+    "EGL_EXT_image_gl_colorspace",
+    "EGL_EXT_gl_colorspace_display_p3_passthrough",
+    "EGL_ANDROID_native_fence_sync",
+    "EGL_EXT_gl_colorspace_bt2020_hlg"
+   ],
+   "limits": {
+    "GL_MAX_TEXTURE_SIZE": 16384,
+    "GL_MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+    "GL_MAX_3D_TEXTURE_SIZE": 8192,
+    "GL_MAX_ARRAY_TEXTURE_LAYERS": 2048,
+    "GL_MAX_RENDERBUFFER_SIZE": 16384,
+    "GL_MAX_TEXTURE_IMAGE_UNITS": 32,
+    "GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS": 96,
+    "GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS": 32,
+    "GL_MAX_VERTEX_ATTRIBS": 16,
+    "GL_MAX_VARYING_VECTORS": 30,
+    "GL_MAX_VERTEX_UNIFORM_VECTORS": 4096,
+    "GL_MAX_FRAGMENT_UNIFORM_VECTORS": 4096,
+    "GL_MAX_SAMPLES": 4,
+    "GL_MAX_COLOR_ATTACHMENTS": 8,
+    "GL_MAX_DRAW_BUFFERS": 8,
+    "GL_MAX_UNIFORM_BLOCK_SIZE": 65536,
+    "GL_MAX_UNIFORM_BUFFER_BINDINGS": 72
+   }
+  },
+  "screen": {
+   "width": 1080,
+   "height": 2340,
+   "density": 450,
+   "x_dpi": 402.7,
+   "y_dpi": 402.7,
+   "refresh_rate": 120,
+   "refresh_rates": [
+    60,
+    120
+   ],
+   "status_bar_height": 80,
+   "navigation_bar_height": 45,
+   "corner_radius": 0,
+   "hdr": [
+    "hdr10",
+    "hlg",
+    "hdr10_plus"
+   ],
+   "is_wide_color": true,
+   "is_on_timeout_ms": 30000,
+   "cutout": {
+    "left": 0,
+    "top": 80,
+    "right": 0,
+    "bottom": 0
+   }
+  },
+  "battery": {
+   "capacity_mah": 4370,
+   "technology": "Li-ion"
+  },
+  "sensors": [
+   {
+    "type": "android.sensor.accelerometer",
+    "name": "LSM6DSVTR Accelerometer",
+    "vendor": "STMicro",
+    "version": 1,
+    "range": 78.4532,
+    "resolution": 0.0023942,
+    "power_ma": 0.17,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.03,
+     0.11,
+     9.79
+    ],
+    "noise": 0.012
+   },
+   {
+    "type": "android.sensor.magnetic_field",
+    "name": "AK09918C Magnetometer",
+    "vendor": "AKM",
+    "version": 1,
+    "range": 4900.02,
+    "resolution": 0.06,
+    "power_ma": 0.3,
+    "min_delay_us": 10000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     12.4,
+     -28.1,
+     -36.2
+    ],
+    "noise": 0.25
+   },
+   {
+    "type": "android.sensor.gyroscope",
+    "name": "LSM6DSVTR Gyroscope",
+    "vendor": "STMicro",
+    "version": 1,
+    "range": 17.453,
+    "resolution": 0.000610865,
+    "power_ma": 0.55,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     -0.002,
+     0.001
+    ],
+    "noise": 0.0008
+   },
+   {
+    "type": "android.sensor.light",
+    "name": "STK31610 Light",
+    "vendor": "Sensortek",
+    "version": 1,
+    "range": 60000.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": false,
+    "values": [
+     140
+    ],
+    "noise": 6
+   },
+   {
+    "type": "android.sensor.pressure",
+    "name": "BMP580 Barometer",
+    "vendor": "BOSCH",
+    "version": 1,
+    "range": 1100.0,
+    "resolution": 0.00015625,
+    "power_ma": 0.01,
+    "min_delay_us": 40000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     1013.1
+    ],
+    "noise": 0.02
+   },
+   {
+    "type": "android.sensor.magnetic_field_uncalibrated",
+    "name": "AK09918C Magnetometer Uncalibrated",
+    "vendor": "AKM",
+    "version": 1,
+    "range": 4900.02,
+    "resolution": 0.06,
+    "power_ma": 0.3,
+    "min_delay_us": 10000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     12.4,
+     -28.1,
+     -36.2,
+     0,
+     0,
+     0
+    ],
+    "noise": 0.25
+   },
+   {
+    "type": "android.sensor.gyroscope_uncalibrated",
+    "name": "LSM6DSVTR Gyroscope Uncalibrated",
+    "vendor": "STMicro",
+    "version": 1,
+    "range": 17.453,
+    "resolution": 0.000610865,
+    "power_ma": 0.55,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     -0.002,
+     0.001,
+     0,
+     0,
+     0
+    ],
+    "noise": 0.0008
+   },
+   {
+    "type": "android.sensor.significant_motion",
+    "name": "Significant Motion",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 1.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": true,
+    "values": [],
+    "noise": 0
+   },
+   {
+    "type": "android.sensor.step_detector",
+    "name": "Step Detector",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 1.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": false,
+    "values": [],
+    "noise": 0
+   },
+   {
+    "type": "android.sensor.step_counter",
+    "name": "Step Counter",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 4294970000.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": false,
+    "values": [
+     0
+    ],
+    "noise": 0
+   },
+   {
+    "type": "android.sensor.tilt_detector",
+    "name": "Tilt Detector",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 1.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": true,
+    "values": [],
+    "noise": 0
+   },
+   {
+    "type": "android.sensor.device_orientation",
+    "name": "Device Orientataion",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 3.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": false,
+    "values": [
+     0
+    ],
+    "noise": 0
+   },
+   {
+    "type": "android.sensor.gyroscope",
+    "name": "Interrupt Gyroscope",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 17.4533,
+    "resolution": 0.000610865,
+    "power_ma": 0.55,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     -0.002,
+     0.001
+    ],
+    "noise": 0.0008
+   },
+   {
+    "type": "android.sensor.gyroscope",
+    "name": "VDIS Gyroscope",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 17.4533,
+    "resolution": 0.000610865,
+    "power_ma": 0.55,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     -0.002,
+     0.001
+    ],
+    "noise": 0.0008
+   },
+   {
+    "type": "android.sensor.accelerometer_uncalibrated",
+    "name": "LSM6DSVTR Accelerometer Uncalibrated",
+    "vendor": "STMicro",
+    "version": 1,
+    "range": 78.4532,
+    "resolution": 0.0023942,
+    "power_ma": 0.17,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.03,
+     0.11,
+     9.79,
+     0,
+     0,
+     0
+    ],
+    "noise": 0.012
+   },
+   {
+    "type": "android.sensor.gyroscope",
+    "name": "SuperSteady Gyroscope",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 17.4533,
+    "resolution": 0.000610865,
+    "power_ma": 0.55,
+    "min_delay_us": 2000,
+    "max_delay_us": 1000000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     -0.002,
+     0.001
+    ],
+    "noise": 0.0008
+   },
+   {
+    "type": "android.sensor.device_orientation",
+    "name": "Device Orientataion Wake Up",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 3.0,
+    "resolution": 1.0,
+    "power_ma": 0.1,
+    "min_delay_us": 0,
+    "max_delay_us": 0,
+    "is_wake_up": false,
+    "values": [
+     0
+    ],
+    "noise": 0
+   },
+   {
+    "type": "android.sensor.game_rotation_vector",
+    "name": "Samsung Game Rotation Vector Sensor",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 1.0,
+    "resolution": 5.96046e-08,
+    "power_ma": 0.8,
+    "min_delay_us": 5000,
+    "max_delay_us": 200000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     0.002,
+     0.24,
+     0.97
+    ],
+    "noise": 0.0004
+   },
+   {
+    "type": "android.sensor.gravity",
+    "name": "Samsung Gravity Sensor",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 19.6133,
+    "resolution": 0.0023942,
+    "power_ma": 1.1,
+    "min_delay_us": 5000,
+    "max_delay_us": 200000,
+    "is_wake_up": false,
+    "values": [
+     0.03,
+     0.1,
+     9.806
+    ],
+    "noise": 0.002
+   },
+   {
+    "type": "android.sensor.linear_acceleration",
+    "name": "Samsung Linear Acceleration Sensor",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 78.4532,
+    "resolution": 0.0023942,
+    "power_ma": 1.1,
+    "min_delay_us": 5000,
+    "max_delay_us": 200000,
+    "is_wake_up": false,
+    "values": [
+     0.01,
+     0.01,
+     0.02
+    ],
+    "noise": 0.01
+   },
+   {
+    "type": "android.sensor.rotation_vector",
+    "name": "Samsung Rotation Vector Sensor",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 1.0,
+    "resolution": 5.96046e-08,
+    "power_ma": 1.1,
+    "min_delay_us": 5000,
+    "max_delay_us": 200000,
+    "is_wake_up": false,
+    "values": [
+     0.001,
+     0.002,
+     0.24,
+     0.97,
+     0.1
+    ],
+    "noise": 0.0004
+   },
+   {
+    "type": "android.sensor.orientation",
+    "name": "Samsung Orientation Sensor",
+    "vendor": "Samsung Electronics",
+    "version": 1,
+    "range": 360.0,
+    "resolution": 0.00390625,
+    "power_ma": 1.1,
+    "min_delay_us": 5000,
+    "max_delay_us": 200000,
+    "is_wake_up": false,
+    "values": [
+     28.0,
+     -0.6,
+     0.2
+    ],
+    "noise": 0.05
+   }
+  ],
+  "cameras": [
+   {
+    "facing": "back",
+    "orientation": 90,
+    "width": 4080,
+    "height": 3060,
+    "focal_lengths": [
+     5.65
+    ],
+    "apertures": [
+     1.8
+    ],
+    "sensor_width": 8.15,
+    "sensor_height": 6.11,
+    "has_flash": true,
+    "level": "full"
+   },
+   {
+    "facing": "front",
+    "orientation": 270,
+    "width": 3648,
+    "height": 2736,
+    "focal_lengths": [
+     2.97
+    ],
+    "apertures": [
+     2.4
+    ],
+    "sensor_width": 3.95,
+    "sensor_height": 2.96,
+    "has_flash": false,
+    "level": "limited"
+   }
+  ],
+  "codecs": [
+   {
+    "name": "c2.exynos.h264.decoder",
+    "types": [
+     "video/avc"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.h264.decoder.secure",
+    "types": [
+     "video/avc"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.hevc.decoder",
+    "types": [
+     "video/hevc"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.hevc.decoder.secure",
+    "types": [
+     "video/hevc"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.vp8.decoder",
+    "types": [
+     "video/x-vnd.on2.vp8"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 3840,
+    "max_height": 2160
+   },
+   {
+    "name": "c2.exynos.vp9.decoder",
+    "types": [
+     "video/x-vnd.on2.vp9"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.vp9.decoder.secure",
+    "types": [
+     "video/x-vnd.on2.vp9"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.av1.decoder",
+    "types": [
+     "video/av01"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.av1.decoder.secure",
+    "types": [
+     "video/av01"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.h264.encoder",
+    "types": [
+     "video/avc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.h264.encoder.secure",
+    "types": [
+     "wfd/avc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.hevc.encoder",
+    "types": [
+     "video/hevc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.hevc.encoder.secure",
+    "types": [
+     "wfd/hevc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.vp8.encoder",
+    "types": [
+     "video/x-vnd.on2.vp8"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 3840,
+    "max_height": 2160
+   },
+   {
+    "name": "c2.exynos.vp9.encoder",
+    "types": [
+     "video/x-vnd.on2.vp9"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 4096,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.h264.wfd.encoder",
+    "types": [
+     "wfd/avc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.h264.wfd.encoder.secure",
+    "types": [
+     "wfd/avc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.hevc.wfd.encoder",
+    "types": [
+     "wfd/hevc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.exynos.hevc.wfd.encoder.secure",
+    "types": [
+     "wfd/hevc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true,
+    "max_width": 8192,
+    "max_height": 8192
+   },
+   {
+    "name": "c2.sec.flac.decoder",
+    "types": [
+     "audio/flac"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.mp3.decoder",
+    "types": [
+     "audio/mpeg",
+     "audio/mpeg-L1",
+     "audio/mpeg-L2"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.amrnb.decoder",
+    "types": [
+     "audio/3gpp"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.amrwb.decoder",
+    "types": [
+     "audio/amr-wb"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.ima.decoder",
+    "types": [
+     "audio/x-ima"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.vc1.decoder",
+    "types": [
+     "video/wvc1",
+     "video/x-ms-wmv"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 2048,
+    "max_height": 2048
+   },
+   {
+    "name": "c2.sec.mpeg4.decoder",
+    "types": [
+     "video/mp4v-es"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "max_width": 1920,
+    "max_height": 1920
+   },
+   {
+    "name": "c2.sec.aac.encoder",
+    "types": [
+     "audio/mp4a-latm"
+    ],
+    "is_encoder": true,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.ape.decoder",
+    "types": [
+     "audio/x-ape"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.qcelp.decoder",
+    "types": [
+     "audio/qcelp"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.evrc.decoder",
+    "types": [
+     "audio/evrc"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.qcelp.encoder",
+    "types": [
+     "audio/qcelp"
+    ],
+    "is_encoder": true,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.sec.evrc.encoder",
+    "types": [
+     "audio/evrc"
+    ],
+    "is_encoder": true,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.dolby.eac3.decoder",
+    "types": [
+     "audio/ac3",
+     "audio/eac3",
+     "audio/eac3-joc"
+    ],
+    "is_encoder": false,
+    "is_hardware": true
+   },
+   {
+    "name": "c2.dolby.ac4.decoder",
+    "types": [
+     "audio/ac4"
+    ],
+    "is_encoder": false,
+    "is_hardware": true,
+    "aliases": [
+     "OMX.dolby.ac4.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.mp3.decoder",
+    "types": [
+     "audio/mpeg"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.mp3.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.amrnb.decoder",
+    "types": [
+     "audio/3gpp"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.amrnb.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.amrwb.decoder",
+    "types": [
+     "audio/amr-wb"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.amrwb.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.aac.decoder",
+    "types": [
+     "audio/mp4a-latm"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.aac.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.g711.alaw.decoder",
+    "types": [
+     "audio/g711-alaw"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.g711.alaw.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.g711.mlaw.decoder",
+    "types": [
+     "audio/g711-mlaw"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.g711.mlaw.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.vorbis.decoder",
+    "types": [
+     "audio/vorbis"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.vorbis.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.opus.decoder",
+    "types": [
+     "audio/opus"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.opus.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.raw.decoder",
+    "types": [
+     "audio/raw"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.raw.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.flac.decoder",
+    "types": [
+     "audio/flac"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.flac.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.mpeg4.decoder",
+    "types": [
+     "video/mp4v-es"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.mpeg4.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.h263.decoder",
+    "types": [
+     "video/3gpp"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.h263.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.avc.decoder",
+    "types": [
+     "video/avc"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.h264.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.hevc.decoder",
+    "types": [
+     "video/hevc"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.hevc.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.vp8.decoder",
+    "types": [
+     "video/x-vnd.on2.vp8"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.vp8.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.vp9.decoder",
+    "types": [
+     "video/x-vnd.on2.vp9"
+    ],
+    "is_encoder": false,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.vp9.decoder"
+    ]
+   },
+   {
+    "name": "c2.android.av1.decoder",
+    "types": [
+     "video/av01"
+    ],
+    "is_encoder": false,
+    "is_hardware": false
+   },
+   {
+    "name": "c2.android.av1-dav1d.decoder",
+    "types": [
+     "video/av01"
+    ],
+    "is_encoder": false,
+    "is_hardware": false
+   },
+   {
+    "name": "c2.android.aac.encoder",
+    "types": [
+     "audio/mp4a-latm"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.aac.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.amrnb.encoder",
+    "types": [
+     "audio/3gpp"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.amrnb.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.amrwb.encoder",
+    "types": [
+     "audio/amr-wb"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.amrwb.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.flac.encoder",
+    "types": [
+     "audio/flac"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.flac.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.opus.encoder",
+    "types": [
+     "audio/opus"
+    ],
+    "is_encoder": true,
+    "is_hardware": false
+   },
+   {
+    "name": "c2.android.h263.encoder",
+    "types": [
+     "video/3gpp"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.h263.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.mpeg4.encoder",
+    "types": [
+     "video/mp4v-es"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.mpeg4.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.avc.encoder",
+    "types": [
+     "video/avc"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.h264.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.vp8.encoder",
+    "types": [
+     "video/x-vnd.on2.vp8"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.vp8.encoder"
+    ]
+   },
+   {
+    "name": "c2.android.hevc.encoder",
+    "types": [
+     "video/hevc"
+    ],
+    "is_encoder": true,
+    "is_hardware": false
+   },
+   {
+    "name": "c2.android.vp9.encoder",
+    "types": [
+     "video/x-vnd.on2.vp9"
+    ],
+    "is_encoder": true,
+    "is_hardware": false,
+    "aliases": [
+     "OMX.google.vp9.encoder"
+    ]
+   }
+  ],
+  "audio": {
+   "sample_rate": 48000,
+   "has_low_latency": true,
+   "has_pro": true
+  },
+  "features": {
+   "android.hardware.bluetooth": true,
+   "android.hardware.camera": true,
+   "android.hardware.camera.autofocus": true,
+   "android.hardware.camera.flash": true,
+   "android.hardware.camera.front": true,
+   "android.hardware.faketouch": true,
+   "android.hardware.location": true,
+   "android.hardware.location.gps": true,
+   "android.hardware.location.network": true,
+   "android.hardware.microphone": true,
+   "android.hardware.nfc": true,
+   "android.hardware.screen.landscape": true,
+   "android.hardware.screen.portrait": true,
+   "android.hardware.sensor.accelerometer": true,
+   "android.hardware.sensor.compass": true,
+   "android.hardware.sensor.light": true,
+   "android.hardware.sensor.proximity": true,
+   "android.hardware.telephony": true,
+   "android.hardware.telephony.gsm": true,
+   "android.hardware.touchscreen": true,
+   "android.hardware.touchscreen.multitouch": true,
+   "android.hardware.touchscreen.multitouch.distinct": true,
+   "android.hardware.touchscreen.multitouch.jazzhand": true,
+   "android.hardware.usb.accessory": true,
+   "android.hardware.wifi": true,
+   "android.software.live_wallpaper": true,
+   "android.software.sip": true,
+   "android.software.sip.voip": true,
+   "android.hardware.camera.any": true,
+   "android.software.app_widgets": true,
+   "android.software.home_screen": true,
+   "android.software.input_methods": true,
+   "android.hardware.bluetooth_le": true,
+   "android.hardware.sensor.barometer": true,
+   "android.hardware.sensor.gyroscope": true,
+   "android.hardware.usb.host": true,
+   "android.hardware.wifi.direct": true,
+   "com.sec.feature.motionrecognition_service": true,
+   "com.sec.feature.sensorhub": true,
+   "android.hardware.audio.low_latency": true,
+   "android.hardware.nfc.hce": true,
+   "android.software.device_admin": true,
+   "com.nxp.mifare": true,
+   "android.hardware.sensor.stepcounter": true,
+   "android.hardware.sensor.stepdetector": true,
+   "com.sec.feature.cover.flip": true,
+   "com.sec.feature.cover.sview": true,
+   "android.software.backup": true,
+   "android.software.print": true,
+   "android.software.voice_recognizers": true,
+   "android.software.webview": true,
+   "android.hardware.audio.output": true,
+   "android.hardware.camera.capability.manual_post_processing": true,
+   "android.hardware.camera.capability.manual_sensor": true,
+   "android.hardware.camera.capability.raw": true,
+   "android.hardware.camera.level.full": true,
+   "android.software.connectionservice": true,
+   "android.software.managed_users": true,
+   "com.sec.android.smartface.smart_stay": true,
+   "android.software.verified_boot": true,
+   "android.hardware.opengles.aep": true,
+   "com.samsung.android.sdk.camera.processor": true,
+   "com.samsung.android.sdk.camera.processor.effect": true,
+   "com.sec.android.secimaging": true,
+   "android.software.midi": true,
+   "com.sec.feature.cocktailpanel": true,
+   "android.hardware.audio.pro": true,
+   "android.hardware.fingerprint": true,
+   "android.hardware.nfc.hcef": true,
+   "com.sec.feature.nsflp": true,
+   "android.hardware.vulkan.level": 1,
+   "android.hardware.vulkan.version": 4206592,
+   "android.software.picture_in_picture": true,
+   "android.software.freeform_window_management": true,
+   "android.software.file_based_encryption": true,
+   "android.software.securely_removes_users": true,
+   "com.samsung.android.api.version.2402": true,
+   "com.samsung.android.authfw": true,
+   "com.samsung.android.knox.knoxsdk": true,
+   "com.samsung.feature.samsung_experience_mobile": true,
+   "com.sec.feature.cover": true,
+   "android.software.activities_on_secondary_displays": true,
+   "android.software.autofill": true,
+   "android.software.companion_device_setup": true,
+   "android.software.cts": true,
+   "com.samsung.android.api.version.2403": true,
+   "android.hardware.nfc.any": true,
+   "android.hardware.ram.normal": true,
+   "android.hardware.wifi.passpoint": true,
+   "android.hardware.telephony.euicc": true,
+   "android.hardware.vulkan.compute": true,
+   "android.hardware.wifi.aware": true,
+   "com.samsung.android.api.version.2501": true,
+   "com.samsung.android.api.version.2502": true,
+   "com.samsung.android.api.version.2601": true,
+   "com.samsung.feature.device_category_phone": true,
+   "com.samsung.feature.galaxyfinder_v7": true,
+   "com.samsung.feature.samsungpositioning": true,
+   "com.sec.feature.nfc_authentication": true,
+   "android.hardware.wifi.rtt": true,
+   "android.software.cant_save_state": true,
+   "com.google.android.feature.TURBO_PRELOAD": true,
+   "com.samsung.android.api.version.2701": true,
+   "com.samsung.feature.ipsgeofence": true,
+   "com.sec.feature.usb_authentication": true,
+   "com.samsung.android.api.version.2801": true,
+   "com.sec.feature.nfc_authentication_cover": true,
+   "com.sec.feature.saccessorymanager": true,
+   "android.hardware.strongbox_keystore": true,
+   "com.samsung.android.camerasdkservice": true,
+   "com.samsung.feature.audio_listenback": true,
+   "com.sec.feature.wirelesscharger_authentication": true,
+   "android.hardware.nfc.uicc": true,
+   "android.hardware.telephony.ims": true,
+   "android.software.ipsec_tunnels": true,
+   "android.software.secure_lock_screen": true,
+   "com.samsung.android.api.version.2802": true,
+   "com.samsung.android.api.version.2803": true,
+   "android.hardware.nfc.ese": true,
+   "com.samsung.android.api.version.2901": true,
+   "com.samsung.feature.samsungpositioning.snlp": true,
+   "com.samsung.android.cameraxservice": true,
+   "android.hardware.biometrics.face": true,
+   "com.samsung.feature.SAMSUNG_EXPERIENCE": true,
+   "com.samsung.android.api.version.2902": true,
+   "com.samsung.feature.aremoji.v2": true,
+   "android.software.vulkan.deqp.level": true,
+   "com.samsung.android.api.version.2903": true,
+   "android.hardware.se.omapi.uicc": true,
+   "android.software.app_enumeration": true,
+   "android.software.controls": true,
+   "android.hardware.se.omapi.ese": true,
+   "android.software.incremental_delivery": true,
+   "android.hardware.camera.concurrent": true,
+   "com.google.android.feature.AER_OPTIMIZED": true,
+   "com.samsung.android.api.version.3001": true,
+   "com.samsung.android.nfc.t4temul": true,
+   "com.google.android.feature.ACCESSIBILITY_PRELOAD": true,
+   "com.samsung.feature.SAMSUNG_EXPERIENCE_AM": true,
+   "com.samsung.android.knox.knoxsdk.api.level.33": true,
+   "vendor.android.hardware.camera.preview-dis.back": true,
+   "android.hardware.security.model.compatible": true,
+   "android.software.opengles.deqp.level": true,
+   "android.hardware.hardware_keystore": true,
+   "android.hardware.telephony.ims.singlereg": true,
+   "com.samsung.android.api.version.3002": true,
+   "com.samsung.android.api.version.3101": true,
+   "com.samsung.android.knox.knoxsdk.api.level.34": true,
+   "com.samsung.android.knox.knoxsdk.api.level.35": true,
+   "com.sec.feature.pocketmode": true,
+   "com.sec.feature.cover.clearcameraviewcover": true,
+   "android.hardware.keystore.app_attest_key": true,
+   "android.software.erofs": true,
+   "android.software.telecom": true,
+   "com.google.android.feature.ASI": true,
+   "android.hardware.telephony.calling": true,
+   "android.hardware.telephony.data": true,
+   "android.hardware.telephony.messaging": true,
+   "android.hardware.telephony.radio.access": true,
+   "android.hardware.telephony.subscription": true,
+   "android.software.window_magnification": true,
+   "com.samsung.android.api.version.3201": true,
+   "com.samsung.android.api.version.3301": true,
+   "com.samsung.android.knox.knoxsdk.api.level.36": true,
+   "com.samsung.feature.aodservice_v10": true,
+   "com.samsung.feature.support_repair_mode": true,
+   "com.sec.feature.pocketsensitivitymode": true,
+   "com.samsung.android.camera.deviceinjector": true,
+   "android.software.credentials": true,
+   "com.samsung.android.api.version.3302": true,
+   "com.samsung.android.api.version.3401": true,
+   "com.samsung.android.camera.cameraserviceworker": true,
+   "com.samsung.android.knox.knoxsdk.api.level.37": true,
+   "com.samsung.feature.EXPERIENCE_CTS": true,
+   "android.software.contextualsearch": true,
+   "com.samsung.android.api.version.3402": true,
+   "com.samsung.android.oneui.version.10000": true,
+   "com.samsung.android.oneui.version.10100": true,
+   "com.samsung.android.oneui.version.10200": true,
+   "com.samsung.android.oneui.version.10500": true,
+   "com.samsung.android.oneui.version.20000": true,
+   "com.samsung.android.oneui.version.20100": true,
+   "com.samsung.android.oneui.version.20500": true,
+   "com.samsung.android.oneui.version.30000": true,
+   "com.samsung.android.oneui.version.30100": true,
+   "com.samsung.android.oneui.version.30101": true,
+   "com.samsung.android.oneui.version.40000": true,
+   "com.samsung.android.oneui.version.40100": true,
+   "com.samsung.android.oneui.version.40101": true,
+   "com.samsung.android.oneui.version.50000": true,
+   "com.samsung.android.oneui.version.50100": true,
+   "com.samsung.android.oneui.version.50101": true,
+   "com.samsung.android.oneui.version.60000": true,
+   "com.samsung.android.oneui.version.60100": true,
+   "com.samsung.android.oneui.version.60101": true
+  }
+ }
+}
