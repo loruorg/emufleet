@@ -3,19 +3,15 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  askRemove,
-  changeName,
-  launchApp,
-  makeCopy,
-} from "@/components/compat/actions";
+import { askRemove, changeName, launchApp } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
 import { APP_SCREEN } from "@/components/compat/app-screen";
 import { useAppPhase } from "@/components/compat/app-tile";
 import { problemNote } from "@/components/compat/problem-copy";
+import { PutOnPhones } from "@/components/compat/put-on-phones";
 import { useLast } from "@/components/compat/use-last";
 import { FolderField } from "@/components/folder/folder-field";
-import { Clone, Eye, Play, Rename, Stop, Trash } from "@/components/icons";
+import { Eye, PhonesMark, Play, Rename, Stop, Trash } from "@/components/icons";
 import { Pill, Row } from "@/components/phone/screen";
 import { useShell } from "@/components/shell/shell-context";
 import {
@@ -80,8 +76,9 @@ function Menu({
   onRename: () => void;
 }) {
   const { t } = useTranslation();
-  const { push, openDevice } = useShell();
+  const { push } = useShell();
   const phase = useAppPhase(app);
+  const [putting, setPutting] = useState(false);
   const open = phase === "running" || phase === "opening";
 
   /** A row that ends the sheet, then acts. */
@@ -89,6 +86,15 @@ function Menu({
     onClose();
     act();
   };
+
+  if (putting)
+    return (
+      <PutOnPhones
+        app={app}
+        onBack={() => setPutting(false)}
+        onRefused={onClose}
+      />
+    );
 
   return (
     <>
@@ -121,20 +127,17 @@ function Menu({
             label={t("compat.menu.open")}
             chevron={false}
             disabled={phase === "closing"}
-            onPress={then(() => launchApp(app, openDevice))}
+            onPress={then(() => launchApp(app))}
           />
         )}
-        {app.options.target.kind === "computer" ? (
-          <FolderField
-            value={app.options.folder}
-            onChange={(folder) => setAppOptions(app.id, { folder })}
-          />
-        ) : null}
+        <FolderField
+          value={app.options.folder}
+          onChange={(folder) => setAppOptions(app.id, { folder })}
+        />
         <Row
-          icon={<Clone className="size-5" />}
-          label={t("compat.menu.copy")}
-          chevron={false}
-          onPress={then(() => void makeCopy(app))}
+          icon={<PhonesMark className="size-5" />}
+          label={t("compat.menu.put")}
+          onPress={() => setPutting(true)}
         />
         <Row
           icon={<Rename className="size-5" />}

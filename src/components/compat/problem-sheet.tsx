@@ -10,16 +10,15 @@ import {
   changeOptions,
   chooseApps,
   launchApp,
-  openOnDevice,
+  putOnPhone,
 } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
-import { APP_SCREEN } from "@/components/compat/app-screen";
 import { problemBody, problemTitle } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
-import { STEP_SCREEN } from "@/components/create/flow";
 import { chooseHostPath } from "@/components/inspector/apps/dialogs";
-import { openSetup, setSetupApp } from "@/components/onboarding/store";
-import { Pill, Row } from "@/components/phone/screen";
+import { setSetupApp } from "@/components/onboarding/store";
+import { Pill } from "@/components/phone/screen";
+import { PHONE_SCREENS } from "@/components/phones/screens";
 import { useShell } from "@/components/shell/shell-context";
 import {
   Dialog,
@@ -39,8 +38,8 @@ import {
   useCompatProblem,
   useCompatStatus,
 } from "@/hooks/use-compat";
-import { useDevices } from "@/hooks/use-devices";
 import { messageOf } from "@/hooks/use-fleet";
+import { choosePhone, usePhone, usePhones } from "@/hooks/use-phones";
 import { showErrorToast } from "@/lib/toast-utils";
 import type { CompatOptions } from "@/types/compat";
 
@@ -65,10 +64,10 @@ export function ProblemSheet() {
 
 function Problem({ problem }: { problem: CompatProblem }) {
   const { t } = useTranslation();
-  const { openDevice, show, sdk } = useShell();
+  const { show } = useShell();
   const app = useCompatApp(problem.appId);
-  const devices = useDevices();
-  const [picking, setPicking] = useState(false);
+  const phones = usePhones();
+  const target = usePhone(problem.phoneId ?? app?.phoneId ?? null);
   const { failure } = problem;
   const name = app?.name ?? problem.name;
   const body = problemBody(failure);
@@ -76,7 +75,7 @@ function Problem({ problem }: { problem: CompatProblem }) {
 
   const retry = () => {
     done();
-    if (app) launchApp(app, openDevice);
+    if (app) launchApp(app);
     else void addFiles(problem.paths);
   };
   const again = (tone: "solid" | "soft") => (
@@ -85,38 +84,11 @@ function Problem({ problem }: { problem: CompatProblem }) {
     </Pill>
   );
 
-  const toEmulator = () => {
-    if (!app) return;
-    if (devices.length > 1) {
-      setPicking(true);
-      return;
-    }
-    done();
-    if (devices.length === 1) void openOnDevice(app, devices[0].id, openDevice);
-    else if (sdk?.ready) show("create", STEP_SCREEN.form);
-    else openSetup({ for: "emulator" });
-  };
-  const emulator = (tone: "solid" | "soft") => (
-    <Pill
-      key="emulator"
-      tone={tone}
-      size="lg"
-      className="w-full"
-      onClick={toEmulator}
-    >
-      {t(
-        devices.length > 0
-          ? "compat.problem.emulator"
-          : "compat.problem.makeEmulator",
-      )}
-    </Pill>
-  );
-
   /** Change what stands in the way, then open the app with it. */
   const openWith = async (change: Partial<CompatOptions>) => {
     if (!app || !(await changeOptions(app, change))) return;
     done();
-    launchApp({ ...app, options: { ...app.options, ...change } }, openDevice);
+    launchApp({ ...app, options: { ...app.options, ...change } });
   };
   const fix = (
     key: string,
@@ -144,18 +116,11 @@ function Problem({ problem }: { problem: CompatProblem }) {
             openWith({ folder: null }),
           ),
         ];
-      case "device_missing":
-        return [
-          fix("here", "solid", t("compat.problem.here"), () =>
-            openWith({ target: { kind: "computer" } }),
-          ),
-          emulator("soft"),
-        ];
       case "route_missing":
         return [
           fix("route", "solid", t("compat.problem.chooseRoute"), () => {
             done();
-            if (app) show("apps", APP_SCREEN, { id: app.id });
+            if (app) show("apps", PHONE_SCREENS.internet, { id: app.phoneId });
           }),
         ];
       case "setup_needed":
@@ -181,11 +146,36 @@ function Problem({ problem }: { problem: CompatProblem }) {
             label={t("compat.problem.download")}
           />
         );
+      case "wrong_processor":
+        return [
+          ...phones
+            .filter((phone) => failure.phoneIds.includes(phone.id))
+            .slice(0, 3)
+            .map((phone, index) =>
+              fix(
+                phone.id,
+                index === 0 ? "solid" : "soft",
+                t("compat.problem.putOn", { name: phone.name }),
+                () => {
+                  done();
+                  choosePhone(phone.id);
+                  if (app) void putOnPhone(app, phone.id);
+                  else void addFiles(problem.paths, phone.id);
+                },
+              ),
+            ),
+          fix(
+            "phone",
+            failure.phoneIds.length > 0 ? "soft" : "solid",
+            t("phones.new.action"),
+            () => {
+              done();
+              show("phones", PHONE_SCREENS.new);
+            },
+          ),
+        ];
       case "unsupported":
-        return app ? [emulator("solid"), again("soft")] : again("solid");
-      case "browser_missing":
-      case "crashed":
-        return app ? [again("solid"), emulator("soft")] : again("solid");
+        return again("soft");
       case "not_found":
         return [
           <Pill
@@ -222,29 +212,6 @@ function Problem({ problem }: { problem: CompatProblem }) {
     }
   };
 
-  if (picking && app) {
-    return (
-      <>
-        <DialogHeader>
-          <DialogTitle>{t("compat.problem.pick")}</DialogTitle>
-          <DialogDescription className="sr-only">{name}</DialogDescription>
-        </DialogHeader>
-        <div className="-mx-4 flex min-h-0 flex-col overflow-y-auto">
-          {devices.map((device) => (
-            <Row
-              key={device.id}
-              label={device.display_name}
-              onPress={() => {
-                done();
-                void openOnDevice(app, device.id, openDevice);
-              }}
-            />
-          ))}
-        </div>
-      </>
-    );
-  }
-
   return (
     <>
       <DialogHeader className="gap-4">
@@ -253,7 +220,9 @@ function Problem({ problem }: { problem: CompatProblem }) {
         ) : null}
         <span>
           <DialogTitle className="break-words">
-            {problemTitle(t, name, failure, app === null)}
+            {failure.kind === "wrong_processor" && target
+              ? t("compat.problem.notFor", { name, phone: target.name })
+              : problemTitle(t, name, failure, app === null)}
           </DialogTitle>
           <DialogDescription
             className={body ? "mt-1.5 break-words" : "sr-only"}

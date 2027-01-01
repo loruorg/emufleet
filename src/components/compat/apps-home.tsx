@@ -23,27 +23,34 @@ import { FirstAppNote } from "@/components/compat/first-app-note";
 import { gridColumns, moveInGrid } from "@/components/compat/grid-model";
 import { SetupLine } from "@/components/compat/setup-line";
 import { Pill, Screen } from "@/components/phone/screen";
-import { useShell } from "@/components/shell/shell-context";
+import { HomeHead, PhoneSettingsButton } from "@/components/phones/home-head";
+import { OtherPhonesApps } from "@/components/phones/other-phones-apps";
+import { usePhoneApps } from "@/components/phones/use-phone-apps";
 import {
   reloadCompat,
-  useCompatApps,
   useCompatArrivals,
   useCompatError,
   useCompatLoading,
   useCompatStatus,
 } from "@/hooks/use-compat";
+import { useShownPhone } from "@/hooks/use-phones";
 import type { CompatApp } from "@/types/compat";
 
-/** The Apps tab: every Android app of the library, one tap from open. */
+/** The Apps tab: the home screen of one phone, each app one tap from open. */
 export function AppsHome() {
   const { t } = useTranslation();
-  const apps = useCompatApps();
+  const phone = useShownPhone();
+  const apps = usePhoneApps(phone?.id ?? null);
   const arrivals = useCompatArrivals();
   const loading = useCompatLoading();
   const error = useCompatError();
 
   return (
-    <Screen title={t("compat.title")}>
+    <Screen
+      title={phone?.name ?? t("compat.title")}
+      hero={phone ? <HomeHead phone={phone} /> : undefined}
+      actions={phone ? <PhoneSettingsButton phone={phone} /> : null}
+    >
       <SetupLine />
       {error ? (
         <div className="px-5 pb-6">
@@ -54,9 +61,12 @@ export function AppsHome() {
           </Pill>
         </div>
       ) : loading ? null : apps.length + arrivals.length === 0 ? (
-        <div className="px-4">
-          <AddArea />
-        </div>
+        <>
+          <div className="px-4">
+            <AddArea />
+          </div>
+          {phone ? <OtherPhonesApps phone={phone} /> : null}
+        </>
       ) : (
         <>
           <AppGrid apps={apps} />
@@ -79,7 +89,6 @@ const ADD = "add";
 
 function AppGrid({ apps }: { apps: CompatApp[] }) {
   const { t } = useTranslation();
-  const { openDevice } = useShell();
   const arrivals = useCompatArrivals();
   const grid = useRef<HTMLUListElement>(null);
   const columns = useColumns(grid, apps);
@@ -89,10 +98,7 @@ function AppGrid({ apps }: { apps: CompatApp[] }) {
   const order = useMemo(() => [...apps.map((app) => app.id), ADD], [apps]);
   const stop = order.includes(current) ? current : order[0];
 
-  const open = useCallback(
-    (app: CompatApp) => launchApp(app, openDevice),
-    [openDevice],
-  );
+  const open = useCallback((app: CompatApp) => launchApp(app), []);
   const menu = useCallback((app: CompatApp) => setMenuFor(app.id), []);
   const choose = useCallback(async () => {
     await addFiles(await chooseApps());

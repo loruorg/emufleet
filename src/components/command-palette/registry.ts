@@ -16,7 +16,7 @@ import type { Device } from "@/types/device";
  */
 
 export type CommandGroup =
-  "apps" | "device" | "fleet" | "images" | "view" | "system";
+  "apps" | "phones" | "device" | "fleet" | "images" | "view" | "system";
 
 export interface CommandContext {
   /** The focused device, or null. */
@@ -31,7 +31,7 @@ export interface CommandContext {
   setSelection: (ids: string[]) => void;
   /** Go to a tab and show one screen on it. */
   show: (
-    tab: "apps" | "fleet" | "create" | "connect" | "settings",
+    tab: "apps" | "phones" | "create" | "connect" | "settings",
     screen: string,
     params?: Record<string, string>,
   ) => void;

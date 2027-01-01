@@ -31,6 +31,7 @@ const ROW = 48;
 /** The order groups take when nothing is typed. A query orders by best match. */
 const GROUP_ORDER: readonly CommandGroup[] = [
   "apps",
+  "phones",
   "device",
   "fleet",
   "view",

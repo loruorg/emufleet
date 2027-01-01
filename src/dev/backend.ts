@@ -25,6 +25,7 @@ import { folderHandlers } from "@/dev/folder";
 import { extraHandlers } from "@/dev/handlers";
 import { keymapHandlers } from "@/dev/keymap";
 import { macroHandlers } from "@/dev/macros";
+import { phoneHandlers } from "@/dev/phones";
 import type { Device, DeviceStatusEvent } from "@/types/device";
 import type { RotationState } from "@/types/sensors";
 
@@ -131,6 +132,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
     ...keymapHandlers(),
     ...folderHandlers(params),
     ...compatHandlers(backend, params),
+    ...phoneHandlers(backend, params),
     ...macroHandlers(backend),
     ...deviceExtraHandlers(backend, params),
     sdk_status: sdk,

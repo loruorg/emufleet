@@ -9,12 +9,11 @@
     "tabs": {
       "label": "Sections",
       "apps": "Apps",
-      "fleet": "Emulators",
+      "phones": "Phones",
       "create": "Add",
       "closeCreate": "Close Add",
       "connect": "Connect",
-      "settings": "Settings",
-      "fleetCount": "{{label}}, {{count}} running"
+      "settings": "Settings"
     },
     "downloads": {
       "unknown": "{{count}} downloads in progress",
