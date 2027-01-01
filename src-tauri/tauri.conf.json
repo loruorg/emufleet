@@ -68,14 +68,25 @@
     "linux": {
       "deb": {
         "section": "devel",
-        "depends": ["xdg-utils", "libnss3", "libpulse0", "libxkbfile1"]
+        "depends": [
+          "xdg-utils",
+          "libnss3",
+          "libpulse0",
+          "libxkbfile1",
+          "libxkbcommon-x11-0",
+          "libxcursor1",
+          "libxi6"
+        ]
       },
       "rpm": {
         "depends": [
           "xdg-utils",
           "libnss3.so()(64bit)",
           "libpulse.so.0()(64bit)",
-          "libxkbfile.so.1()(64bit)"
+          "libxkbfile.so.1()(64bit)",
+          "libxkbcommon-x11.so.0()(64bit)",
+          "libXcursor.so.1()(64bit)",
+          "libXi.so.6()(64bit)"
         ]
       },
       "appimage": {
