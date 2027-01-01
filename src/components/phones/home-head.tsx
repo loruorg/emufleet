@@ -34,7 +34,6 @@ export function HomeHead({ phone }: { phone: Phone }) {
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={t("phones.switch", { name: phone.name })}
         onClick={() => setChoosing(true)}
         className="head-phone flex w-full min-w-0 items-center gap-3.5 rounded-lg p-2 text-left"
       >
@@ -54,6 +53,7 @@ export function HomeHead({ phone }: { phone: Phone }) {
           <span className="text-muted block text-sm break-words">
             {modelLine(model, phone)}
           </span>
+          <span className="sr-only">{t("phones.switch")}</span>
         </span>
       </button>
       <PhoneSwitcher

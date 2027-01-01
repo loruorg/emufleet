@@ -6,6 +6,8 @@
 
 use super::files::Build;
 use super::model::{AppState, Failure, Options};
+use crate::phones::model::Route;
+use crate::phones::values::Object;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -25,10 +27,13 @@ struct Live {
 }
 
 /// What an app was started with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RunsWith {
   pub options: Options,
   pub build: Build,
+  pub route: Route,
+  /// What the app reads from its phone.
+  pub device: Object,
 }
 
 #[derive(Debug)]
@@ -131,6 +136,16 @@ impl Table {
     matches!(live.phase, Phase::Running).then_some((live.attempt, session))
   }
 
+  /// The same of an app that runs or is about to: it has the values of its
+  /// phone already.
+  pub fn any_session(&self, id: &str) -> Option<(u64, String)> {
+    let apps = self.apps();
+    let live = apps.get(id)?;
+    let session = live.session.clone()?;
+    let is_there = matches!(live.phase, Phase::Starting(_) | Phase::Running);
+    is_there.then_some((live.attempt, session))
+  }
+
   /// Apps that did not end yet.
   pub fn count(&self) -> usize {
     self.apps().len()
@@ -227,10 +242,10 @@ impl Table {
     self.ends.send_modify(|count| *count += 1);
   }
 
-  /// A running app got new options without a new start.
-  pub fn applied(&self, id: &str, change: impl FnOnce(&mut Options)) {
+  /// A running app got something new without a new start.
+  pub fn applied(&self, id: &str, change: impl FnOnce(&mut RunsWith)) {
     if let Some(live) = self.apps().get_mut(id) {
-      change(&mut live.runs_with.options);
+      change(&mut live.runs_with);
     }
   }
 
@@ -260,6 +275,8 @@ mod tests {
         version_code: 1,
         number: 0,
       },
+      route: Route::Computer,
+      device: Object::new(),
     }
   }
 

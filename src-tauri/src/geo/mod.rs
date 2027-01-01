@@ -3,23 +3,19 @@
 //! - this file: the coordinate type and the geodesy on a sphere (distance,
 //!   bearing, interpolation),
 //! - [`route`]: the route model and the planner with one sample a second,
-//! - [`playback`]: the playback engine and the registry of loaded routes,
-//! - [`schedule`]: when each sample of a playing route is due,
 //! - [`preview`]: a short form of a route's path, for the map,
 //! - [`gpx`]: the GPX and KML document parsers and the file loader,
 //! - [`kmz`]: the KML document in a KMZ archive,
 //! - [`places`]: saved places.
 //!
-//! Everything that computes is pure. A position reaches an app only through
-//! the [`playback::FixSink`] of the caller.
+//! Everything that computes is pure. [`crate::phones::movement`] moves a phone
+//! along a route.
 
 pub mod gpx;
 pub mod kmz;
 pub mod places;
-pub mod playback;
 pub mod preview;
 pub mod route;
-pub mod schedule;
 
 use serde::{Deserialize, Serialize};
 
@@ -30,12 +26,6 @@ use serde::{Deserialize, Serialize};
 /// which is far inside the noise of a simulated GPS trace and hundreds of times
 /// cheaper than Vincenty. Nothing here is navigation.
 pub const EARTH_RADIUS_METRES: f64 = 6_371_008.8;
-
-/// Metres per second in one knot: 1852 m / 3600 s, exactly.
-pub const KNOT_MPS: f64 = 1852.0 / 3600.0;
-
-/// Satellites that a phone with a clear sky typically tracks.
-pub const DEFAULT_SATELLITES: u8 = 9;
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -58,12 +48,6 @@ pub enum GeoErrorKind {
   EmptyRoute,
   /// The route would play for longer than this module is willing to buffer.
   RouteTooLong,
-  /// No route has been loaded yet.
-  NoRouteLoaded,
-  /// The route is not in a state that allows what was asked.
-  WrongState,
-  /// Nothing took the position. `message` says why.
-  Refused,
   /// The saved places file could not be written.
   Storage,
 }
@@ -110,6 +94,7 @@ pub struct Coordinate {
 }
 
 impl Coordinate {
+  #[cfg(test)]
   pub fn new(latitude: f64, longitude: f64) -> Self {
     Self {
       latitude,
@@ -272,62 +257,6 @@ fn lerp_altitude(from: Option<f64>, to: Option<f64>, f: f64) -> Option<f64> {
   }
 }
 
-/// Metres per second to knots.
-pub fn mps_to_knots(mps: f64) -> f64 {
-  mps / KNOT_MPS
-}
-
-// ---------------------------------------------------------------------------
-// Fixes
-// ---------------------------------------------------------------------------
-
-/// One position to hand over.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Fix {
-  pub latitude: f64,
-  pub longitude: f64,
-  #[serde(default)]
-  pub altitude: Option<f64>,
-  /// `number of satellites being tracked (1-12)`.
-  #[serde(default)]
-  pub satellites: Option<u8>,
-  /// `optional velocity in knots`.
-  #[serde(default)]
-  pub speed_knots: Option<f64>,
-}
-
-impl Fix {
-  pub fn coordinate(&self) -> Coordinate {
-    Coordinate {
-      latitude: self.latitude,
-      longitude: self.longitude,
-      altitude: self.altitude,
-    }
-  }
-
-  pub fn validate(&self) -> Result<(), GeoError> {
-    self.coordinate().validate()?;
-    if let Some(count) = self.satellites
-      && !(1..=12).contains(&count)
-    {
-      return Err(GeoError::new(
-        GeoErrorKind::InvalidCoordinate,
-        format!("a phone tracks 1 to 12 satellites; {count} was asked for"),
-      ));
-    }
-    if let Some(speed) = self.speed_knots
-      && (!speed.is_finite() || speed < 0.0)
-    {
-      return Err(GeoError::new(
-        GeoErrorKind::InvalidCoordinate,
-        "speed must be a finite number of knots and cannot be negative".to_string(),
-      ));
-    }
-    Ok(())
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -354,19 +283,6 @@ mod tests {
       (actual - expected).abs() <= tolerance,
       "expected {expected} +/- {tolerance}, got {actual}"
     );
-  }
-
-  /// A bare fix at a coordinate. Lives here rather than on [`Fix`] because
-  /// nothing outside the tests needs it, and an unused constructor in the API
-  /// is a promise nobody kept.
-  fn fix_at(coordinate: Coordinate) -> Fix {
-    Fix {
-      latitude: coordinate.latitude,
-      longitude: coordinate.longitude,
-      altitude: coordinate.altitude,
-      satellites: None,
-      speed_knots: None,
-    }
   }
 
   // -- geodesy --------------------------------------------------------------
@@ -521,21 +437,6 @@ mod tests {
     assert_eq!(interpolate(P1, P2, 0.5).altitude, None);
   }
 
-  // -- units ----------------------------------------------------------------
-
-  /// The guest reported `vel=7.71666` for a `geo fix … 15`. That is the
-  /// constant, measured rather than looked up.
-  #[test]
-  fn fifteen_knots_in_metres_per_second() {
-    close(15.0 * KNOT_MPS, 7.716_666_666, 1e-6);
-    close(mps_to_knots(7.716_666_666), 15.0, 1e-6);
-  }
-
-  #[test]
-  fn a_knot_is_one_nautical_mile_an_hour() {
-    close(KNOT_MPS * 3600.0, 1852.0, 1e-9);
-  }
-
   // -- coordinate validation ------------------------------------------------
 
   #[test]
@@ -570,48 +471,15 @@ mod tests {
     );
   }
 
-  // -- the wire order -------------------------------------------------------
-
-  #[test]
-  fn a_fix_with_an_impossible_satellite_count_is_refused() {
-    let error = Fix {
-      satellites: Some(13),
-      ..fix_at(Coordinate::new(0.0, 0.0))
-    }
-    .validate()
-    .expect_err("satellites");
-    assert!(error.message.contains("1 to 12"), "{}", error.message);
-    assert!(
-      Fix {
-        satellites: Some(0),
-        ..fix_at(Coordinate::new(0.0, 0.0))
-      }
-      .validate()
-      .is_err()
-    );
-  }
-
-  #[test]
-  fn a_negative_speed_is_refused() {
-    assert!(
-      Fix {
-        speed_knots: Some(-1.0),
-        ..fix_at(Coordinate::new(0.0, 0.0))
-      }
-      .validate()
-      .is_err()
-    );
-  }
-
   // -- state ----------------------------------------------------------------
 
   #[test]
   fn errors_serialise_with_a_kind_the_frontend_can_branch_on() {
     let json = serde_json::to_string(&GeoError::new(
-      GeoErrorKind::NoRouteLoaded,
-      "no route has been loaded for Pixel 8",
+      GeoErrorKind::UnreadableFile,
+      "the file could not be read",
     ))
     .expect("serialize");
-    assert!(json.contains("\"kind\":\"noRouteLoaded\""), "{json}");
+    assert!(json.contains("\"kind\":\"unreadableFile\""), "{json}");
   }
 }

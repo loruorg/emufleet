@@ -469,10 +469,13 @@ export interface PhoneClock {
   started_at: number;
 }
 
-/** Without a value it comes from the rest of the phone. */
+/**
+ * Web pages in apps. Empty: pages get what fits the rest of the phone and the
+ * browser that draws them.
+ */
 export interface PhoneWeb {
+  /** For experts only. A text that does not fit the browser breaks pages. */
   user_agent?: string;
-  browser_version?: string;
 }
 
 /** A file of the phone, added or in place of one. One of the three is given. */

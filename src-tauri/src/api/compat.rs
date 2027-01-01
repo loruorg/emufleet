@@ -10,7 +10,7 @@ use super::tools::{
   Effect, NoArgs, ParseError, Tool, args, invalid, object, require_absolute, require_text,
 };
 use crate::compat::engine;
-use crate::compat::model::{Added, App, AppState, Network, Options, Theme};
+use crate::compat::model::{Added, App, AppState, Options, Theme};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ pub enum CompatOp {
   Control(ControlArgs),
   Screenshot(PictureArgs),
   Update(Box<UpdateArgs>),
-  Duplicate(AppArgs),
+  Duplicate(DuplicateArgs),
   Close(AppArgs),
   Remove(AppArgs),
 }
@@ -69,6 +69,16 @@ pub struct SetUpArgs {
 pub struct AddArgs {
   /// Absolute host paths of the files of one app.
   pub paths: Vec<String>,
+  #[serde(default)]
+  pub phone_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DuplicateArgs {
+  pub app_id: String,
+  #[serde(default)]
+  pub phone_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -113,10 +123,6 @@ pub struct UpdateArgs {
   #[serde(default)]
   pub microphone: Option<bool>,
   #[serde(default)]
-  pub online: Option<bool>,
-  #[serde(default, deserialize_with = "present")]
-  pub route_id: Option<Option<String>>,
-  #[serde(default)]
   pub adb: Option<bool>,
 }
 
@@ -136,12 +142,6 @@ impl UpdateArgs {
     options.notifications = self.notifications.unwrap_or(options.notifications);
     options.microphone = self.microphone.unwrap_or(options.microphone);
     options.adb = self.adb.unwrap_or(options.adb);
-    match (self.online, self.route_id) {
-      (Some(false), _) => options.network = Network::Off,
-      (_, Some(Some(route_id))) => options.network = Network::Route { route_id },
-      (Some(true), _) | (None, Some(None)) => options.network = Network::Computer,
-      (None, None) => {}
-    }
     options
   }
 }
@@ -208,9 +208,6 @@ pub fn parse(name: &str, value: Value) -> Result<CompatOp, ParseError> {
       if let Some(Some(folder)) = &a.folder {
         require_absolute("folder", folder)?;
       }
-      if a.online == Some(false) && matches!(a.route_id, Some(Some(_))) {
-        return Err(invalid("An app that is offline cannot use a route."));
-      }
       CompatOp::Update(Box::new(a))
     }
     "duplicate_computer_app" => CompatOp::Duplicate(args(name, value)?),
@@ -259,12 +256,13 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "add_computer_app",
       title: "Add app to this computer",
-      description: "Add an Android app to this computer from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app and keeps its data. outcome is added, updated or exists. The app runs only when it is opened. While ready is false, call set_up_computer_apps after the user has accepted the license.",
+      description: "Add an Android app to a phone from an APK, a base APK with its splits, or an .apks, .xapk or .apkm archive. The files are copied. A newer version, or another build of the same version, updates the app on every phone and keeps its data. An app that was not made for the processor of that phone fails with wrong_processor. outcome is added, updated or exists. The app runs only when it is opened. While ready is false, call set_up_computer_apps after the user has accepted the license.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(
         json!({
           "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": MAX_FILES, "description": "Absolute host paths of the files of one app." },
+          "phone_id": { "type": "string", "description": "The phone that gets it, by its id from list_phones or its name. Without it: the phone that was used last." },
         }),
         &["paths"],
       ),
@@ -280,7 +278,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "control_computer_app",
       title: "Control app on this computer",
-      description: "Do one action in an open app. Read the screen: view_tree, find {selector}, wait_for {selector, timeout_ms}, wait_for_idle. Use it: tap {selector}, long_press {selector}, type_text {text, selector}, press_key {key: back, home, enter}, swipe {from: [x, y], to: [x, y]}, scroll {x, y, dx, dy}, tap_at {x, y}, pinch. Send something: open_url {url}, send_intent, set_clipboard {text}, open_shortcut {id}, tap_notification {id}. Change the device: rotate {orientation}, set_locale {locale}, set_location, set_battery, set_permission. Look inside: notifications, shortcuts, logs {level, limit}, info, stats, shell {command}. A selector is text=Save, text~=save, id=save, desc=Back, hint=Search or class=Button, joined with &. Points are pixels of a full-size screenshot. https://bareapk.com/docs/control has all actions.",
+      description: "Do one action in an open app. Read the screen: view_tree, find {selector}, wait_for {selector, timeout_ms}, wait_for_idle. Use it: tap {selector}, long_press {selector}, type_text {text, selector}, press_key {key: back, home, enter}, swipe {from: [x, y], to: [x, y]}, scroll {x, y, dx, dy}, tap_at {x, y}, pinch. Send something: open_url {url}, send_intent, set_clipboard {text}, open_shortcut {id}, tap_notification {id}. Change the app: rotate {orientation}, set_permission. Place, battery, network and language belong to the phone: update_phone. Look inside: notifications, shortcuts, logs {level, limit}, info, stats, shell {command}. A selector is text=Save, text~=save, id=save, desc=Back, hint=Search or class=Button, joined with &. Points are pixels of a full-size screenshot. https://bareapk.com/docs/control has all actions.",
       effect: Effect::Destructive,
       idempotent: false,
       input_schema: object(
@@ -312,7 +310,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "update_computer_app",
       title: "Change app on this computer",
-      description: "Rename an app or change how it runs. Only the given fields change. Theme and network change an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
+      description: "Rename an app or change how it runs. Only the given fields change. The theme changes an open app at once. Other changes wait for its next start, and needsRestart is true until then.",
       effect: Effect::Write,
       idempotent: true,
       input_schema: object(
@@ -324,8 +322,6 @@ pub fn tools() -> Vec<Tool> {
           "sound": { "type": "boolean" },
           "notifications": { "type": "boolean", "description": "Show the app's notifications as notifications of this computer." },
           "microphone": { "type": "boolean", "description": "Let the app hear the microphone of this computer." },
-          "online": { "type": "boolean", "description": "false takes the app off the network." },
-          "route_id": { "type": ["string", "null"], "description": "Send the app's traffic through this route from list_routes. null sends it direct." },
           "adb": { "type": "boolean", "description": "Let adb, Appium and Android Studio on this computer connect to the app. The answer has the address in adbAddress. It stays the same, and works while the app is open." },
         }),
         &["app_id"],
@@ -333,11 +329,17 @@ pub fn tools() -> Vec<Tool> {
     },
     Tool {
       name: "duplicate_computer_app",
-      title: "Duplicate app on this computer",
-      description: "Make a second entry of an app with data of its own, for a second account. Both can be open at the same time. Returns the new app.",
+      title: "Put app on another phone",
+      description: "Put an app on another phone too, with data of its own, for a second account. Both can be open at the same time. Without a phone_id, a new phone of the same model gets it. Returns the app on that phone.",
       effect: Effect::Write,
       idempotent: false,
-      input_schema: app_only(),
+      input_schema: object(
+        json!({
+          "app_id": app_id(),
+          "phone_id": { "type": "string", "description": "The other phone, by its id from list_phones or its name." },
+        }),
+        &["app_id"],
+      ),
     },
     Tool {
       name: "close_computer_app",
@@ -378,6 +380,14 @@ fn find(apps: &[App], key: &str) -> Result<App, ApiError> {
       "{} apps match {key:?}. Use the app id from list_computer_apps.",
       more.len()
     ))),
+  }
+}
+
+/// The id of a phone that the call names.
+async fn phone_id(key: Option<String>) -> Result<Option<String>, ApiError> {
+  match key {
+    Some(key) => Ok(Some(super::phones::phone(&key).await?.id)),
+    None => Ok(None),
   }
 }
 
@@ -429,8 +439,10 @@ pub async fn run(op: CompatOp) -> Result<Outcome, ApiError> {
       to_json(json!({ "started": true }))
     }
     CompatOp::Add(a) => {
+      let phone = phone_id(a.phone_id).await?;
+      let paths = a.paths.into_iter().map(PathBuf::from).collect();
       let Added { app, outcome } = engine
-        .add(a.paths.into_iter().map(PathBuf::from).collect(), false)
+        .add(paths, false, phone)
         .await
         .map_err(ApiError::from_command)?;
       to_json(json!({ "app": plain(app), "outcome": outcome }))
@@ -477,9 +489,10 @@ pub async fn run(op: CompatOp) -> Result<Outcome, ApiError> {
     }
     CompatOp::Duplicate(a) => {
       let id = app(&a.app_id).await?.id;
+      let phone = phone_id(a.phone_id).await?;
       to_json(plain(
         engine
-          .duplicate(&id)
+          .duplicate(&id, phone.as_deref())
           .await
           .map_err(ApiError::from_command)?,
       ))
@@ -563,27 +576,9 @@ mod tests {
     let adb = |value: Value| update(value).apply(before.clone()).adb;
     assert!(adb(json!({ "app_id": "x", "adb": true })));
     assert!(!adb(json!({ "app_id": "x" })));
-    let network = |value: Value| update(value).apply(before.clone()).network;
-    assert_eq!(
-      network(json!({ "app_id": "x", "online": false })),
-      Network::Off
-    );
-    assert_eq!(
-      network(json!({ "app_id": "x", "route_id": "r" })),
-      Network::Route {
-        route_id: "r".into()
-      }
-    );
-    let direct = update(json!({ "app_id": "x", "route_id": null }));
-    let routed = Options {
-      network: Network::Route {
-        route_id: "r".into(),
-      },
-      ..before
-    };
-    assert_eq!(direct.apply(routed).network, Network::Computer);
-    let both = json!({ "app_id": "x", "online": false, "route_id": "r" });
-    assert!(parse("update_computer_app", both).is_err());
+    // The phone has these.
+    let online = json!({ "app_id": "x", "online": false });
+    assert!(parse("update_computer_app", online).is_err());
   }
 
   #[test]
@@ -625,6 +620,7 @@ mod tests {
   fn an_app_is_found_by_id_name_or_package() {
     let app = |id: &str, name: &str| App {
       id: id.into(),
+      phone_id: "p".into(),
       name: name.into(),
       package: "org.notes".into(),
       version: "1".into(),

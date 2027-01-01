@@ -6,6 +6,7 @@
 //! then go through [`parse`], so the two surfaces cannot drift apart.
 
 use super::compat::{self, CompatOp};
+use super::phones::{self, PhoneOp};
 use super::routes::{self, RouteOp};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -16,6 +17,7 @@ use std::sync::LazyLock;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
   Compat(CompatOp),
+  Phones(PhoneOp),
   Routes(RouteOp),
   /// `POST /v1/api/off`: works also where a second start of the app cannot
   /// reach the first, such as a machine without a session bus.
@@ -74,6 +76,7 @@ pub(super) fn require_absolute(field: &str, value: &str) -> Result<(), ParseErro
 pub fn parse(name: &str, value: Value) -> Result<Op, ParseError> {
   match name {
     name if compat::NAMES.contains(&name) => compat::parse(name, value).map(Op::Compat),
+    name if phones::NAMES.contains(&name) => phones::parse(name, value).map(Op::Phones),
     name if routes::NAMES.contains(&name) => routes::parse(name, value).map(Op::Routes),
     other => Err(ParseError::UnknownTool(other.to_string())),
   }
@@ -128,7 +131,7 @@ pub(super) fn object(properties: Value, required: &[&str]) -> Value {
 
 /// Every tool, in the order `tools/list` returns them.
 pub static TOOLS: LazyLock<Vec<Tool>> =
-  LazyLock::new(|| compat::tools().into_iter().chain(routes::tools()).collect());
+  LazyLock::new(|| [compat::tools(), phones::tools(), routes::tools()].concat());
 
 pub fn find(name: &str) -> Option<&'static Tool> {
   TOOLS.iter().find(|tool| tool.name == name)
@@ -154,6 +157,9 @@ mod tests {
       if tool.name == "set_up_computer_apps" {
         args.insert("accept_license".into(), json!(true));
       }
+      if tool.name == "move_phone" {
+        args.insert("action".into(), json!("stop"));
+      }
       Value::Object(args)
     };
     for tool in TOOLS.iter() {
@@ -175,6 +181,8 @@ mod tests {
     for name in [
       "remove_computer_app",
       "control_computer_app",
+      "remove_phone",
+      "renew_phone_identifiers",
       "delete_route",
     ] {
       assert_eq!(annotations(name)["destructiveHint"], json!(true), "{name}");

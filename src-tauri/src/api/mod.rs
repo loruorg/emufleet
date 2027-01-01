@@ -27,6 +27,7 @@ mod compat;
 mod config;
 mod image;
 pub mod mcp;
+mod phones;
 #[cfg(test)]
 mod reference;
 pub mod rest;

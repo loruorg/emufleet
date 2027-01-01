@@ -8,7 +8,8 @@ use super::engine::{Engine, blocking};
 use super::host::Change;
 use super::library::Found;
 use super::live::{Closing, End, Opening, RunsWith};
-use super::model::{App, AppState, Failure, FailureKind, Network, Options, Problem, Theme};
+use super::model::{App, AppState, Failure, FailureKind, Options, Problem, Theme};
+use super::phone;
 use super::picture;
 use super::route;
 use super::shared;
@@ -71,20 +72,27 @@ fn failure_of(ended: Ended, log: LogTail) -> Option<Failure> {
   }
 }
 
-fn runs_with(found: &Found) -> RunsWith {
-  RunsWith {
-    options: found.entry.options.clone(),
-    build: found.package.build(),
-  }
-}
-
 impl Engine {
+  /// What a start of an entry uses now.
+  fn starts_with(&self, found: &Found) -> Result<RunsWith, Failure> {
+    let phone = self
+      .phones
+      .find(&found.entry.phone)
+      .map_err(|failure| Failure::not_found(failure.message))?;
+    Ok(RunsWith {
+      options: found.entry.options.clone(),
+      build: found.package.build(),
+      device: phone.device(),
+      route: phone.route,
+    })
+  }
+
   /// Start an app, or bring its window to the front. It answers when the app
   /// is on the screen.
   pub async fn open(self: &Arc<Self>, id: &str) -> Result<(), Failure> {
     loop {
       let found = self.library.find(id)?;
-      match self.live.open(id, runs_with(&found)) {
+      match self.live.open(id, self.starts_with(&found)?) {
         Opening::Under => return Ok(()),
         Opening::Front(session) => {
           let driver = self.running_driver().ok_or_else(calls::gone)?;
@@ -106,7 +114,6 @@ impl Engine {
           // From now on nobody removes the files of the app. A build that was
           // read before can have gone in between.
           let found = self.library.find(id).unwrap_or(found);
-          self.live.starts_with(id, attempt, runs_with(&found));
           self.tell(id);
           // The caller can go away. The start goes on.
           tauri::async_runtime::spawn(self.clone().run(found, attempt));
@@ -133,6 +140,8 @@ impl Engine {
     let events = driver.events(&session);
     let id = found.entry.id.clone();
     if self.live.has_session(&id, attempt, &session) {
+      // The phone can have changed since the start began.
+      self.bring(&id).await;
       let engine = self.clone();
       tauri::async_runtime::spawn(async move {
         tokio::time::sleep(SHOWN_AFTER).await;
@@ -160,12 +169,16 @@ impl Engine {
       .folders
       .files(&package.package, package.build(), &package.files)?;
     check_folder(options.folder.as_deref())?;
+    self.check_processor(&package.label, package.machine_code(), &entry.phone)?;
+    self.refresh_phone(&entry.phone).await;
+    let with = self.starts_with(found)?;
+    self.live.starts_with(&entry.id, attempt, with.clone());
     let driver = self.driver().await?;
     let adb_port = options
       .adb
       .then(|| self.library.adb_port(&entry.id))
       .transpose()?;
-    let proxy = route::connect(&route::gateway(&entry.id, attempt), &options.network).await?;
+    let proxy = route::connect(&route::gateway(&entry.id, attempt), &with.route).await?;
     let start = Start {
       apk: files.remove(0),
       splits: files,
@@ -175,7 +188,8 @@ impl Engine {
       host_notifications: options.notifications,
       sound: options.sound,
       microphone: options.microphone,
-      offline: options.network == Network::Off,
+      offline: !phone::is_online(&with.device),
+      device: self.hand_over(&with.device),
       proxy,
       shared_folder: options.folder.clone(),
       adb_port,
@@ -243,14 +257,16 @@ impl Engine {
           message,
         } => log.push(&level, &tag, &message),
         Event::OpenApp { path } => {
-          let engine = self.clone();
-          tauri::async_runtime::spawn(async move { engine.open_dropped(path).await });
+          let (engine, phone) = (self.clone(), found.entry.phone.clone());
+          tauri::async_runtime::spawn(async move { engine.open_dropped(path, &phone).await });
         }
         Event::InstallApp { number, files } => {
           let (engine, driver) = (self.clone(), driver.clone());
-          let session = session.to_string();
+          let (session, phone) = (session.to_string(), found.entry.phone.clone());
           tauri::async_runtime::spawn(async move {
-            engine.install(&driver, &session, number, files).await;
+            engine
+              .install(&driver, &session, &phone, number, files)
+              .await;
           });
         }
         Event::Needs { what, .. } if what == BROWSER => {
@@ -266,11 +282,12 @@ impl Engine {
     Some(calls::gone().detail(driver.last_words()))
   }
 
-  /// A person dropped an app on the window of another one. Nobody waits for
-  /// the answer, so a failure goes to the main window.
-  async fn open_dropped(self: &Arc<Self>, path: PathBuf) {
+  /// A person dropped an app on the window of another one, so it goes to the
+  /// same phone. Nobody waits for the answer, so a failure goes to the main
+  /// window.
+  async fn open_dropped(self: &Arc<Self>, path: PathBuf, phone: &str) {
     let file = apk::file_name(&path);
-    let (app_id, name, failure) = match self.take_in(vec![path], true).await {
+    let (app_id, name, failure) = match self.take_in(vec![path], true, Some(phone)).await {
       Err(failure) => (None, file, failure),
       Ok(added) => {
         self.until_set_up(&added.app.id).await;
@@ -295,10 +312,11 @@ impl Engine {
     self: &Arc<Self>,
     driver: &Driver,
     session: &str,
+    phone: &str,
     number: u32,
     files: Vec<PathBuf>,
   ) {
-    let added = self.take_in(files.clone(), true).await;
+    let added = self.take_in(files.clone(), true, Some(phone)).await;
     let error = added.err().map(|failure| failure.message);
     if let Err(failure) = calls::answer_install(driver, session, number, error.as_deref()).await {
       log::warn!("could not answer an app that installs another one: {failure}");
@@ -342,6 +360,7 @@ impl Engine {
     }
     self.live.over(id, attempt);
     self.tell(id);
+    self.tell_phone(&found.entry.phone);
     if let End::AtStart(told) = end {
       let _ = told.send(failure.map_or(Ok(()), Err));
     }
@@ -396,9 +415,6 @@ impl Engine {
     if options.folder != before.folder {
       check_folder(options.folder.as_deref())?;
     }
-    if options.network != before.network {
-      route::check(&options.network)?;
-    }
     let (entry, chosen) = (id.to_string(), options.clone());
     self
       .save(move |library| library.set_options(&entry, &chosen))
@@ -409,47 +425,17 @@ impl Engine {
   }
 
   async fn change_running(&self, id: &str, before: &Options, options: &Options) {
-    let (Some((attempt, session)), Some(driver)) = (self.live.session(id), self.running_driver())
-    else {
+    let (Some((_, session)), Some(driver)) = (self.live.session(id), self.running_driver()) else {
       return;
     };
     if options.theme != before.theme && options.theme != Theme::System {
       match calls::set_theme(&driver, &session, options.theme == Theme::Dark).await {
-        Ok(()) => self.live.applied(id, |now| now.theme = options.theme),
+        Ok(()) => self
+          .live
+          .applied(id, |now| now.options.theme = options.theme),
         Err(failure) => log::warn!("the theme waits for the next start: {failure}"),
       }
     }
-    if options.network != before.network {
-      match self
-        .change_network(id, attempt, &driver, &session, &options.network)
-        .await
-      {
-        Ok(()) => self
-          .live
-          .applied(id, |now| now.network = options.network.clone()),
-        Err(failure) => log::warn!("the network waits for the next start: {failure}"),
-      }
-    }
-  }
-
-  /// Give a running app another network. When BareAPK has answered, nothing of
-  /// the app goes the old way any more, its web pages included.
-  async fn change_network(
-    &self,
-    id: &str,
-    attempt: u64,
-    driver: &Driver,
-    session: &str,
-    network: &Network,
-  ) -> Result<(), Failure> {
-    let gateway = route::gateway(id, attempt);
-    let proxy = route::connect(&gateway, network).await?;
-    let is_online = *network != Network::Off;
-    calls::set_network(driver, session, is_online, proxy.as_deref()).await?;
-    if proxy.is_none() {
-      route::disconnect(&gateway);
-    }
-    Ok(())
   }
 
   /// Do an action of BareAPK on a running app. A picture comes as Base64.

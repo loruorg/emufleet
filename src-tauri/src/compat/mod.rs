@@ -16,7 +16,8 @@
 //! - [`abi`]: which libraries an app needs that are not there.
 //! - [`adb`]: the address of an app for adb and Appium.
 //! - [`browser`]: an app that shows web pages.
-//! - [`route`]: an app behind a proxy or VPN.
+//! - [`phone`]: the phone of an app, and its changes while the app is open.
+//!   [`walk`]: a phone that moves. [`route`]: its way to the internet.
 //! - [`prepare`]: makes the first start of an app fast.
 //! - [`host`]: the windows.
 //! - [`label`]: the name of an app, from its APK.
@@ -38,6 +39,7 @@ pub mod library;
 mod licence;
 pub mod live;
 pub mod model;
+pub mod phone;
 pub mod picture;
 pub mod prepare;
 pub mod program;
@@ -45,6 +47,7 @@ pub mod route;
 pub mod run;
 pub mod setup;
 mod shared;
+mod walk;
 pub mod work;
 
 #[cfg(all(test, target_os = "linux"))]

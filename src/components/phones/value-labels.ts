@@ -12,7 +12,7 @@ const isIndex = (part: string) => /^\d+$/.test(part);
 const plain = (name: string) =>
   (name.charAt(0).toUpperCase() + name.slice(1)).replaceAll("_", " ");
 
-export interface Labels {
+interface Labels {
   /** What a value is called. The name of a system setting stays as it is. */
   value: (path: readonly string[]) => string;
   /** The title over the values of one part. */

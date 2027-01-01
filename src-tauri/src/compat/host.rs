@@ -2,6 +2,7 @@
 //! have their own.
 
 use super::model::{App, Problem, Setup};
+use crate::phones::model::{Move, Phone};
 use futures_util::future::BoxFuture;
 use tauri::{AppHandle, Emitter};
 
@@ -9,6 +10,9 @@ pub const SETUP_EVENT: &str = "compat-setup";
 pub const APP_EVENT: &str = "compat-app";
 pub const REMOVED_EVENT: &str = "compat-app-removed";
 pub const PROBLEM_EVENT: &str = "compat-problem";
+pub const PHONE_EVENT: &str = "phone";
+pub const PHONE_REMOVED_EVENT: &str = "phone-removed";
+pub const PHONE_MOVE_EVENT: &str = "phone-move";
 
 /// Something that the interface shows has changed.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +21,9 @@ pub enum Change {
   App(Box<App>),
   Removed(String),
   Problem(Problem),
+  Phone(Box<Phone>),
+  PhoneRemoved(String),
+  PhoneMoved(Box<Move>),
 }
 
 pub trait Host: Send + Sync {
@@ -36,9 +43,12 @@ impl Host for AppHandle {
       Change::App(app) => self.emit(APP_EVENT, app),
       Change::Removed(id) => self.emit(REMOVED_EVENT, id),
       Change::Problem(problem) => self.emit(PROBLEM_EVENT, problem),
+      Change::Phone(phone) => self.emit(PHONE_EVENT, phone),
+      Change::PhoneRemoved(id) => self.emit(PHONE_REMOVED_EVENT, id),
+      Change::PhoneMoved(step) => self.emit(PHONE_MOVE_EVENT, step),
     };
     if let Err(error) = sent {
-      log::warn!("could not tell the windows about an app: {error}");
+      log::warn!("could not tell the windows about an app or a phone: {error}");
     }
   }
 

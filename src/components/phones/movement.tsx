@@ -93,8 +93,7 @@ export function MovementBar({
         <button
           type="button"
           onClick={onOverview}
-          aria-label={t("phones.place.whole", { name })}
-          title={t("phones.place.whole", { name })}
+          title={t("phones.place.whole")}
           className="flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-1.5 rounded-sm text-left"
         >
           <span className="text-ink block text-base leading-5 wrap-anywhere">
@@ -110,6 +109,7 @@ export function MovementBar({
               total: formatElapsed(movement.total * 1000),
             })}
           </span>
+          <span className="sr-only">{t("phones.place.whole")}</span>
         </button>
         <RoundButton
           label={t("phones.place.stop")}

@@ -21,7 +21,7 @@ export interface RecordTypes {
 }
 export type RecordKind = keyof RecordTypes;
 
-export type FieldKind =
+type FieldKind =
   "text" | "long" | "lines" | "time" | "switch" | "number" | "call";
 
 export interface RecordField {

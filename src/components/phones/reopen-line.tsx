@@ -8,15 +8,15 @@ import { reopenApp } from "@/hooks/use-compat";
 import type { Phone } from "@/types/phones";
 
 /**
- * A value waits for the next start of the apps that are open. What reaches them
- * at once shows nothing.
+ * Something waits for the next start of the apps that are open. What reaches
+ * them at once shows nothing.
  */
 export function ReopenLine({ phone }: { phone: Phone }) {
   const { t } = useTranslation();
   const waiting = usePhoneApps(phone.id).filter(
     (app) => isOpen(app) && app.needsRestart,
   );
-  if (phone.waiting.length === 0 || waiting.length === 0) return null;
+  if (waiting.length === 0) return null;
   return (
     <ReopenBar
       text={t("phones.waits", {

@@ -28,15 +28,6 @@ impl From<&RoutePoint> for PathPoint {
   }
 }
 
-/// A loaded route's path, made short.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RoutePreview {
-  /// The `RouteSummary::id` of the route this shows.
-  pub route_id: u64,
-  pub points: Vec<PathPoint>,
-}
-
 /// At most `limit` of `points`, evenly spaced along the list. The first and
 /// the last point are always kept, so the line starts and ends where the
 /// route does.
@@ -103,21 +94,5 @@ mod tests {
   #[test]
   fn an_empty_route_has_an_empty_preview() {
     assert!(downsample(&[], MAX_PREVIEW_POINTS).is_empty());
-  }
-
-  #[test]
-  fn a_preview_serialises_with_the_names_the_frontend_reads() {
-    let json = serde_json::to_string(&RoutePreview {
-      route_id: 7,
-      points: vec![PathPoint {
-        latitude: 1.0,
-        longitude: 2.0,
-      }],
-    })
-    .expect("serialize");
-    assert_eq!(
-      json,
-      r#"{"routeId":7,"points":[{"latitude":1.0,"longitude":2.0}]}"#
-    );
   }
 }

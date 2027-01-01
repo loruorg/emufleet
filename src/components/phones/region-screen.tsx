@@ -39,8 +39,8 @@ export function RegionScreen({ id }: { id: string }) {
 function Region({ phone }: { phone: Phone }) {
   const { t } = useTranslation();
   const { push } = useShell();
-  const { region, sim } = phone.device;
-  const now = useNow();
+  const { region, sim, clock } = phone.device;
+  const now = useNow(clock.offset_ms);
   const [setting, setSetting] = useState(false);
   const choose = (what: string) => () =>
     push(PHONE_SCREENS.choose, { id: phone.id, what });
@@ -111,13 +111,15 @@ function Region({ phone }: { phone: Phone }) {
 
 const percent = (scale: number) => `${Math.round(scale * 100)}%`;
 
-/** Steps on with the minute, for a clock on screen. */
-function useNow(): number {
+/** Steps on for a clock on screen, and at once when somebody sets it. */
+function useNow(offset: number): number {
   const [now, setNow] = useState(() => Date.now());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new offset is the moment to read the time.
   useEffect(() => {
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 5_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [offset]);
   return now;
 }
 
