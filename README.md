@@ -1,8 +1,8 @@
 <div align="center">
   <img src="public/brand/emufleet-app.svg" width="96" height="96" alt="EmuFleet icon">
   <h1>EmuFleet</h1>
-  <p><strong>The free, open-source BlueStacks alternative.</strong><br>
-  Android apps in windows of their own on macOS, Windows and Linux.</p>
+  <p><strong>Android apps on your computer, on the phone you choose.</strong><br>
+  Free and open source, for macOS, Windows and Linux. No emulator.</p>
   <p>
     <a href="https://emufleet.com/download"><strong>Download</strong></a>
     &nbsp;·&nbsp; <a href="https://emufleet.com">Website</a>
@@ -18,45 +18,69 @@
   </p>
 </div>
 
-Drop an APK on EmuFleet and the app opens like any other program. It sends no
-telemetry.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/phones-dark.webp">
+    <img src=".github/images/phones-light.webp" width="900" alt="Three screens of EmuFleet: the apps of a Google Pixel 8, the phone with its place, battery and internet, and its place on a map of Berlin">
+  </picture>
+</p>
+
+Drop an APK on EmuFleet and the app opens in a window of its own. It runs on a
+phone that you make: a Google Pixel, a Samsung Galaxy, a Xiaomi or another
+model. The app sees that model, and the place, battery and network that you set.
 
 ## Key facts
 
-- What it is: an open-source desktop app that opens Android apps in windows of
-  their own on macOS, Windows and Linux.
-- Who it is for: people who want to use an Android app or game on a computer,
-  test Android apps, or control them from scripts or AI agents.
+- What it is: an open-source desktop app that runs Android apps on macOS,
+  Windows and Linux, on phones that you make from a list of models.
+- Who it is for: people who want an Android app or game on a computer, people
+  with more than one account in an app, and developers who test how an app
+  behaves on other phones, in other places and on other networks.
 - Price: free, under the MIT license. There is no paid plan, trial, ad or
   account.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
   Scoop or Nix. Then drop an APK on the window. EmuFleet gets the
   Android files and opens the app.
-- Main difference: an app starts with no Android Studio, Java or SDK setup.
-  Scripts and AI agents get a local HTTP API and an MCP server.
+- Main difference: there is no emulator and no virtual machine, and no Android
+  Studio, Java or SDK to set up. Scripts and AI agents get a local HTTP API and
+  an MCP server.
 
-## What you get
+## Phones
+
+One phone is there from the start. For another one, choose a model. It gets its
+own identifiers, such as the serial number, Android ID and IMEI, and keeps them
+until you ask for new ones.
+
+- Each phone has its own apps and data. The same app on two phones can use two
+  accounts.
+- Place: press the map, search for a city, paste coordinates, or let the phone
+  walk, cycle or drive to another place. It also follows a GPX, KML or KMZ file.
+- Battery: level, charger and battery saver.
+- Internet: Wi-Fi or mobile network, signal, SIM, and a proxy or VPN for all
+  apps of the phone: HTTP, HTTPS, SOCKS, Shadowsocks, VLESS, VMess, Trojan or
+  WireGuard. See [docs/routes.md](docs/routes.md).
+- Country and language: a country brings its language, time zone, SIM and place.
+  A phone can also take them from the address of its proxy or VPN.
+- Files: add photos and downloads, and add, replace or hide a file at any path.
+- "What apps see" lists every value, from the build of the maker to the
+  processor, memory, screen and graphics. You can change each one.
+
+Place, battery and network change at once in apps that are open. All phones run
+Android 14.
+
+## Apps
 
 [BareAPK](https://bareapk.com) runs an Android app as a normal program of your
 computer.
 
-- The first tab is a home screen. One click opens an app, or brings its window
-  to the front.
+- The first tab is the home screen of a phone. One click opens an app, or brings
+  its window to the front.
 - Add an app by dropping an APK, its split APKs or an `.apks`, `.xapk` or
   `.apkm` file anywhere on the window.
 - Give an app a folder of your computer. Android sees it as `Computer`.
-- "Put on another phone" gives you the same app a second time with data of its
-  own, for a second account.
 - Each app has its own theme, sound, notifications and microphone access.
-- Apps can go through a proxy or a VPN: HTTP, HTTPS, SOCKS, Shadowsocks, VLESS,
-  VMess, Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
 - Appium, adb and Android Studio can connect to an app. Turn on "Appium and adb"
   in its details. [Appium and adb](docs/appium.md) has the settings.
-- A local API and MCP server for scripts and AI agents. One click adds EmuFleet
-  to an AI client, and it knows 31 of them. See
-  [docs/quickstart.md](docs/quickstart.md), [docs/mcp.md](docs/mcp.md) and
-  [docs/api.md](docs/api.md).
-- Light and dark themes, keyboard shortcuts and a command palette.
 
 The first app needs the Android files from Google once, about 700 MB. The
 download starts when you drop the app, and the app opens when they are here.
@@ -64,7 +88,15 @@ download starts when you drop the app, and the app opens when they are here.
 Games and apps made of web pages need Chrome, Chromium, Edge or Brave. If the
 computer has none, EmuFleet gets Chrome for Testing from Google, about 200 MB.
 
-Apps that need Google Play services do not run.
+Apps that need Google Play services, Google's device check or a proof from the
+security chip of a phone do not run. Many banking apps are among them.
+
+## Scripts and AI agents
+
+A local API and an MCP server make phones, change them and control apps. One
+click adds EmuFleet to an AI client, and it knows 31 of them. See
+[docs/quickstart.md](docs/quickstart.md), [docs/mcp.md](docs/mcp.md) and
+[docs/api.md](docs/api.md).
 
 ## EmuFleet and BlueStacks
 
@@ -73,11 +105,14 @@ Apps that need Google Play services do not run.
 | Price | Free | Free with ads, or USD 7.99 a month without ads |
 | Source code | Open, MIT license | Closed |
 | Systems | macOS (Apple silicon and Intel), Windows, Linux | Windows and macOS |
+| How apps run | As programs of the computer | In an emulator |
 | Android | Android 14 | Android 7.1 to 13 in BlueStacks 5. Android 16 in the BlueStacks Desktop beta for Windows and macOS |
+| Phone models | A list of real models, and each value can be changed | A list of profiles, or a maker, brand and model number of your own |
+| Google Play | No | Yes |
 | Game controls, macros, multi-instance sync | No | Yes |
 | For scripts and AI agents | Local HTTP API and MCP server | A skill file for Claude and Codex over ADB, in BlueStacks Desktop |
 
-Checked on 30 December 2026. Sources and more detail:
+Sources and more detail:
 [emufleet.com/vs/bluestacks](https://emufleet.com/vs/bluestacks).
 
 ## Install
@@ -126,7 +161,7 @@ emufleet check                      # what setup still needs
 emufleet setup --accept-licenses    # the Android files that apps need
 emufleet api on                     # local HTTP API and MCP server
 emufleet connect claude-code        # add the MCP server to an AI client
-emufleet call list_computer_apps    # run a tool
+emufleet call list_phones           # run a tool
 ```
 
 A coding agent starts with `emufleet instructions`, which prints
@@ -137,14 +172,14 @@ A coding agent starts with `emufleet instructions`, which prints
 
 EmuFleet has no account, no telemetry and no ads. It connects to Google for the
 Android files and the browser for web pages, to GitHub for updates and BareAPK,
-and to the proxies and VPNs that you add.
-See the [privacy policy](https://emufleet.com/privacy) and the
+and to the proxies and VPNs that you add. Phones and their values stay on your
+computer. See the [privacy policy](https://emufleet.com/privacy) and the
 [terms](https://emufleet.com/terms).
 
 ## Data folders
 
-EmuFleet keeps the Android files, the apps with their data and the settings in
-an `emufleet` folder in the platform data directory, and its download cache in
+EmuFleet keeps the Android files, the phones with their apps and data, and the
+settings in an `emufleet` folder in the platform data directory, and its download cache in
 an `emufleet` folder in the platform cache directory. On Windows both are in
 `%LOCALAPPDATA%\com.emufleet.desktop`. `EMUFLEET_DATA_DIR` and
 `EMUFLEET_CACHE_DIR` change these locations.
