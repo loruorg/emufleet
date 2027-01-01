@@ -44,16 +44,6 @@ export function Folder(props: IconProps) {
   );
 }
 
-/** A window with an arrow out of its corner: open in its own window. */
-export function NewWindow(props: IconProps) {
-  return (
-    <Mark {...props}>
-      <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V11" />
-      <path d="M12 4h4v4M16 4l-6 6" />
-    </Mark>
-  );
-}
-
 export function Chevron(props: IconProps) {
   return (
     <Mark {...props}>
@@ -91,27 +81,6 @@ export function Rename(props: IconProps) {
   return (
     <Mark {...props}>
       <path d="M12.6 4.4 15.6 7.4 7.4 15.6l-3.9.9.9-3.9ZM10.8 6.2l3 3" />
-    </Mark>
-  );
-}
-
-/** One aperture, with an empty, full or half fill to distinguish themes. */
-export function ThemeMark({
-  state,
-  ...props
-}: IconProps & { state: "light" | "dark" | "system" }) {
-  return (
-    <Mark {...props}>
-      <circle cx="10" cy="10" r="6.5" />
-      {state === "dark" ? (
-        <circle cx="10" cy="10" r="4" fill="currentColor" stroke="none" />
-      ) : state === "system" ? (
-        <path
-          d="M10 3.5a6.5 6.5 0 0 1 0 13Z"
-          fill="currentColor"
-          stroke="none"
-        />
-      ) : null}
     </Mark>
   );
 }

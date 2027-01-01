@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
  * glow, no lift, no blurred shadow. There is deliberately NO outline variant,
  * so the stock filled-plus-ghost action pair cannot be built out of these.
  *
- * The signal is never a button fill. It marks the active device, and nothing
- * else in this app is allowed to be that loud.
+ * The signal is no fill at rest: only a hovered solid button and a failure are
+ * that loud.
  */
 const buttonVariants = cva(
   [

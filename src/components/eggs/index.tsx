@@ -25,7 +25,7 @@ import {
 } from "@/components/eggs/triggers";
 import { screens } from "@/components/shell/shell-context";
 import { useMotionReduced } from "@/hooks/use-motion-preference";
-import type { ApiRequestRow } from "@/types/api";
+import { API_REQUEST_EVENT, type ApiRequestRow } from "@/types/api";
 
 // The scenes load the first time an egg plays, not with the app.
 const EggOverlay = dynamic(
@@ -52,7 +52,7 @@ function useTeapotWatch(): void {
     let stop: (() => void) | null = null;
     void import("@tauri-apps/api/event")
       .then(({ listen }) =>
-        listen<ApiRequestRow>("api-request", (event) => {
+        listen<ApiRequestRow>(API_REQUEST_EVENT, (event) => {
           if (event.payload.path === "/v1/teapot") markFound("teapot");
         }),
       )
