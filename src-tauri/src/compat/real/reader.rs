@@ -198,6 +198,8 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
     "features" => return features(given, read),
     "build.properties" => return properties(given, read),
     "sim.imei" if phone["sim"]["slots"] == 0 => read.is_null(),
+    // BareAPK says 1 for a tablet without a modem. All other questions about a SIM get the right answer there.
+    "sim.slots" if given == 0 => read == 0 || read == 1,
     path if SECRET.contains(&path) => read["error"] == "SecurityException",
     path if ADDRESSES.contains(&path) => way == "settings" || read == NO_ADDRESS,
     "processor.abis" => &types(given) == read,
@@ -214,12 +216,20 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
   vec![format!("{path} by {way}: {given} -> {read}")]
 }
 
-/// The phone without the limits of its graphics chip that are over those of BareAPK. An app sees the smaller number.
-fn without_limits(mut device: Map<String, Value>, open: &[String]) -> Map<String, Value> {
+/// The phone without what its graphics chip can do and BareAPK cannot: extensions, and limits over those of BareAPK. An
+/// app does not see them, because it would use them.
+fn without_missing(mut device: Map<String, Value>, open: &[String]) -> Map<String, Value> {
+  let is_there = |list: &str, name: &str| !open.contains(&format!("graphics.{list}[{name:?}]"));
+  for list in ["extensions", "egl_extensions"] {
+    let all = device["graphics"][list].as_array_mut();
+    all
+      .expect("extensions")
+      .retain(|name| is_there(list, name.as_str().unwrap_or_default()));
+  }
   let limits = device["graphics"]["limits"].as_object_mut();
   limits
     .expect("limits")
-    .retain(|name, _| !open.contains(&format!("graphics.limits[{name:?}]")));
+    .retain(|name, _| is_there("limits", name));
   device
 }
 
@@ -266,7 +276,7 @@ async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<Stri
   let answer = engine.act(&app.id, "get_device", json!({})).await;
   let open = not_supported(&answer.expect("get_device"));
   all.extend(marks(&open, &phone.unseen));
-  let device = without_limits(phone.device, &open);
+  let device = without_missing(phone.device, &open);
   let (mut asked, mut later) = (0, 0);
   for (path, ways) in &facts {
     if values::is_listed(&open, path) {
