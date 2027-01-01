@@ -255,6 +255,27 @@ const MADE_PROPERTIES: &[&str] = &[
   "ro.build.version.min_supported_target_sdk",
 ];
 
+/// What a phone says after a check of its start. No such check takes place here, so no phone says it. How a model is
+/// built, such as `ro.adb.secure`, is another thing.
+fn is_of_verified_start(name: &str) -> bool {
+  const STARTS: [&str; 5] = [
+    "partition.",
+    "ro.boot.vbmeta.",
+    "ro.boot.verity",
+    "ro.secureboot.",
+    "vendor.boot.",
+  ];
+  const NAMES: [&str; 6] = [
+    "ro.boot.avb_version",
+    "ro.boot.flash.locked",
+    "ro.boot.secureboot",
+    "ro.boot.verifiedbootstate",
+    "ro.boot.warranty_bit",
+    "ro.warranty_bit",
+  ];
+  NAMES.contains(&name) || STARTS.iter().any(|start| name.starts_with(start))
+}
+
 /// Android's own settings that other values make, by table.
 const MADE_SETTINGS: &[(&str, &str)] = &[
   ("global", "device_name"),
@@ -303,8 +324,12 @@ fn check_names(device: &Object) -> Result<(), Fault> {
   };
   let properties = get(device, "build.properties").and_then(Value::as_object);
   for (partition, own) in properties.into_iter().flatten() {
-    let mut names = own.as_object().into_iter().flat_map(Object::keys);
-    if let Some(name) = names.find(|name| MADE_PROPERTIES.contains(&name.as_str())) {
+    let names = || own.as_object().into_iter().flat_map(Object::keys);
+    if let Some(name) = names().find(|name| is_of_verified_start(name)) {
+      let says = format!("has {name}. No phone here says that its start was verified. Remove it.");
+      return Err(Fault::new(&format!("build.properties.{partition}"), says));
+    }
+    if let Some(name) = names().find(|name| MADE_PROPERTIES.contains(&name.as_str())) {
       return taken(&format!("build.properties.{partition}"), name);
     }
   }

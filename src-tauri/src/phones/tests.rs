@@ -257,6 +257,22 @@ fn no_model_names_another_program() {
   }
 }
 
+#[test]
+fn no_phone_says_that_its_start_was_verified() {
+  for name in [
+    "ro.boot.verifiedbootstate",
+    "ro.boot.vbmeta.device_state",
+    "ro.boot.flash.locked",
+    "ro.boot.veritymode",
+  ] {
+    let mut device = Model::first().device.clone();
+    let given = json!({ "build": { "properties": { "vendor": { name: "x" } } } });
+    values::merge(&mut device, given.as_object().expect("object"));
+    let fault = check_fit(&device).expect_err(name);
+    assert!(fault.message.contains("verified"), "{}", fault.message);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Identifiers
 // ---------------------------------------------------------------------------
