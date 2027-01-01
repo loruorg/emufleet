@@ -5,12 +5,12 @@
 //! exists while at least one app uses it.
 
 use super::dial;
-use super::gateway::{Gateway, StateListener};
+use super::gateway::Gateway;
 use super::upstream::{DialError, DialFuture, Dialer, SharedDialer, Target, Upstream};
 use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// After an engine fails to start, dials wait this long before it is tried
@@ -95,7 +95,6 @@ pub struct Runtime {
   /// By the name of the app that runs.
   gateways: Mutex<HashMap<String, Gateway>>,
   routes: Mutex<HashMap<String, RouteUse>>,
-  listener: RwLock<Option<StateListener>>,
   /// Serialises attach and rebuild, which await between their steps.
   ops: tokio::sync::Mutex<()>,
 }
@@ -103,17 +102,6 @@ pub struct Runtime {
 impl Runtime {
   pub fn new() -> Self {
     Self::default()
-  }
-
-  /// Called with every state change of every gateway.
-  pub fn set_listener(&self, listener: StateListener) {
-    if let Ok(mut slot) = self.listener.write() {
-      *slot = Some(listener);
-    }
-  }
-
-  fn listener(&self) -> Option<StateListener> {
-    self.listener.read().ok().and_then(|slot| slot.clone())
   }
 
   /// Give `user` a gateway on `route_id`, or move its gateway there. Answers
@@ -131,15 +119,15 @@ impl Runtime {
       if old_route != route_id {
         let dialer = self.join_route(route_id, user, upstream, data_root);
         gateway.swap(route_id, dialer.clone());
-        warm(gateway, route_id, dialer);
+        warm(route_id, dialer);
         self.leave_route(&old_route, user);
       }
       return Ok(gateway.url());
     }
     let dialer = self.join_route(route_id, user, upstream, data_root);
-    let started = Gateway::start(user, route_id, dialer.clone(), self.listener()).await;
+    let started = Gateway::start(route_id, dialer.clone()).await;
     let gateway = started.inspect_err(|_| self.leave_route(route_id, user))?;
-    warm(&gateway, route_id, dialer);
+    warm(route_id, dialer);
     let url = gateway.url();
     lock(&self.gateways).insert(user.to_string(), gateway);
     Ok(url)
@@ -169,15 +157,6 @@ impl Runtime {
     count
   }
 
-  /// A check through the route passed: every gateway on it counts as working.
-  pub fn mark_proven(&self, route_id: &str) {
-    for gateway in lock(&self.gateways).values() {
-      if gateway.route_id() == route_id {
-        gateway.mark_proven();
-      }
-    }
-  }
-
   /// The live dialer of a route, when something uses it.
   pub fn route_dialer(&self, route_id: &str) -> Option<Arc<RouteDialer>> {
     lock(&self.routes)
@@ -202,9 +181,9 @@ impl Runtime {
       let gateways = lock(&self.gateways);
       for gateway in users.iter().filter_map(|user| gateways.get(user)) {
         gateway.swap(route_id, new.clone());
-        warm(gateway, route_id, new.clone());
       }
     }
+    warm(route_id, new);
     old.close();
   }
 
@@ -245,13 +224,13 @@ impl Runtime {
   }
 }
 
-/// Start the route's engine now rather than at the first connection, so a
-/// route that cannot start shows as failed at once.
-fn warm(gateway: &Gateway, route_id: &str, dialer: Arc<RouteDialer>) {
-  let reporter = gateway.reporter(route_id);
+/// Start the engine of a route now, so that the first connection does not wait
+/// for it.
+fn warm(route_id: &str, dialer: Arc<RouteDialer>) {
+  let route_id = route_id.to_string();
   tokio::spawn(async move {
     if let Err(error) = dialer.ready().await {
-      reporter.fail(&error.message);
+      log::warn!("route {route_id} did not start: {:?}", error.kind);
     }
   });
 }
@@ -259,7 +238,6 @@ fn warm(gateway: &Gateway, route_id: &str, dialer: Arc<RouteDialer>) {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::egress::model::{RouteNow, RouteState};
   use crate::egress::testing;
 
   fn socks(port: u16) -> Upstream {
@@ -304,34 +282,5 @@ mod tests {
     assert!(runtime.route_dialer("r2").is_some());
     assert!(runtime.detach("d"));
     assert!(runtime.route_dialer("r2").is_none());
-  }
-
-  #[tokio::test]
-  async fn an_engine_that_cannot_start_marks_the_gateway_failed_at_once() {
-    let runtime = Runtime::new();
-    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<RouteNow>();
-    runtime.set_listener(Arc::new(move |route| {
-      let _ = sender.send(route);
-    }));
-    let wireguard = Upstream::WireGuard(crate::egress::upstream::WireGuardConfig {
-      private_key: "k".into(),
-      addresses: vec![],
-      dns: vec![],
-      mtu: None,
-      peer_public_key: "p".into(),
-      preshared_key: None,
-      endpoint: "wg.example:51820".into(),
-      allowed_ips: vec![],
-      persistent_keepalive: None,
-    });
-    runtime
-      .attach("d", "wg", &wireguard, root())
-      .await
-      .expect("attach");
-    let heard = tokio::time::timeout(Duration::from_secs(5), events.recv()).await;
-    let now = heard.expect("in time").expect("an event");
-    assert_eq!((now.user.as_str(), now.state), ("d", RouteState::Failed));
-    assert!(now.error.is_some_and(|e| e.contains("WireGuard")));
-    assert_eq!(runtime.release_all(), 1);
   }
 }

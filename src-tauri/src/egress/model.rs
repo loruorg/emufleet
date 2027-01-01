@@ -225,26 +225,6 @@ pub enum ExportFormat {
   Json,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RouteState {
-  Active,
-  Failed,
-}
-
-/// What the route of one gateway does now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RouteNow {
-  /// The name that [`super::runtime::Runtime::attach`] got.
-  pub user: String,
-  pub route_id: String,
-  pub state: RouteState,
-  pub error: Option<String>,
-  pub bytes_up: u64,
-  pub bytes_down: u64,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreStatus {

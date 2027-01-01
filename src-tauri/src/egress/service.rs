@@ -147,9 +147,6 @@ pub async fn check(id: &str) -> Result<RouteCheck, EgressError> {
     }
   };
   library().update_soon(|lib| lib.record_check(id, &result));
-  if result.ok {
-    runtime().mark_proven(id);
-  }
   events::changed();
   Ok(result)
 }
