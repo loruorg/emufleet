@@ -69,22 +69,21 @@ export function readCities(file: CityFile): City[] {
   });
 }
 
-/** 0 is the whole name, 1 its beginning, 2 the beginning of a later word. */
-function match(keys: readonly string[], text: string): number | null {
-  let best: number | null = null;
-  for (const key of keys) {
-    const rank =
-      key === text
-        ? 0
-        : key.startsWith(text)
-          ? 1
-          : key.includes(` ${text}`)
-            ? 2
-            : null;
-    if (rank !== null && (best === null || rank < best)) best = rank;
-  }
-  return best;
+/**
+ * How far a name is from what was typed: 0 is the whole name. A beginning is
+ * further, a later word further still, and another language further than the
+ * city's own name. Null when it is not in there.
+ */
+function farness([own, ...others]: readonly string[], text: string) {
+  if (own === text) return 0;
+  if (others.includes(text)) return 0.2;
+  if (own.startsWith(text)) return 1;
+  if (own.includes(` ${text}`)) return 1.6;
+  return others.some((key) => key.startsWith(text)) ? 2 : null;
 }
+
+/** Ten times as many people bring a city this much nearer. */
+const SIZE = 0.6;
 
 /**
  * Cities for what somebody types. `Paris, Texas` asks for a region or a
@@ -99,10 +98,10 @@ export function findCities(
   const [first = "", ...rest] = text.split(",").map(fold);
   const area = rest.filter(Boolean).join(" ");
   if (first.length === 0) return [];
-  const found: { city: City; rank: number }[] = [];
+  const found: { city: City; score: number }[] = [];
   for (const city of cities) {
-    const rank = match(city.keys, first);
-    if (rank === null) continue;
+    const far = farness(city.keys, first);
+    if (far === null) continue;
     if (
       area &&
       !fold(city.region).startsWith(area) &&
@@ -110,11 +109,10 @@ export function findCities(
       city.country.toLowerCase() !== area
     )
       continue;
-    found.push({ city, rank });
+    found.push({ city, score: far - Math.log10(city.people + 1) * SIZE });
   }
-  // The list has the largest first, and the sort keeps that within a rank.
   return found
-    .sort((a, b) => a.rank - b.rank)
+    .sort((a, b) => a.score - b.score)
     .slice(0, limit)
     .map(({ city }) => city);
 }

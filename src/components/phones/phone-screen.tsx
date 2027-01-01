@@ -237,7 +237,7 @@ function Hero({ phone }: { phone: Phone }) {
         tabIndex={-1}
         data-screen-title=""
         dir="auto"
-        className="font-display text-ink mt-5 line-clamp-3 max-w-full text-[1.375rem] leading-7 break-words uppercase"
+        className="font-display text-ink mt-5 max-w-full text-[1.375rem] leading-7 break-words uppercase"
       >
         {phone.name}
       </h2>

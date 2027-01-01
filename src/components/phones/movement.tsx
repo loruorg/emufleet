@@ -95,23 +95,21 @@ export function MovementBar({
           onClick={onOverview}
           aria-label={t("phones.place.whole", { name })}
           title={t("phones.place.whole", { name })}
-          className="flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-2 rounded-sm text-left"
+          className="flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-1.5 rounded-sm text-left"
         >
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="text-ink min-w-0 truncate text-base leading-5">
-              {name}
-            </span>
-            <span className="font-data text-muted shrink-0 text-xs">
-              {t("phones.place.progress", {
-                done: formatElapsed(movement.elapsed * 1000),
-                total: formatElapsed(movement.total * 1000),
-              })}
-            </span>
+          <span className="text-ink block text-base leading-5 wrap-anywhere">
+            {name}
           </span>
           <Meter
             value={movement.total > 0 ? movement.elapsed / movement.total : 0}
             label={name}
           />
+          <span className="font-data text-muted block text-xs">
+            {t("phones.place.progress", {
+              done: formatElapsed(movement.elapsed * 1000),
+              total: formatElapsed(movement.total * 1000),
+            })}
+          </span>
         </button>
         <RoundButton
           label={t("phones.place.stop")}

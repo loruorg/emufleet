@@ -36,6 +36,14 @@ test("a city is found by its names in other languages", () => {
     assert.equal(find(text)[0]?.country, country, text);
 });
 
+test("a few letters find large cities by their own name first", () => {
+  const first = find("san").map((city) => city.name);
+  assert.ok(first.includes("Santiago"), first.join());
+  assert.ok(first.includes("San Diego"), first.join());
+  assert.equal(first.includes("Shanghai"), false, first.join());
+  assert.equal(find("york")[0].name, "York");
+});
+
 test("a region or a country after the comma counts", () => {
   assert.equal(find("Paris, Texas")[0]?.region, "Texas");
   assert.equal(find("Portland, Maine")[0]?.region, "Maine");

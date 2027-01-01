@@ -45,13 +45,13 @@ export function HomeHead({ phone }: { phone: Phone }) {
               data-screen-title=""
               tabIndex={-1}
               dir="auto"
-              className="font-display text-ink line-clamp-2 min-w-0 text-[1.375rem] leading-7 break-words uppercase"
+              className="font-display text-ink min-w-0 text-[1.375rem] leading-7 break-words uppercase"
             >
               {phone.name}
             </span>
             <Chevron className="text-muted size-5 shrink-0" />
           </span>
-          <span className="text-muted block truncate text-sm">
+          <span className="text-muted block text-sm break-words">
             {modelLine(model, phone)}
           </span>
         </span>
@@ -155,7 +155,7 @@ export function PhoneRow({
     <Row
       icon={<PhoneFront model={model} height={46} width={38} />}
       label={
-        <span dir="auto" className="line-clamp-2 break-words">
+        <span dir="auto" className="break-words">
           {phone.name}
         </span>
       }

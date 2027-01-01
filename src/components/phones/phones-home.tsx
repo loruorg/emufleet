@@ -146,11 +146,11 @@ const PhoneTile = memo(function PhoneTile({
       </span>
       <span
         dir="auto"
-        className="text-ink mt-3 line-clamp-2 w-full text-base leading-5 font-medium break-words"
+        className="text-ink mt-3 w-full text-base leading-5 font-medium break-words"
       >
         {phone.name}
       </span>
-      <span className="text-muted mt-0.5 line-clamp-2 w-full text-xs break-words">
+      <span className="text-muted mt-0.5 w-full text-xs break-words">
         {modelLine(model, phone)}
       </span>
       <span className="text-muted mt-0.5 flex items-center gap-1.5 text-xs">

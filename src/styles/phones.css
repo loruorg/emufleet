@@ -13,7 +13,7 @@
 
   --map-sea: var(--raised);
   --map-land: var(--panel);
-  --map-town: var(--raised);
+  --map-town: var(--track);
   --map-text: var(--ink);
   --map-mark: var(--ink);
   --map-active: var(--raised);
