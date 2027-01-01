@@ -73,3 +73,18 @@ SHA-256, and keeps the `xray` executable and its `geoip.dat` and `geosite.dat`
 files in the EmuFleet data folder. The source code and the complete
 [MPL-2.0](https://github.com/XTLS/Xray-core/blob/main/LICENSE) terms are in
 the upstream repository.
+
+## GeoNames
+
+- Data: [`cities15000`, `countryInfo` and `admin1CodesASCII`](https://www.geonames.org)
+- License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Changes: fewer columns, names of large cities in other languages added
+- Use: part of EmuFleet, the search for a place and the names on the map
+
+## Natural Earth
+
+- Data: [countries, lakes, urban areas and populated places](https://www.naturalearthdata.com), 1:10m,
+  the countries as [`world-atlas` 2](https://github.com/topojson/world-atlas) (ISC)
+- License: public domain
+- Changes: simplified shapes
+- Use: part of EmuFleet, the map
