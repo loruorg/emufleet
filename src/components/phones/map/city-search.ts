@@ -18,7 +18,7 @@ export interface City extends LatLon {
   keys: string[];
 }
 
-export interface CityFile {
+interface CityFile {
   grid: number;
   countries: string[];
   regions: string[];

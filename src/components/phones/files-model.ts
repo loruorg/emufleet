@@ -25,7 +25,7 @@ const DOWNLOADS = "/sdcard/Download";
 export const fileName = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
-export function isPicture(path: string): boolean {
+function isPicture(path: string): boolean {
   return PICTURES.has((path.split(".").at(-1) ?? "").toLowerCase());
 }
 

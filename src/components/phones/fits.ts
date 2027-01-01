@@ -6,7 +6,7 @@
 
 import type { Phone, PhoneCountry, PhoneModel } from "../../types/phones.ts";
 
-export type Misfit =
+type Misfit =
   | { path: string; reason: "model"; model: string }
   | { path: string; reason: "country"; country: string };
 

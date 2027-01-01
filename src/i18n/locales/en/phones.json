@@ -18,7 +18,7 @@
     "line": "{{model}}, {{apps}}",
     "show": "Show its apps",
     "settings": "Place, battery and more",
-    "switch": "{{name}}. Change the phone",
+    "switch": "Change the phone",
     "switchBody": "Choose the phone that the Apps tab shows",
     "another": "Make another one like it",
     "anotherNote": "The same settings and apps, with its own identifiers and no data",
@@ -93,7 +93,7 @@
       "pause": "Pause",
       "resume": "Go on",
       "stop": "Stop here",
-      "whole": "Show all of {{name}} on the map",
+      "whole": "Show the whole way",
       "progress": "{{done}} of {{total}}",
       "speed": "Speed",
       "on": "Location",
@@ -146,7 +146,8 @@
       "followsNote": "Country, language, time, SIM and place come from where it goes out",
       "again": "Look again",
       "reading": "Looking",
-      "more": "All values of the network"
+      "more": "All values of the network",
+      "usedBy": "Phones that use it"
     },
     "region": {
       "title": "Country and language",

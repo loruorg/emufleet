@@ -20,7 +20,7 @@ export interface Size {
 
 /** Pixels of the whole earth at zoom 0. */
 const TILE = 256;
-export const MIN_ZOOM = 0;
+const MIN_ZOOM = 0;
 /** A street block is about 100 pixels wide. The shapes end long before. */
 export const MAX_ZOOM = 14;
 /** Mercator ends here: the map is a square. */
