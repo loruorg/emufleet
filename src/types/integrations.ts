@@ -34,8 +34,6 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
-import type { UnlistenFn } from "@tauri-apps/api/event";
-import { listen } from "@tauri-apps/api/event";
 
 export const INTEGRATIONS_CHANGED_EVENT = "integrations-changed";
 
@@ -183,12 +181,4 @@ export function integrationsTry(path: string): Promise<IntegrationTried> {
 
 export function integrationsSaveOpenApi(): Promise<string> {
   return invoke<string>("integrations_save_openapi");
-}
-
-export function onIntegrationsChanged(
-  handler: (change: IntegrationsChanged) => void,
-): Promise<UnlistenFn> {
-  return listen<IntegrationsChanged>(INTEGRATIONS_CHANGED_EVENT, (event) =>
-    handler(event.payload),
-  );
 }

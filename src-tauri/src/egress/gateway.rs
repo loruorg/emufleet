@@ -21,7 +21,6 @@
 //! opened, so no connection outlives the route it was made through.
 
 use super::dial::target_for;
-use super::model::{RouteNow, RouteState};
 use super::upstream::{BoxStream, DialError, DialErrorKind, SharedDialer, Target};
 use base64::Engine as _;
 use bytes::Bytes;
@@ -37,7 +36,7 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf, copy_bidirectional};
@@ -46,11 +45,6 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 /// Longest wait for a route to open one connection.
 pub const DIAL_BUDGET: Duration = Duration::from_secs(25);
-/// Dial failures in a row that mark a route as failed.
-pub const FAILURES_BEFORE_FAILED: u32 = 3;
-/// A target that does not answer in time says nothing about the route while
-/// another dial got through within this window.
-const ROUTE_PROVEN_FOR: Duration = Duration::from_secs(120);
 /// Client connections one gateway serves at once. More wait in the listen
 /// queue.
 pub const MAX_CONNECTIONS: usize = 512;
@@ -63,9 +57,6 @@ const ORIGINS_PER_CONNECTION: usize = 8;
 
 type Body = BoxBody<Bytes, hyper::Error>;
 
-/// Called with the new state whenever it changes.
-pub type StateListener = Arc<dyn Fn(RouteNow) + Send + Sync>;
-
 pub struct Gateway {
   addr: SocketAddr,
   user: String,
@@ -75,14 +66,9 @@ pub struct Gateway {
 }
 
 struct Shared {
-  /// Who the gateway is for.
-  owner: String,
   /// The base64 part of the accepted `Proxy-Authorization: Basic ...`.
   token: String,
   slot: Mutex<Slot>,
-  counters: Arc<Counters>,
-  health: Mutex<Health>,
-  listener: Option<StateListener>,
 }
 
 struct Slot {
@@ -93,45 +79,21 @@ struct Slot {
   closer: watch::Sender<()>,
 }
 
-#[derive(Default)]
-struct Health {
-  failures: u32,
-  /// Set while the route counts as failed.
-  error: Option<String>,
-  /// The last dial that proved the route works.
-  proven: Option<Instant>,
-}
-
-#[derive(Default)]
-struct Counters {
-  up: AtomicU64,
-  down: AtomicU64,
-}
-
 impl Gateway {
   /// Listen on an ephemeral port of 127.0.0.1 and carry connections through
   /// `dialer`.
-  pub async fn start(
-    owner: &str,
-    route_id: &str,
-    dialer: SharedDialer,
-    listener: Option<StateListener>,
-  ) -> io::Result<Self> {
+  pub async fn start(route_id: &str, dialer: SharedDialer) -> io::Result<Self> {
     let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let addr = socket.local_addr()?;
     let (user, pass) = credentials()?;
     let (closer, _) = watch::channel(());
     let shared = Arc::new(Shared {
-      owner: owner.to_string(),
       token: basic_token(&user, &pass),
       slot: Mutex::new(Slot {
         route_id: route_id.to_string(),
         dialer,
         closer,
       }),
-      counters: Arc::default(),
-      health: Mutex::default(),
-      listener,
     });
     let accept = tokio::spawn(accept_loop(socket, shared.clone()));
     Ok(Self {
@@ -153,34 +115,18 @@ impl Gateway {
   }
 
   /// Carry new connections through another route, and close every connection
-  /// the old one opened. Returns the old dialer.
-  pub fn swap(&self, route_id: &str, dialer: SharedDialer) -> SharedDialer {
-    let (old_dialer, old_closer) = {
-      let mut slot = self.shared.slot();
-      let (closer, _) = watch::channel(());
-      let old_closer = std::mem::replace(&mut slot.closer, closer);
-      let old_dialer = std::mem::replace(&mut slot.dialer, dialer);
-      slot.route_id = route_id.to_string();
-      (old_dialer, old_closer)
-    };
-    drop(old_closer);
-    *self.shared.health() = Health::default();
-    self.shared.notify();
-    old_dialer
-  }
-
-  /// A check through the route passed: it works, whatever earlier dials said.
-  pub fn mark_proven(&self) {
-    self.shared.proven();
-  }
-
-  /// A handle that marks this gateway failed later, while it still carries
-  /// `route_id`.
-  pub fn reporter(&self, route_id: &str) -> Reporter {
-    Reporter {
-      shared: Arc::downgrade(&self.shared),
-      route_id: route_id.to_string(),
-    }
+  /// the old one opened.
+  pub fn swap(&self, route_id: &str, dialer: SharedDialer) {
+    let (closer, _) = watch::channel(());
+    let old = std::mem::replace(
+      &mut *self.shared.slot(),
+      Slot {
+        route_id: route_id.to_string(),
+        dialer,
+        closer,
+      },
+    );
+    drop(old);
   }
 
   /// Stop listening and close every connection. Idempotent.
@@ -195,24 +141,6 @@ impl Gateway {
   }
 }
 
-/// See [`Gateway::reporter`].
-pub struct Reporter {
-  shared: Weak<Shared>,
-  route_id: String,
-}
-
-impl Reporter {
-  pub fn fail(&self, message: &str) {
-    let Some(shared) = self.shared.upgrade() else {
-      return;
-    };
-    let same_route = shared.slot().route_id == self.route_id;
-    if same_route {
-      shared.fail(message);
-    }
-  }
-}
-
 impl Drop for Gateway {
   fn drop(&mut self) {
     self.shutdown();
@@ -224,89 +152,9 @@ impl Shared {
     self.slot.lock().unwrap_or_else(|p| p.into_inner())
   }
 
-  fn health(&self) -> std::sync::MutexGuard<'_, Health> {
-    self.health.lock().unwrap_or_else(|p| p.into_inner())
-  }
-
   fn current(&self) -> (SharedDialer, watch::Receiver<()>) {
     let slot = self.slot();
     (slot.dialer.clone(), slot.closer.subscribe())
-  }
-
-  fn snapshot(&self) -> RouteNow {
-    let route_id = self.slot().route_id.clone();
-    let error = self.health().error.clone();
-    RouteNow {
-      user: self.owner.clone(),
-      route_id,
-      state: if error.is_some() {
-        RouteState::Failed
-      } else {
-        RouteState::Active
-      },
-      error,
-      bytes_up: self.counters.up.load(Ordering::Relaxed),
-      bytes_down: self.counters.down.load(Ordering::Relaxed),
-    }
-  }
-
-  fn notify(&self) {
-    if let Some(listener) = &self.listener {
-      listener(self.snapshot());
-    }
-  }
-
-  fn fail(&self, message: &str) {
-    let changed = {
-      let mut health = self.health();
-      health.failures = health.failures.max(FAILURES_BEFORE_FAILED);
-      let changed = health.error.as_deref() != Some(message);
-      health.error = Some(message.to_string());
-      changed
-    };
-    if changed {
-      self.notify();
-    }
-  }
-
-  /// Count one dial. A refusal by the far end still proves the route works,
-  /// and a target that times out while other dials get through says nothing
-  /// about the route.
-  fn record(&self, outcome: Result<(), &DialError>) {
-    let error = match outcome {
-      Err(error) if error.kind != DialErrorKind::Refused => error,
-      _ => {
-        self.proven();
-        return;
-      }
-    };
-    let failed = {
-      let mut health = self.health();
-      let route_works = health
-        .proven
-        .is_some_and(|at| at.elapsed() < ROUTE_PROVEN_FOR);
-      if error.kind == DialErrorKind::Timeout && route_works {
-        return;
-      }
-      health.failures += 1;
-      health.failures >= FAILURES_BEFORE_FAILED || error.kind == DialErrorKind::Unsupported
-    };
-    if failed {
-      self.fail(&error.message);
-    }
-  }
-
-  /// The route carried a connection, or passed a check.
-  fn proven(&self) {
-    let recovered = {
-      let mut health = self.health();
-      health.failures = 0;
-      health.proven = Some(Instant::now());
-      health.error.take().is_some()
-    };
-    if recovered {
-      self.notify();
-    }
   }
 
   fn authorized(&self, headers: &HeaderMap) -> bool {
@@ -424,9 +272,8 @@ async fn serve(
   let _ = stream.set_nodelay(true);
   let mut watch = closed.clone();
   let activity = Activity::new();
-  let stream = Counted {
+  let stream = Watched {
     inner: Box::new(stream),
-    counters: None,
     activity: activity.clone(),
   };
   let connection = Arc::new(Connection {
@@ -464,21 +311,19 @@ impl Connection {
     }
   }
 
-  async fn dial(&self, target: &Target) -> Result<Counted, DialError> {
-    let outcome = match tokio::time::timeout(DIAL_BUDGET, self.dialer.dial(target)).await {
-      Ok(outcome) => outcome,
-      Err(_) => Err(DialError::new(
+  async fn dial(&self, target: &Target) -> Result<Watched, DialError> {
+    let opened = tokio::time::timeout(DIAL_BUDGET, self.dialer.dial(target)).await;
+    let inner = opened.unwrap_or_else(|_| {
+      Err(DialError::new(
         DialErrorKind::Timeout,
         format!(
           "The route did not open a connection within {} seconds.",
           DIAL_BUDGET.as_secs()
         ),
-      )),
-    };
-    self.shared.record(outcome.as_ref().map(|_| ()));
-    outcome.map(|stream| Counted {
-      inner: stream,
-      counters: Some(self.shared.counters.clone()),
+      ))
+    })?;
+    Ok(Watched {
+      inner,
       activity: Activity::new(),
     })
   }
@@ -655,15 +500,13 @@ fn proxy_auth_required() -> Response<Body> {
   response
 }
 
-/// A stream that counts the bytes through it, and notes when it last moved
-/// one.
-struct Counted {
+/// A stream that notes when it last moved a byte.
+struct Watched {
   inner: BoxStream,
-  counters: Option<Arc<Counters>>,
   activity: Arc<Activity>,
 }
 
-impl AsyncRead for Counted {
+impl AsyncRead for Watched {
   fn poll_read(
     mut self: Pin<&mut Self>,
     cx: &mut Context<'_>,
@@ -671,33 +514,22 @@ impl AsyncRead for Counted {
   ) -> Poll<io::Result<()>> {
     let before = buf.filled().len();
     let poll = Pin::new(&mut self.inner).poll_read(cx, buf);
-    if let Poll::Ready(Ok(())) = poll {
-      let read = (buf.filled().len() - before) as u64;
-      if read > 0 {
-        self.activity.touch();
-      }
-      if let Some(counters) = &self.counters {
-        counters.down.fetch_add(read, Ordering::Relaxed);
-      }
+    if buf.filled().len() > before {
+      self.activity.touch();
     }
     poll
   }
 }
 
-impl AsyncWrite for Counted {
+impl AsyncWrite for Watched {
   fn poll_write(
     mut self: Pin<&mut Self>,
     cx: &mut Context<'_>,
     buf: &[u8],
   ) -> Poll<io::Result<usize>> {
     let poll = Pin::new(&mut self.inner).poll_write(cx, buf);
-    if let Poll::Ready(Ok(written)) = poll {
-      if written > 0 {
-        self.activity.touch();
-      }
-      if let Some(counters) = &self.counters {
-        counters.up.fetch_add(written as u64, Ordering::Relaxed);
-      }
+    if matches!(poll, Poll::Ready(Ok(written)) if written > 0) {
+      self.activity.touch();
     }
     poll
   }
@@ -734,20 +566,12 @@ mod tests {
 
   struct Harness {
     gateway: Gateway,
-    events: Arc<Mutex<Vec<RouteNow>>>,
   }
 
   impl Harness {
     async fn new(dialer: SharedDialer) -> Self {
-      let events = Arc::new(Mutex::new(Vec::new()));
-      let sink = events.clone();
-      let listener: StateListener = Arc::new(move |route| {
-        sink.lock().expect("events").push(route);
-      });
-      let gateway = Gateway::start("app-1", "route-a", dialer, Some(listener))
-        .await
-        .expect("start");
-      Self { gateway, events }
+      let gateway = Gateway::start("route-a", dialer).await.expect("start");
+      Self { gateway }
     }
 
     fn auth(&self) -> String {
@@ -797,7 +621,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn connect_goes_through_the_route_and_is_counted() {
+  async fn connect_goes_through_the_route() {
     let echo = testing::echo().await;
     let socks: FakeProxy = testing::socks5(None).await;
     let harness = Harness::new(socks5_dialer(socks.addr.port()).await).await;
@@ -819,9 +643,6 @@ mod tests {
     client.read_exact(&mut back).await.expect("pong");
     assert_eq!(&back, b"ping");
     assert_eq!(socks.last_target().as_deref(), Some(target.as_str()));
-    let state = harness.gateway.shared.snapshot();
-    assert_eq!(state.state, RouteState::Active);
-    assert!(state.bytes_up >= 4 && state.bytes_down >= 4, "{state:?}");
   }
 
   #[tokio::test]
@@ -859,26 +680,6 @@ mod tests {
     assert_eq!(seen[0].path, "/one?x=1", "origin-form on the origin side");
     assert_eq!(seen[0].host, host_a);
     assert!(seen.iter().all(|s| !s.proxy_headers), "{seen:?}");
-  }
-
-  #[tokio::test]
-  async fn target_timeouts_do_not_fail_a_route_that_works() {
-    let socks = testing::socks5(None).await;
-    let harness = Harness::new(socks5_dialer(socks.addr.port()).await).await;
-    let slow = DialError::new(DialErrorKind::Timeout, "slow target");
-    harness.gateway.shared.record(Ok(()));
-    for _ in 0..FAILURES_BEFORE_FAILED + 2 {
-      harness.gateway.shared.record(Err(&slow));
-    }
-    assert_eq!(harness.gateway.shared.snapshot().state, RouteState::Active);
-
-    harness.gateway.shared.health().proven = None;
-    for _ in 0..FAILURES_BEFORE_FAILED {
-      harness.gateway.shared.record(Err(&slow));
-    }
-    assert_eq!(harness.gateway.shared.snapshot().state, RouteState::Failed);
-    harness.gateway.mark_proven();
-    assert_eq!(harness.gateway.shared.snapshot().state, RouteState::Active);
   }
 
   #[test]
@@ -919,7 +720,7 @@ mod tests {
     let dead = testing::closed_port();
     let harness = Harness::new(socks5_dialer(dead.port()).await).await;
     let host = format!("127.0.0.1:{}", origin.addr.port());
-    for _ in 0..FAILURES_BEFORE_FAILED {
+    for _ in 0..2 {
       let mut client = harness.client().await;
       client
         .write_all(
@@ -948,12 +749,6 @@ mod tests {
       assert_eq!(response(&mut client, false).await.0, 502);
     }
     assert_eq!(origin.connections(), 0, "nothing went around the route");
-    let state = harness.gateway.shared.snapshot();
-    assert_eq!(state.state, RouteState::Failed);
-    assert!(state.error.is_some());
-    let events = harness.events.lock().expect("events").clone();
-    assert_eq!(events.len(), 1, "one change, to failed: {events:?}");
-    assert_eq!(events[0].state, RouteState::Failed);
   }
 
   #[tokio::test]

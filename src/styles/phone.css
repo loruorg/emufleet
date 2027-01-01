@@ -17,7 +17,7 @@
   --push: 380ms;
   --push-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --radius-group: 1.125rem; /* 18px grouped list */
-  --radius-card: 1.5rem; /* 24px the selected-device card */
+  --radius-card: 1.5rem; /* 24px a card */
 }
 
 html[data-platform="mac"] {
@@ -249,10 +249,6 @@ body {
   transition: transform 300ms var(--push-ease);
 }
 
-.status-arc {
-  transition: stroke-dashoffset var(--dur-fill) var(--ease-out);
-}
-
 .tick-in {
   animation: tick-in 420ms var(--ease-out);
 }
@@ -272,8 +268,7 @@ html[data-motion="reduced"]
     .stack-layer[data-under],
     .stack-layer::after,
     .tab-marker,
-    .switch-knob,
-    .status-arc
+    .switch-knob
   ) {
   transition: none;
 }
@@ -289,8 +284,7 @@ html[data-motion="reduced"] .tick-in {
       .stack-layer[data-under],
       .stack-layer::after,
       .tab-marker,
-      .switch-knob,
-      .status-arc
+      .switch-knob
     ) {
     transition: none;
   }

@@ -131,7 +131,7 @@ function MotionPreview({
           page === 1 ? "" : "motion-preview-out",
         )}
       >
-        <DevicePage />
+        <DetailsPage />
       </span>
     </button>
   );
@@ -156,8 +156,8 @@ function ListPage() {
   );
 }
 
-/** A device screen: a held phone and two lines of facts. */
-function DevicePage() {
+/** A screen of details: a picture and three lines. */
+function DetailsPage() {
   return (
     <svg
       viewBox="0 0 84 52"

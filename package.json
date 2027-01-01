@@ -1,7 +1,7 @@
 {
   "name": "emufleet",
   "private": true,
-  "description": "Runs Android apps on Windows, macOS and Linux without an emulator",
+  "description": "Runs Android apps on Windows, macOS and Linux",
   "author": "Internet Technology Services LLC",
   "license": "MIT",
   "version": "0.4.0",

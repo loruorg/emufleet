@@ -56,17 +56,19 @@ The token is in the [token file](api.md#authentication) of the app.
 | Area | Tools |
 |---|---|
 | Apps | `list_computer_apps`, `set_up_computer_apps`, `add_computer_app`, `open_computer_app`, `control_computer_app`, `screenshot_computer_app`, `update_computer_app`, `duplicate_computer_app`, `close_computer_app`, `remove_computer_app` |
+| Phones | `list_phones`, `get_phone`, `list_phone_models`, `list_phone_countries`, `create_phone`, `update_phone`, `reset_phone`, `renew_phone_identifiers`, `move_phone`, `duplicate_phone`, `remove_phone` |
 | Routes | `list_routes`, `add_proxy`, `import_routes`, `check_route`, `delete_route` |
 
 The [tool reference](tools.md) has the arguments of each tool.
 
 `control_computer_app` passes one action to an open app, such as
 `{"action": "tap", "arguments": {"selector": "text=Save"}}`. BareAPK has
-[a list of the actions](https://bareapk.com/docs/control). `update_computer_app`
-with a `route_id` sends an app through a proxy or a VPN. The route tools never
-return a password, key or share link.
+[a list of the actions](https://bareapk.com/docs/control). `update_phone` with a
+`route_id` sends the apps of a phone through a proxy or a VPN. The route tools
+never return a password, key or share link.
 
-`control_computer_app`, `remove_computer_app` and `delete_route` are marked
+`control_computer_app`, `remove_computer_app`, `reset_phone`,
+`renew_phone_identifiers`, `remove_phone` and `delete_route` are marked
 destructive.
 
 ## Transports

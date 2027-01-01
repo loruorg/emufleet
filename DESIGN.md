@@ -307,7 +307,7 @@ Seven tones per theme, from ground to signal. No token has hue.
 | ink | #ededed | #161616 | Text, icons, solid button, meter fill, live marks, focus ring |
 | signal | #ffffff | #000000 | The loudest value: solid button hover, a failure mark |
 
-Role names (`--sunken`, `--float`, `--well`, `--hover`, `--raised-hover`, `--thumb`, `--hairline`, `--faint`, `--ring`, `--stopped`, `--running`, `--booting`, `--error` and their `-ink` forms) point at the seven and are declared on `:root` and on every `.dark` element, so a dark island (a device frame) resolves its roles from its own tones. Theme tokens are `@theme inline`, so a utility class resolves on the element that uses it.
+Role names (`--sunken`, `--float`, `--well`, `--hover`, `--raised-hover`, `--thumb`, `--hairline`, `--faint`, `--ring`, `--error`, `--error-ink`) point at the seven and are declared on `:root` and on every `.dark` element, so a dark island (a device frame) resolves its roles from its own tones. Theme tokens are `@theme inline`, so a utility class resolves on the element that uses it.
 
 Three values are not tones: the `lip` top highlight, the `cast` shadow of floating layers, and the `overlay` scrim. Under `prefers-contrast: more`, ink goes to the extreme and muted and track step up.
 

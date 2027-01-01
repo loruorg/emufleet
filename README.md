@@ -45,12 +45,11 @@ computer.
 - Add an app by dropping an APK, its split APKs or an `.apks`, `.xapk` or
   `.apkm` file anywhere on the window.
 - Give an app a folder of your computer. Android sees it as `Computer`.
-- "Make a copy" gives you the same app a second time with data of its own, for
-  a second account.
-- Each app has its own theme, sound, notifications, microphone and internet
-  access.
-- An app can go through a route of its own: HTTP, HTTPS, SOCKS, Shadowsocks,
-  VLESS, VMess, Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
+- "Put on another phone" gives you the same app a second time with data of its
+  own, for a second account.
+- Each app has its own theme, sound, notifications and microphone access.
+- Apps can go through a proxy or a VPN: HTTP, HTTPS, SOCKS, Shadowsocks, VLESS,
+  VMess, Trojan or WireGuard. See [docs/routes.md](docs/routes.md).
 - Appium, adb and Android Studio can connect to an app. Turn on "Appium and adb"
   in its details. [Appium and adb](docs/appium.md) has the settings.
 - A local API and MCP server for scripts and AI agents. One click adds EmuFleet

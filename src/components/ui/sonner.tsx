@@ -1,15 +1,11 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { useTheme } from "@/components/theme-provider";
 
 /** Over the 68px tab bar, with a 12px gap. */
-const BOTTOM = 80;
-const SIDE = 12;
-/** In a device window: over the screen, left of the strip of buttons. */
-const DEVICE_WINDOW = { bottom: 16, left: 16, right: 72 };
+const OFFSET = { bottom: 80, left: 12, right: 12 };
 
 /**
  * Toasts rise from the bottom, over the tab bar, as rounded slabs on the
@@ -29,16 +25,13 @@ const DEVICE_WINDOW = { bottom: 16, left: 16, right: 72 };
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedTheme = "dark" } = useTheme();
-  const offset = usePathname().startsWith("/device")
-    ? DEVICE_WINDOW
-    : { bottom: BOTTOM, left: SIDE, right: SIDE };
 
   return (
     <Sonner
       theme={resolvedTheme as ToasterProps["theme"]}
       position="bottom-center"
-      offset={offset}
-      mobileOffset={offset}
+      offset={OFFSET}
+      mobileOffset={OFFSET}
       gap={8}
       visibleToasts={3}
       swipeDirections={["bottom", "left", "right"]}
@@ -51,13 +44,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--ink)",
           "--normal-border": "transparent",
           "--success-bg": "var(--float)",
-          "--success-text": "var(--running-ink)",
+          "--success-text": "var(--ink)",
           "--success-border": "transparent",
           "--error-bg": "var(--float)",
           "--error-text": "var(--error-ink)",
           "--error-border": "transparent",
           "--warning-bg": "var(--float)",
-          "--warning-text": "var(--booting-ink)",
+          "--warning-text": "var(--ink)",
           "--warning-border": "transparent",
           "--info-bg": "var(--float)",
           "--info-text": "var(--muted)",

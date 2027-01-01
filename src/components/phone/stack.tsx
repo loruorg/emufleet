@@ -296,9 +296,8 @@ function RoutedScreen({ route }: { route: Route }) {
  * back. The drag moves the top screen with the pointer and uncovers the one
  * under it; letting go past a third of the width, or with a flick, pops.
  *
- * A two-finger swipe over something that scrolls sideways (a code block, a
- * strip of thumbnails) or that takes gestures itself (`data-swipe-ignore`:
- * the device picture, the 3D stage) scrolls that thing and does not go back.
+ * A two-finger swipe over something that scrolls sideways, such as a code
+ * block, scrolls that thing and does not go back.
  */
 function useSwipeBack(
   box: React.RefObject<HTMLDivElement | null>,
@@ -395,7 +394,6 @@ function useSwipeBack(
     const onWheel = (event: WheelEvent) => {
       if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[data-swipe-ignore]")) return;
       if (horizontalScroller(target, element)) return;
       wheelSum += event.deltaX;
       window.clearTimeout(wheelTimer);
