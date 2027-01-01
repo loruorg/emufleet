@@ -8,20 +8,21 @@ pub const FIRST: &str = "arm64-v8a";
 const ARM_32: &str = "armeabi-v7a";
 /// An older name for the same.
 const ARM_32_OLD: &str = "armeabi";
-const X86_64: &str = "x86_64";
 
-/// The types that apps can run with, the fastest first. On Linux a processor
-/// of this type runs its code as it is.
-const OFFERED: [&str; 3] = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-  [X86_64, FIRST, ARM_32]
-} else {
-  [FIRST, ARM_32, X86_64]
-};
+/// The types that phones have, in their order.
+const OFFERED: [&str; 2] = [FIRST, ARM_32];
 
 /// The type with this name, when there are libraries for it.
 pub fn offered(name: &str) -> Option<&'static str> {
   let name = if name == ARM_32_OLD { ARM_32 } else { name };
   OFFERED.into_iter().find(|known| *known == name)
+}
+
+/// True when a phone with a processor for `phone` runs an app with machine code
+/// for `app`. An app without any runs on each phone.
+pub fn runs_on(app: &[String], phone: &[&str]) -> bool {
+  let now = |name: &str| if name == ARM_32_OLD { ARM_32 } else { name }.to_string();
+  app.is_empty() || app.iter().any(|abi| phone.contains(&now(abi).as_str()))
 }
 
 /// The type to get for an app with machine code for `has`, while the files
@@ -53,22 +54,29 @@ mod tests {
     let need = |has: &[&str]| missing(&names(has), &first);
     assert_eq!(need(&[]), None);
     assert_eq!(need(&["arm64-v8a", "x86_64"]), None);
-    assert_eq!(need(&["x86_64"]), Some("x86_64"));
-    assert_eq!(need(&["armeabi-v7a"]), Some("armeabi-v7a"));
+    assert_eq!(need(&["armeabi-v7a", "x86_64"]), Some("armeabi-v7a"));
     assert_eq!(need(&["armeabi", "x86"]), Some("armeabi-v7a"));
-    assert_eq!(need(&["x86", "mips"]), None);
-    assert!(need(&["armeabi-v7a", "x86_64"]).is_some());
+    // No phone has one of these.
+    assert_eq!(need(&["x86_64", "mips"]), None);
 
     let more = names(&[FIRST, "armeabi-v7a"]);
     assert_eq!(missing(&names(&["armeabi"]), &more), None);
-    assert_eq!(missing(&names(&["armeabi-v7a", "x86_64"]), &more), None);
-    assert_eq!(missing(&names(&["x86_64"]), &more), Some("x86_64"));
+  }
+
+  #[test]
+  fn an_app_fits_a_phone_with_one_of_its_types() {
+    let new_phone = [FIRST];
+    let old_phone = [FIRST, ARM_32];
+    assert!(runs_on(&[], &new_phone));
+    assert!(runs_on(&names(&["x86", FIRST]), &new_phone));
+    assert!(!runs_on(&names(&[ARM_32]), &new_phone));
+    assert!(runs_on(&names(&[ARM_32_OLD]), &old_phone));
+    assert!(!runs_on(&names(&["x86_64"]), &old_phone));
   }
 
   #[test]
   fn only_types_with_libraries_can_be_asked_for() {
-    assert_eq!(offered("x86_64"), Some("x86_64"));
     assert_eq!(offered("armeabi"), Some("armeabi-v7a"));
-    assert_eq!(offered("mips"), None);
+    assert_eq!(offered("x86_64"), None);
   }
 }

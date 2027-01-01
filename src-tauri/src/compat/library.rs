@@ -14,7 +14,7 @@ use super::files::Build;
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -121,6 +121,9 @@ impl Package {
 pub struct Entry {
   /// Also the name of its data folder.
   pub id: String,
+  /// The phone that it is on. Empty in a list of before there were phones.
+  #[serde(default)]
+  pub phone: String,
   /// The name a person gave. `None` shows the app's own.
   #[serde(default)]
   pub name: Option<String>,
@@ -144,9 +147,10 @@ fn known_failure<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Failure>,
 }
 
 impl Entry {
-  pub fn new(id: String, options: Options) -> Self {
+  pub fn new(id: String, phone: &str, options: Options) -> Self {
     Self {
       id,
+      phone: phone.to_string(),
       name: None,
       added_at: now(),
       last_opened_at: None,
@@ -324,7 +328,8 @@ impl Library {
     }
   }
 
-  /// Put a package in, or replace the version of a known one. Its entries stay.
+  /// Put a package in, or replace the version of a known one. Its entries stay,
+  /// and the new ones come next to them.
   /// It counts as not prepared. With `wants_setup`, setup is wanted from the
   /// same moment.
   pub fn put(&self, package: Package, wants_setup: bool) -> Result<(), Failure> {
@@ -339,10 +344,11 @@ impl Library {
         .find(|known| known.package == package.package)
       {
         Some(known) => {
-          let copies = std::mem::take(&mut known.copies);
+          let mut copies = std::mem::take(&mut known.copies);
+          copies.extend(package.copies);
           *known = Package {
-            copies,
             needs_browser: known.needs_browser,
+            copies,
             ..package
           };
         }
@@ -352,39 +358,80 @@ impl Library {
     })
   }
 
-  /// Add an entry with the options of `id`, and a name that tells them apart.
-  pub fn duplicate(&self, id: &str, new_id: String) -> Result<Found, Failure> {
-    let blank = Entry::new(new_id, Options::default());
+  /// Put a known package on one more phone. `options` are those of an entry on
+  /// another phone, when the person had one in mind.
+  pub fn put_on(&self, package: &str, entry: &Entry) -> Result<Found, Failure> {
     self.update(|contents| {
       let package = contents
         .packages
         .iter_mut()
-        .find(|package| package.copies.iter().any(|entry| entry.id == id))
+        .find(|known| known.package == package)
         .ok_or_else(Failure::unknown_app)?;
-      let options = package
-        .copies
-        .iter()
-        .find(|entry| entry.id == id)
-        .map(|entry| entry.options.clone())
-        .unwrap_or_default();
-      let taken: Vec<&str> = package
-        .copies
-        .iter()
-        .map(|entry| entry.name.as_deref().unwrap_or(&package.label))
-        .collect();
-      let name = (2..)
-        .map(|number| format!("{} {number}", package.label))
-        .find(|name| !taken.contains(&name.as_str()));
-      let entry = Entry {
-        name,
-        options,
-        ..blank.clone()
-      };
-      package.copies.push(entry.clone());
+      if !package.copies.iter().any(|known| known.id == entry.id) {
+        package.copies.push(entry.clone());
+      }
       Ok(Found {
         package: package.clone(),
-        entry,
+        entry: entry.clone(),
       })
+    })
+  }
+
+  /// The entry of a package on a phone.
+  pub fn on_phone(&self, package: &str, phone: &str) -> Option<Entry> {
+    let package = self.package(package)?;
+    package
+      .copies
+      .into_iter()
+      .find(|entry| entry.phone == phone)
+  }
+
+  /// Every entry on a phone, the oldest first.
+  pub fn all_on(&self, phone: &str) -> Vec<Found> {
+    let mut all = self.list();
+    all.retain(|found| found.entry.phone == phone);
+    all
+  }
+
+  /// Give each entry that has no phone one of its own: the first phone that
+  /// has the same way to the internet and not the same app. `place` makes one
+  /// more when there is none.
+  pub fn move_in(
+    &self,
+    phones: &[String],
+    mut place: impl FnMut(&OldNetwork) -> Result<String, Failure>,
+  ) -> Result<(), Failure> {
+    let is_homeless = |entry: &Entry| !phones.contains(&entry.phone);
+    let mut all = self.list();
+    if !all.iter().any(|found| is_homeless(&found.entry)) {
+      return Ok(());
+    }
+    let networks = old_networks(&self.path);
+    let mut homes: Vec<(OldNetwork, String, BTreeSet<String>)> = Vec::new();
+    let mut moves: BTreeMap<String, String> = BTreeMap::new();
+    all.retain(|found| is_homeless(&found.entry));
+    for Found { package, entry } in all {
+      let network = networks.get(&entry.id).cloned().unwrap_or_default();
+      let fits = |(known, _, apps): &&mut (OldNetwork, String, BTreeSet<String>)| {
+        *known == network && !apps.contains(&package.package)
+      };
+      let phone = if let Some((_, phone, apps)) = homes.iter_mut().find(fits) {
+        apps.insert(package.package);
+        phone.clone()
+      } else {
+        let phone = place(&network)?;
+        homes.push((network, phone.clone(), BTreeSet::from([package.package])));
+        phone
+      };
+      moves.insert(entry.id, phone);
+    }
+    self.update(|contents| {
+      for entry in contents.packages.iter_mut().flat_map(|p| &mut p.copies) {
+        if let Some(phone) = moves.get(&entry.id) {
+          entry.phone.clone_from(phone);
+        }
+      }
+      Ok(())
     })
   }
 
@@ -613,6 +660,52 @@ impl Library {
   }
 }
 
+/// How an app went to the internet before there were phones.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(
+  tag = "kind",
+  rename_all = "snake_case",
+  rename_all_fields = "camelCase"
+)]
+pub enum OldNetwork {
+  #[default]
+  Computer,
+  Off,
+  Route {
+    route_id: String,
+  },
+}
+
+/// The network of each entry in a file of before there were phones.
+fn old_networks(path: &Path) -> BTreeMap<String, OldNetwork> {
+  #[derive(Deserialize)]
+  struct File {
+    packages: Vec<OldPackage>,
+  }
+  #[derive(Deserialize)]
+  struct OldPackage {
+    copies: Vec<OldEntry>,
+  }
+  #[derive(Deserialize)]
+  struct OldEntry {
+    id: String,
+    #[serde(default)]
+    options: OldOptions,
+  }
+  #[derive(Default, Deserialize)]
+  #[serde(default)]
+  struct OldOptions {
+    network: OldNetwork,
+  }
+  let file = std::fs::read(path).ok();
+  let file = file.and_then(|bytes| serde_json::from_slice::<File>(&bytes).ok());
+  let packages = file.into_iter().flat_map(|file| file.packages);
+  let entries = packages.flat_map(|package| package.copies);
+  entries
+    .map(|entry| (entry.id, entry.options.network))
+    .collect()
+}
+
 fn with_entries(package: &Package) -> Vec<Found> {
   package
     .copies
@@ -647,7 +740,7 @@ mod tests {
         .enumerate()
         .map(|(index, id)| Entry {
           added_at: index as i64,
-          ..Entry::new((*id).into(), Options::default())
+          ..Entry::new((*id).into(), &format!("phone {index}"), Options::default())
         })
         .collect(),
     }
@@ -676,8 +769,6 @@ mod tests {
     // A test script that names the address still finds the app later.
     assert_eq!(set("x", false), first);
     assert_eq!(set("x", true), first);
-    let third = library.duplicate("x", "z".into()).expect("duplicate");
-    assert_eq!(third.entry.adb_port, None);
     assert!(library.set_options("gone", &Options::default()).is_err());
   }
 
@@ -691,13 +782,12 @@ mod tests {
     library
       .edit("x", |entry| entry.options.theme = Theme::Dark)
       .expect("edit");
-    let second = library.duplicate("x", "y".into()).expect("duplicate");
-    assert_eq!(second.name(), "Notes 2");
-    assert_eq!(second.entry.options.theme, Theme::Dark);
-    assert_eq!(
-      library.duplicate("y", "z".into()).expect("third").name(),
-      "Notes 3"
-    );
+    let options = library.find("x").expect("x").entry.options;
+    let second = Entry::new("y".into(), "other", options);
+    let found = library.put_on("org.a", &second).expect("put on");
+    assert_eq!((found.name(), &found.entry), ("Notes", &second));
+    assert!(library.on_phone("org.a", "other").is_some());
+    assert!(library.on_phone("org.a", "third").is_none());
     library
       .put(package("org.a", 2, &[]), false)
       .expect("update");
@@ -705,10 +795,59 @@ mod tests {
     let again = Library::open(folder.path());
     assert_eq!(again.warning(), None);
     let ids: Vec<_> = again.list().into_iter().map(|f| f.entry.id).collect();
-    assert_eq!(ids, ["x", "y", "z"]);
+    assert_eq!(ids, ["x", "y"]);
     let found = again.find("x").expect("x");
     assert_eq!(found.package.version_code, 2);
     assert_eq!(found.entry.options.theme, Theme::Dark);
+  }
+
+  #[test]
+  fn an_old_list_moves_to_phones_and_keeps_its_routes() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join(FILE_NAME);
+    let entry = |id: &str, at: u32, network: serde_json::Value| serde_json::json!({ "id": id, "addedAt": at, "options": { "network": network, "sound": false } });
+    let route = serde_json::json!({ "kind": "route", "routeId": "r1" });
+    let here = serde_json::json!({ "kind": "computer" });
+    let of = |name: &str, copies: Vec<serde_json::Value>| {
+      serde_json::json!({
+        "package": name, "label": name, "version": "1", "versionCode": 1,
+        "files": ["base.apk"], "copies": copies,
+      })
+    };
+    let old = serde_json::json!({ "packages": [
+      of("org.a", vec![entry("a1", 1, here.clone()), entry("a2", 2, here.clone())]),
+      of("org.b", vec![entry("b1", 3, here), entry("b2", 4, route)]),
+    ]});
+    std::fs::write(&path, old.to_string()).expect("write");
+
+    let library = Library::open(folder.path());
+    let mut made = Vec::new();
+    library
+      .move_in(&[], |network| {
+        made.push(network.clone());
+        Ok(format!("phone {}", made.len()))
+      })
+      .expect("move in");
+    let phone = |id: &str| library.find(id).expect("entry").entry.phone;
+    // One phone for all, one for the second copy, one behind the proxy.
+    assert_eq!(
+      (phone("a1"), phone("b1")),
+      ("phone 1".into(), "phone 1".into())
+    );
+    assert_eq!(phone("a2"), "phone 2");
+    assert_eq!(phone("b2"), "phone 3");
+    let routed = OldNetwork::Route {
+      route_id: "r1".into(),
+    };
+    assert_eq!(made, [OldNetwork::Computer, OldNetwork::Computer, routed]);
+    assert!(!library.find("a1").expect("a1").entry.options.sound);
+
+    // The next start has nothing to move.
+    let known = ["phone 1", "phone 2", "phone 3"].map(String::from);
+    let again = Library::open(folder.path());
+    let none = |_: &OldNetwork| panic!("nothing to move");
+    again.move_in(&known, none).expect("again");
+    assert_eq!(again.find("b2").expect("b2").entry.phone, "phone 3");
   }
 
   #[test]

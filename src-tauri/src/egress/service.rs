@@ -3,6 +3,7 @@
 use super::check;
 use super::events;
 use super::library::{self as store, LibraryFile};
+use super::locate;
 use super::model::{
   CoreProgress, CoreStatus, EgressError, EgressErrorKind, EgressLibrary, ExportFormat,
   ImportPreview, ImportResult, ProxyEntry, ProxyInput, ProxyProtocol, RouteCheck, RouteEntry,
@@ -10,9 +11,10 @@ use super::model::{
 use super::runtime::RouteDialer;
 use super::upstream::Dialer;
 use super::{library, runtime};
+use crate::phones::store::Exit;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 fn data_root() -> PathBuf {
   crate::paths::config_dir()
@@ -132,20 +134,38 @@ pub fn history(id: &str) -> Result<Vec<RouteCheck>, EgressError> {
   })
 }
 
-/// Check a route through its live dialer when something uses it, else through
-/// a dialer made for the check. The result is written to disk a moment later,
-/// with the other checks of a "Check all" run.
-pub async fn check(id: &str) -> Result<RouteCheck, EgressError> {
+/// The dialer for a question about a route: the live one when something uses
+/// it, else one for the question, which has to be closed.
+fn dialer_for(id: &str) -> Result<(Arc<RouteDialer>, bool), EgressError> {
   let upstream = library().read(|lib| lib.require(id).map(|route| route.upstream()))?;
-  let result = match runtime().route_dialer(id) {
-    Some(dialer) if dialer.upstream() == &upstream => check::run(dialer.as_ref()).await,
-    _ => {
-      let dialer = RouteDialer::new(upstream, &data_root());
-      let result = check::run(&dialer).await;
-      dialer.close();
-      result
-    }
+  match runtime().route_dialer(id) {
+    Some(dialer) if dialer.upstream() == &upstream => Ok((dialer, false)),
+    _ => Ok((Arc::new(RouteDialer::new(upstream, &data_root())), true)),
+  }
+}
+
+/// Where the traffic of a route leaves, or that of this computer. A failure is
+/// a sentence.
+pub async fn locate(id: Option<&str>) -> Result<Exit, String> {
+  let Some(id) = id else {
+    return locate::run(&locate::Direct).await;
   };
+  let (dialer, is_own) = dialer_for(id).map_err(|error| error.message)?;
+  let found = locate::run(dialer.as_ref()).await;
+  if is_own {
+    dialer.close();
+  }
+  found
+}
+
+/// Check a route. The result is written to disk a moment later, with the
+/// other checks of a "Check all" run.
+pub async fn check(id: &str) -> Result<RouteCheck, EgressError> {
+  let (dialer, is_own) = dialer_for(id)?;
+  let result = check::run(dialer.as_ref()).await;
+  if is_own {
+    dialer.close();
+  }
   library().update_soon(|lib| lib.record_check(id, &result));
   if result.ok {
     runtime().mark_proven(id);

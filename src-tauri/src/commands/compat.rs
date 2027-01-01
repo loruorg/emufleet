@@ -40,8 +40,12 @@ pub async fn compat_plan(paths: Vec<String>) -> Result<Plan, Failure> {
 /// Add one app from its files. With `set_up`, everything it needs follows
 /// without another command.
 #[tauri::command]
-pub async fn compat_add(paths: Vec<PathBuf>, set_up: bool) -> Result<Added, Failure> {
-  engine().add(paths, set_up).await
+pub async fn compat_add(
+  paths: Vec<PathBuf>,
+  set_up: bool,
+  phone_id: Option<String>,
+) -> Result<Added, Failure> {
+  engine().add(paths, set_up, phone_id).await
 }
 
 #[tauri::command]
@@ -60,8 +64,8 @@ pub async fn compat_remove(id: String) -> Result<(), Failure> {
 }
 
 #[tauri::command]
-pub async fn compat_duplicate(id: String) -> Result<App, Failure> {
-  engine().duplicate(&id).await
+pub async fn compat_duplicate(id: String, phone_id: Option<String>) -> Result<App, Failure> {
+  engine().duplicate(&id, phone_id.as_deref()).await
 }
 
 #[tauri::command]

@@ -1,10 +1,10 @@
-//! The network of an app: a route of the library, through a gateway of its
-//! own on 127.0.0.1. It fails closed.
+//! The way of a phone to the internet: a route of the library, through a
+//! gateway on 127.0.0.1 for each of its open apps. It fails closed.
 
-use super::engine::Engine;
-use super::library::Found;
-use super::model::{Failure, FailureKind, Network};
+use super::model::{Failure, FailureKind};
 use crate::egress;
+use crate::phones::model::Route;
+use crate::phones::store::Exit;
 
 /// Names the gateway of one start of an app.
 pub fn gateway(id: &str, attempt: u64) -> String {
@@ -14,24 +14,24 @@ pub fn gateway(id: &str, attempt: u64) -> String {
 fn missing() -> Failure {
   Failure::new(
     FailureKind::RouteMissing,
-    "The proxy or VPN of this app is not there any more. Choose another one.",
+    "The proxy or VPN of this phone is not there any more. Choose another one.",
   )
 }
 
-/// Check that the network of the options is there.
-pub fn check(network: &Network) -> Result<(), Failure> {
-  match network {
-    Network::Route { route_id } => {
+/// Check that a route is there.
+pub fn check(route: &Route) -> Result<(), Failure> {
+  match route {
+    Route::Route { route_id } => {
       let known = egress::library().read(|library| library.find(route_id).is_some());
       known.then_some(()).ok_or_else(missing)
     }
-    Network::Computer | Network::Off => Ok(()),
+    Route::Computer => Ok(()),
   }
 }
 
-/// The proxy that BareAPK gets for an app. `None` when it has no route.
-pub async fn connect(gateway: &str, network: &Network) -> Result<Option<String>, Failure> {
-  let Network::Route { route_id } = network else {
+/// The proxy that BareAPK gets for an app. `None` when its phone has no route.
+pub async fn connect(gateway: &str, route: &Route) -> Result<Option<String>, Failure> {
+  let Route::Route { route_id } = route else {
     return Ok(None);
   };
   let upstream = egress::library()
@@ -43,7 +43,7 @@ pub async fn connect(gateway: &str, network: &Network) -> Result<Option<String>,
     .map_err(|error| {
       Failure::new(
         FailureKind::RouteMissing,
-        "The proxy or VPN of this app could not start.",
+        "The proxy or VPN of this phone could not start.",
       )
       .detail(error.to_string())
     })?;
@@ -55,11 +55,12 @@ pub fn disconnect(gateway: &str) {
   egress::runtime().detach(gateway);
 }
 
-impl Engine {
-  /// The names of the apps that go through this route.
-  pub fn names_on_route(&self, route: &str) -> Vec<String> {
-    let is_on = |found: &Found| matches!(&found.entry.options.network, Network::Route { route_id } if route_id == route);
-    let all = self.library.list().into_iter().filter(is_on);
-    all.map(|found| found.name().to_string()).collect()
-  }
+/// Where the traffic of a phone leaves.
+pub async fn exit(route: &Route) -> Result<Exit, Failure> {
+  let id = match route {
+    Route::Route { route_id } => Some(route_id.as_str()),
+    Route::Computer => None,
+  };
+  let exit = egress::service::locate(id).await;
+  exit.map_err(|message| Failure::new(FailureKind::RouteMissing, message))
 }

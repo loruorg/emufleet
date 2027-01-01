@@ -13,21 +13,6 @@ pub enum AppState {
   Closing,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-  tag = "kind",
-  rename_all = "snake_case",
-  rename_all_fields = "camelCase"
-)]
-pub enum Network {
-  #[default]
-  Computer,
-  Off,
-  Route {
-    route_id: String,
-  },
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -46,7 +31,6 @@ pub struct Options {
   pub sound: bool,
   pub notifications: bool,
   pub microphone: bool,
-  pub network: Network,
   /// Let adb connect to the app, and with it Appium and Android Studio.
   pub adb: bool,
 }
@@ -59,7 +43,6 @@ impl Default for Options {
       sound: true,
       notifications: true,
       microphone: false,
-      network: Network::Computer,
       adb: false,
     }
   }
@@ -70,6 +53,8 @@ impl Default for Options {
 pub enum FailureKind {
   SetupNeeded,
   MissingAbi,
+  /// The app was not made for the processor of the phone.
+  WrongProcessor,
   Unsupported,
   NotAnApp,
   Crashed,
@@ -87,12 +72,16 @@ pub enum FailureKind {
 
 /// Why something did not work. Every command of this area rejects with it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Failure {
   pub kind: FailureKind,
   pub message: String,
   /// For [`FailureKind::MissingAbi`]: the type to pass to setup.
   #[serde(default)]
   pub abi: Option<String>,
+  /// For [`FailureKind::WrongProcessor`]: the phones that the app runs on.
+  #[serde(default)]
+  pub phone_ids: Vec<String>,
   /// A stack trace or log lines, for a report.
   #[serde(default)]
   pub detail: Option<String>,
@@ -104,6 +93,7 @@ impl Failure {
       kind,
       message: message.into(),
       abi: None,
+      phone_ids: Vec::new(),
       detail: None,
     }
   }
@@ -170,11 +160,12 @@ pub fn is_disk_full(error: &io::Error) -> bool {
   )
 }
 
-/// One entry of the library: one app with its own data.
+/// One entry of the library: one app on one phone, with its own data.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
   pub id: String,
+  pub phone_id: String,
   pub name: String,
   pub package: String,
   pub version: String,
@@ -190,7 +181,7 @@ pub struct App {
   pub options: Options,
   /// Where adb finds the app while it is open. Null when it may not connect.
   pub adb_address: Option<String>,
-  /// A changed option waits for the next start.
+  /// A changed option, or a value of its phone, waits for the next start.
   pub needs_restart: bool,
   /// The app's files and its data. Null until it was measured.
   pub size_bytes: Option<u64>,
@@ -292,9 +283,7 @@ mod tests {
   #[test]
   fn the_shapes_are_those_of_the_interface() {
     let options = Options {
-      network: Network::Route {
-        route_id: "r1".into(),
-      },
+      adb: true,
       ..Options::default()
     };
     let value = json!({
@@ -303,8 +292,7 @@ mod tests {
       "sound": true,
       "notifications": true,
       "microphone": false,
-      "network": { "kind": "route", "routeId": "r1" },
-      "adb": false,
+      "adb": true,
     });
     assert_eq!(serde_json::to_value(&options).expect("json"), value);
     assert_eq!(

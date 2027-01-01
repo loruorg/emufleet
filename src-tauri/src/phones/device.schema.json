@@ -1,0 +1,1432 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "device",
+ "type": "object",
+ "description": "The phone that an app sees. Each field is optional. A field that is absent stays as it is without `device`.",
+ "additionalProperties": false,
+ "properties": {
+  "identity": {
+   "type": "object",
+   "description": "Who made the phone and which one it is.",
+   "additionalProperties": false,
+   "properties": {
+    "brand": {
+     "type": "string",
+     "description": "`Build.BRAND`, such as `google`."
+    },
+    "manufacturer": {
+     "type": "string",
+     "description": "`Build.MANUFACTURER`, such as `Google`."
+    },
+    "model": {
+     "type": "string",
+     "description": "`Build.MODEL`, such as `Pixel 8`."
+    },
+    "device": {
+     "type": "string",
+     "description": "`Build.DEVICE`, such as `shiba`."
+    },
+    "product": {
+     "type": "string",
+     "description": "`Build.PRODUCT`. Without it: `device`."
+    },
+    "board": {
+     "type": "string",
+     "description": "`Build.BOARD`. Without it: `device`."
+    },
+    "hardware": {
+     "type": "string",
+     "description": "`Build.HARDWARE`. Without it: `device`."
+    },
+    "platform": {
+     "type": "string",
+     "description": "`ro.board.platform`, such as `zuma`."
+    },
+    "soc_manufacturer": {
+     "type": "string",
+     "description": "`Build.SOC_MANUFACTURER`."
+    },
+    "soc_model": {
+     "type": "string",
+     "description": "`Build.SOC_MODEL`, such as `Tensor G3`."
+    },
+    "bootloader": {
+     "type": "string",
+     "description": "`Build.BOOTLOADER`."
+    },
+    "radio": {
+     "type": "string",
+     "description": "`Build.getRadioVersion()`."
+    },
+    "serial": {
+     "type": "string",
+     "description": "Serial number, for those who may read it. Others get `unknown`, as on a phone."
+    },
+    "android_id": {
+     "type": "string",
+     "description": "`Settings.Secure.ANDROID_ID`, 16 hexadecimal digits. Each app gets its own value made from this one, as on a phone.",
+     "pattern": "^[0-9a-f]{16}$"
+    },
+    "name": {
+     "type": "string",
+     "description": "The name that the person gave the phone. Settings, Bluetooth and the network use it. Without it: `model`."
+    }
+   }
+  },
+  "build": {
+   "type": "object",
+   "description": "The system of the phone. It is always Android 14.",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "`Build.ID`, such as `AP2A.240805.005`."
+    },
+    "display": {
+     "type": "string",
+     "description": "`Build.DISPLAY`. Without it: `id`."
+    },
+    "incremental": {
+     "type": "string",
+     "description": "`Build.VERSION.INCREMENTAL`."
+    },
+    "security_patch": {
+     "type": "string",
+     "description": "Such as `2024-08-05`.",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "time": {
+     "type": "integer",
+     "description": "`Build.TIME` in milliseconds since 1970.",
+     "minimum": 0
+    },
+    "type": {
+     "type": "string",
+     "description": "Without it: `user`."
+    },
+    "tags": {
+     "type": "string",
+     "description": "Without it: `release-keys`."
+    },
+    "user": {
+     "type": "string",
+     "description": "`Build.USER`."
+    },
+    "host": {
+     "type": "string",
+     "description": "`Build.HOST`."
+    },
+    "base_os": {
+     "type": "string",
+     "description": "`Build.VERSION.BASE_OS`."
+    },
+    "fingerprint": {
+     "type": "string",
+     "description": "`Build.FINGERPRINT`. Without it, it is made from the other fields. When it says something else than they do, `start` fails and names both."
+    },
+    "first_api_level": {
+     "type": "integer",
+     "description": "`ro.product.first_api_level`.",
+     "minimum": 1,
+     "maximum": 34
+    },
+    "kernel_release": {
+     "type": "string",
+     "description": "`uname -r`, such as `5.15.148-android14-11-g...`."
+    },
+    "kernel_version": {
+     "type": "string",
+     "description": "`uname -v`."
+    },
+    "properties": {
+     "type": "object",
+     "description": "System properties of each partition, such as `ro.miui.ui.version.name`. `getprop` shows all of them, and the `build.prop` of a partition shows its own. Without an entry, the names of a partition (`ro.product.vendor.model`, `ro.vendor.build.fingerprint`, ...) follow `identity` and `build`. An entry wins for its own partition only. A name without a partition (`ro.product.model`, `ro.build.fingerprint`, ...) that `identity` or `build` makes is an error that names that field.",
+     "additionalProperties": false,
+     "properties": {
+      "system": {
+       "type": "object",
+       "description": "Properties of `system`.",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "system_ext": {
+       "type": "object",
+       "description": "Properties of `system_ext`.",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "product": {
+       "type": "object",
+       "description": "Properties of `product`.",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "vendor": {
+       "type": "object",
+       "description": "Properties of `vendor`.",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "odm": {
+       "type": "object",
+       "description": "Properties of `odm`.",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "bootimage": {
+       "type": "object",
+       "description": "Properties of `bootimage`.",
+       "additionalProperties": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "processor": {
+   "type": "object",
+   "description": "The processor that apps see.",
+   "additionalProperties": false,
+   "properties": {
+    "abis": {
+     "type": "array",
+     "description": "Processor types in the order of the phone. They also decide which libraries of an app run. On a computer with an Intel or AMD processor the code for Arm is translated.",
+     "items": {
+      "type": "string",
+      "enum": [
+       "arm64-v8a",
+       "armeabi-v7a",
+       "x86_64",
+       "x86"
+      ]
+     },
+     "minItems": 1
+    },
+    "hardware": {
+     "type": "string",
+     "description": "The line `Hardware` of `/proc/cpuinfo`. Without it the line is absent, as on newer phones."
+    },
+    "cores": {
+     "type": "array",
+     "description": "One entry for each core, in order. `/proc/cpuinfo`, `/sys/devices/system/cpu` and `Runtime.availableProcessors()` follow it.",
+     "items": {
+      "type": "object",
+      "description": "A core.",
+      "additionalProperties": false,
+      "properties": {
+       "implementer": {
+        "type": "string",
+        "description": "Such as `0x41`."
+       },
+       "part": {
+        "type": "string",
+        "description": "Such as `0xd81`."
+       },
+       "variant": {
+        "type": "string",
+        "description": "Such as `0x0`."
+       },
+       "revision": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "min_khz": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "max_khz": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     },
+     "minItems": 1,
+     "maxItems": 16
+    },
+    "features": {
+     "type": "array",
+     "description": "Names of `Features` in `/proc/cpuinfo`. `getauxval` follows them. Only those that BareAPK can run. Others are an error that names them.",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "memory": {
+   "type": "object",
+   "description": "Working memory and storage.",
+   "additionalProperties": false,
+   "properties": {
+    "total_bytes": {
+     "type": "integer",
+     "description": "`MemTotal` and `ActivityManager.MemoryInfo.totalMem`.",
+     "minimum": 536870912
+    },
+    "available_bytes": {
+     "type": "integer",
+     "description": "What is free at rest.",
+     "minimum": 0
+    },
+    "is_low_ram": {
+     "type": "boolean",
+     "description": "`ActivityManager.isLowRamDevice()`."
+    },
+    "heap_growth_limit_mb": {
+     "type": "integer",
+     "description": "`getMemoryClass()`.",
+     "minimum": 32
+    },
+    "heap_size_mb": {
+     "type": "integer",
+     "description": "`getLargeMemoryClass()`.",
+     "minimum": 32
+    },
+    "storage_total_bytes": {
+     "type": "integer",
+     "description": "Size of `/data`.",
+     "minimum": 0
+    },
+    "storage_free_bytes": {
+     "type": "integer",
+     "description": "Free space of `/data`. The app can still write only what the computer has room for.",
+     "minimum": 0
+    }
+   }
+  },
+  "graphics": {
+   "type": "object",
+   "description": "What the graphics card says about itself. The same strings are in `EGL`, `dumpsys SurfaceFlinger` and WebGL.",
+   "additionalProperties": false,
+   "properties": {
+    "vendor": {
+     "type": "string",
+     "description": "`GL_VENDOR`, such as `ARM`."
+    },
+    "renderer": {
+     "type": "string",
+     "description": "`GL_RENDERER`, such as `Mali-G715`."
+    },
+    "version": {
+     "type": "string",
+     "description": "`GL_VERSION`. It begins with `OpenGL ES 3.2`, `3.1` or `3.0`."
+    },
+    "egl_vendor": {
+     "type": "string",
+     "description": "`EGL_VENDOR`."
+    },
+    "egl_version": {
+     "type": "string",
+     "description": "`EGL_VERSION`."
+    },
+    "extensions": {
+     "type": "array",
+     "description": "`GL_EXTENSIONS`. They are shown as given. `get_device` lists those that BareAPK cannot do in `not_supported`.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "egl_extensions": {
+     "type": "array",
+     "description": "`EGL_EXTENSIONS`.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "limits": {
+     "type": "object",
+     "description": "Limits by their name, such as `GL_MAX_TEXTURE_SIZE`. A limit over the real one is an error that names it.",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "vulkan": {
+     "type": "object",
+     "description": "The Vulkan device.",
+     "additionalProperties": false,
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "vendor_id": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "device_id": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "driver_version": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "api_version": {
+       "type": "string",
+       "description": "Such as `1.3.128`."
+      }
+     }
+    }
+   }
+  },
+  "screen": {
+   "type": "object",
+   "description": "The screen. With `width`, the app keeps this screen in each window, and its picture is scaled. `width`, `height` and `density` here and beside `device` at the same time are an error.",
+   "additionalProperties": false,
+   "properties": {
+    "width": {
+     "type": "integer",
+     "description": "Pixels when the phone is held upright.",
+     "minimum": 120,
+     "maximum": 8192
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 120,
+     "maximum": 8192
+    },
+    "density": {
+     "type": "integer",
+     "description": "Dots per inch in steps of Android, such as 420.",
+     "minimum": 72,
+     "maximum": 1000
+    },
+    "x_dpi": {
+     "type": "number",
+     "description": "Real dots per inch.",
+     "minimum": 50,
+     "maximum": 1200
+    },
+    "y_dpi": {
+     "type": "number",
+     "minimum": 50,
+     "maximum": 1200
+    },
+    "refresh_rate": {
+     "type": "number",
+     "description": "The rate in use. Not above what the screen of the computer shows, the app sees the given number.",
+     "minimum": 1,
+     "maximum": 240
+    },
+    "refresh_rates": {
+     "type": "array",
+     "description": "All rates, such as `[60, 120]`.",
+     "items": {
+      "type": "number"
+     }
+    },
+    "cutout": {
+     "type": "object",
+     "description": "The hole for the camera.",
+     "additionalProperties": false,
+     "properties": {
+      "left": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "top": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "right": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "bottom": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "status_bar_height": {
+     "type": "integer",
+     "description": "Pixels.",
+     "minimum": 0
+    },
+    "navigation_bar_height": {
+     "type": "integer",
+     "description": "Pixels.",
+     "minimum": 0
+    },
+    "corner_radius": {
+     "type": "integer",
+     "description": "Pixels, the same for all four.",
+     "minimum": 0
+    },
+    "hdr": {
+     "type": "array",
+     "description": "Types of HDR that the screen shows.",
+     "items": {
+      "type": "string",
+      "enum": [
+       "dolby_vision",
+       "hdr10",
+       "hlg",
+       "hdr10_plus"
+      ]
+     }
+    },
+    "is_wide_color": {
+     "type": "boolean"
+    },
+    "brightness": {
+     "type": "integer",
+     "description": "0 to 255.",
+     "minimum": 0,
+     "maximum": 255
+    },
+    "is_on_timeout_ms": {
+     "type": "integer",
+     "description": "`screen_off_timeout`.",
+     "minimum": 0
+    }
+   }
+  },
+  "battery": {
+   "type": "object",
+   "description": "The battery.",
+   "additionalProperties": false,
+   "properties": {
+    "percent": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100
+    },
+    "status": {
+     "type": "string",
+     "description": "Without it: from `plugged` and `percent`.",
+     "enum": [
+      "charging",
+      "discharging",
+      "full",
+      "not_charging"
+     ]
+    },
+    "plugged": {
+     "type": "string",
+     "enum": [
+      "none",
+      "ac",
+      "usb",
+      "wireless"
+     ]
+    },
+    "health": {
+     "type": "string",
+     "enum": [
+      "good",
+      "overheat",
+      "dead",
+      "over_voltage",
+      "cold"
+     ]
+    },
+    "temperature": {
+     "type": "number",
+     "description": "Degrees Celsius.",
+     "minimum": -30,
+     "maximum": 90
+    },
+    "voltage_mv": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20000
+    },
+    "current_ma": {
+     "type": "integer",
+     "description": "Negative while it is discharged."
+    },
+    "capacity_mah": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "cycles": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "technology": {
+     "type": "string",
+     "description": "Such as `Li-ion`."
+    },
+    "is_power_save": {
+     "type": "boolean",
+     "description": "Battery saver."
+    },
+    "drain_per_hour": {
+     "type": "number",
+     "description": "Percent that it loses for each hour, or gains while plugged in. Without it the level stays.",
+     "minimum": 0,
+     "maximum": 100
+    }
+   }
+  },
+  "place": {
+   "type": "object",
+   "description": "Where the phone is.",
+   "additionalProperties": false,
+   "properties": {
+    "latitude": {
+     "type": "number",
+     "description": "Degrees north.",
+     "minimum": -90,
+     "maximum": 90
+    },
+    "longitude": {
+     "type": "number",
+     "description": "Degrees east.",
+     "minimum": -180,
+     "maximum": 180
+    },
+    "altitude": {
+     "type": "number",
+     "description": "Meters above the sea."
+    },
+    "accuracy": {
+     "type": "number",
+     "description": "Meters.",
+     "minimum": 0
+    },
+    "vertical_accuracy": {
+     "type": "number",
+     "description": "Meters.",
+     "minimum": 0
+    },
+    "speed": {
+     "type": "number",
+     "description": "Meters per second.",
+     "minimum": 0
+    },
+    "bearing": {
+     "type": "number",
+     "description": "Degrees from north.",
+     "minimum": 0,
+     "maximum": 360
+    },
+    "providers": {
+     "type": "array",
+     "description": "Without it: all three.",
+     "items": {
+      "type": "string",
+      "enum": [
+       "gps",
+       "network",
+       "fused"
+      ]
+     }
+    },
+    "is_on": {
+     "type": "boolean",
+     "description": "Location is switched on."
+    },
+    "satellites": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 60
+    },
+    "route": {
+     "type": "object",
+     "description": "A way that the phone goes. It begins at once, and `place` follows it.",
+     "additionalProperties": false,
+     "properties": {
+      "points": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "latitude": {
+          "type": "number",
+          "description": "Degrees north.",
+          "minimum": -90,
+          "maximum": 90
+         },
+         "longitude": {
+          "type": "number",
+          "description": "Degrees east.",
+          "minimum": -180,
+          "maximum": 180
+         },
+         "altitude": {
+          "type": "number",
+          "description": "Meters above the sea."
+         },
+         "seconds": {
+          "type": "number",
+          "description": "Time from the point before it.",
+          "minimum": 0
+         }
+        },
+        "required": [
+         "latitude",
+         "longitude"
+        ]
+       },
+       "minItems": 2
+      },
+      "speed": {
+       "type": "number",
+       "description": "Meters per second between points without `seconds`.",
+       "minimum": 0
+      },
+      "repeat": {
+       "type": "string",
+       "enum": [
+        "no",
+        "again",
+        "back"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "network": {
+   "type": "object",
+   "description": "What the phone is connected to. The way to the internet stays with `proxy` and `offline`, and the public address comes from there.",
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "wifi",
+      "mobile",
+      "ethernet",
+      "none"
+     ]
+    },
+    "is_vpn": {
+     "type": "boolean",
+     "description": "Show a VPN."
+    },
+    "is_metered": {
+     "type": "boolean"
+    },
+    "is_airplane": {
+     "type": "boolean"
+    },
+    "addresses": {
+     "type": "array",
+     "description": "Local addresses, such as `192.168.1.23/24`.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "gateway": {
+     "type": "string"
+    },
+    "dns": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "wifi": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "ssid": {
+       "type": "string"
+      },
+      "bssid": {
+       "type": "string",
+       "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+      },
+      "mac_address": {
+       "type": "string",
+       "description": "Of the phone. Apps get `02:00:00:00:00:00`, as on a phone.",
+       "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+      },
+      "frequency_mhz": {
+       "type": "integer",
+       "minimum": 2400,
+       "maximum": 7200
+      },
+      "rssi_dbm": {
+       "type": "integer",
+       "minimum": -120,
+       "maximum": 0
+      },
+      "link_mbps": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "standard": {
+       "type": "string",
+       "enum": [
+        "n",
+        "ac",
+        "ax",
+        "be"
+       ]
+      },
+      "security": {
+       "type": "string",
+       "enum": [
+        "open",
+        "wpa2",
+        "wpa3"
+       ]
+      },
+      "nearby": {
+       "type": "array",
+       "description": "Other networks for a scan.",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "ssid": {
+          "type": "string"
+         },
+         "bssid": {
+          "type": "string",
+          "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+         },
+         "frequency_mhz": {
+          "type": "integer",
+          "minimum": 2400,
+          "maximum": 7200
+         },
+         "rssi_dbm": {
+          "type": "integer",
+          "minimum": -120,
+          "maximum": 0
+         }
+        }
+       }
+      }
+     }
+    },
+    "mobile": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "2g",
+        "3g",
+        "lte",
+        "5g"
+       ]
+      },
+      "signal_dbm": {
+       "type": "integer",
+       "minimum": -140,
+       "maximum": -40
+      },
+      "is_roaming": {
+       "type": "boolean"
+      },
+      "cell": {
+       "type": "object",
+       "description": "The tower in use.",
+       "additionalProperties": false,
+       "properties": {
+        "mcc": {
+         "type": "string",
+         "pattern": "^\\d{3}$"
+        },
+        "mnc": {
+         "type": "string",
+         "pattern": "^\\d{2,3}$"
+        },
+        "area": {
+         "type": "integer",
+         "description": "TAC or LAC.",
+         "minimum": 0
+        },
+        "id": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "physical_id": {
+         "type": "integer",
+         "description": "PCI.",
+         "minimum": 0
+        },
+        "channel": {
+         "type": "integer",
+         "description": "EARFCN or NRARFCN.",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "sim": {
+   "type": "object",
+   "description": "The SIM card. An app sees each value only with the permission that it needs on a phone.",
+   "additionalProperties": false,
+   "properties": {
+    "state": {
+     "type": "string",
+     "enum": [
+      "ready",
+      "absent",
+      "pin_required"
+     ]
+    },
+    "operator": {
+     "type": "string",
+     "description": "MCC and MNC, such as `26201`.",
+     "pattern": "^\\d{5,6}$"
+    },
+    "operator_name": {
+     "type": "string"
+    },
+    "country": {
+     "type": "string",
+     "description": "Two small letters, such as `de`.",
+     "pattern": "^[a-z]{2}$"
+    },
+    "imei": {
+     "type": "array",
+     "description": "One for each slot. The check digit must be right.",
+     "items": {
+      "type": "string",
+      "pattern": "^\\d{15}$"
+     },
+     "maxItems": 2
+    },
+    "imsi": {
+     "type": "string",
+     "pattern": "^\\d{14,15}$"
+    },
+    "iccid": {
+     "type": "string",
+     "pattern": "^\\d{19,20}$"
+    },
+    "number": {
+     "type": "string",
+     "description": "Such as `+4915112345678`."
+    },
+    "slots": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 2
+    }
+   }
+  },
+  "sensors": {
+   "type": "array",
+   "description": "All sensors, in order. It takes the place of the usual three.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "type": {
+      "type": "string",
+      "description": "Such as `android.sensor.accelerometer`."
+     },
+     "name": {
+      "type": "string",
+      "description": "Such as `LSM6DSV Accelerometer`."
+     },
+     "vendor": {
+      "type": "string",
+      "description": "Such as `STMicro`."
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "range": {
+      "type": "number"
+     },
+     "resolution": {
+      "type": "number"
+     },
+     "power_ma": {
+      "type": "number",
+      "minimum": 0
+     },
+     "min_delay_us": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_delay_us": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "is_wake_up": {
+      "type": "boolean"
+     },
+     "values": {
+      "type": "array",
+      "description": "Values at rest. `tilt` and `set_acceleration` still move accelerometer, gravity and gyroscope.",
+      "items": {
+       "type": "number"
+      },
+      "maxItems": 16
+     },
+     "noise": {
+      "type": "number",
+      "description": "Size of the small changes at rest.",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "type",
+     "name"
+    ]
+   }
+  },
+  "cameras": {
+   "type": "array",
+   "description": "All cameras, in order.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "facing": {
+      "type": "string",
+      "enum": [
+       "back",
+       "front",
+       "external"
+      ]
+     },
+     "orientation": {
+      "type": "integer",
+      "description": "Degrees.",
+      "minimum": 0,
+      "maximum": 270
+     },
+     "width": {
+      "type": "integer",
+      "description": "Pixels of the sensor.",
+      "minimum": 1
+     },
+     "height": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "focal_lengths": {
+      "type": "array",
+      "description": "Millimeters.",
+      "items": {
+       "type": "number"
+      }
+     },
+     "apertures": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      }
+     },
+     "sensor_width": {
+      "type": "number",
+      "description": "Millimeters.",
+      "minimum": 0
+     },
+     "sensor_height": {
+      "type": "number",
+      "minimum": 0
+     },
+     "has_flash": {
+      "type": "boolean"
+     },
+     "level": {
+      "type": "string",
+      "enum": [
+       "limited",
+       "full",
+       "level_3",
+       "external"
+      ]
+     },
+     "view": {
+      "type": "string",
+      "description": "Path of a picture or film on this computer that the camera sees."
+     }
+    },
+    "required": [
+     "facing"
+    ]
+   }
+  },
+  "codecs": {
+   "type": "array",
+   "description": "`MediaCodecList`, in order. BareAPK plays with its own codec behind the name. A name without one behind it stands in `not_supported`.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Such as `c2.qti.avc.decoder`."
+     },
+     "types": {
+      "type": "array",
+      "description": "Such as `video/avc`.",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1
+     },
+     "is_encoder": {
+      "type": "boolean"
+     },
+     "is_hardware": {
+      "type": "boolean"
+     },
+     "aliases": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "max_width": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "max_height": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "name",
+     "types"
+    ]
+   }
+  },
+  "audio": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "sample_rate": {
+     "type": "integer",
+     "description": "`PROPERTY_OUTPUT_SAMPLE_RATE`.",
+     "minimum": 8000,
+     "maximum": 192000
+    },
+    "frames_per_buffer": {
+     "type": "integer",
+     "description": "`PROPERTY_OUTPUT_FRAMES_PER_BUFFER`.",
+     "minimum": 16,
+     "maximum": 8192
+    },
+    "has_low_latency": {
+     "type": "boolean",
+     "description": "Feature `android.hardware.audio.low_latency`."
+    },
+    "has_pro": {
+     "type": "boolean",
+     "description": "Feature `android.hardware.audio.pro`."
+    },
+    "is_headset_plugged": {
+     "type": "boolean"
+    },
+    "volumes": {
+     "type": "object",
+     "description": "Steps of each stream.",
+     "additionalProperties": false,
+     "properties": {
+      "music": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 25
+      },
+      "ring": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 15
+      },
+      "alarm": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 15
+      },
+      "notification": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 15
+      },
+      "voice_call": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 15
+      },
+      "system": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 15
+      }
+     }
+    }
+   }
+  },
+  "bluetooth": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "is_on": {
+     "type": "boolean"
+    },
+    "address": {
+     "type": "string",
+     "description": "Apps get `02:00:00:00:00:00`, as on a phone.",
+     "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+    },
+    "paired": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "address": {
+        "type": "string",
+        "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "headset",
+         "speaker",
+         "watch",
+         "car",
+         "computer",
+         "phone",
+         "keyboard",
+         "other"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "features": {
+   "type": "object",
+   "description": "`PackageManager` features by name. `true` or a version adds one, `false` takes one away. A feature that BareAPK has no service for is still shown, and its service says that it is switched off.",
+   "additionalProperties": {
+    "type": [
+     "boolean",
+     "integer"
+    ]
+   }
+  },
+  "apps": {
+   "type": "array",
+   "description": "Other apps on the phone. An app sees them by the rules for package visibility. They cannot be opened.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "package": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "The label."
+     },
+     "version_name": {
+      "type": "string"
+     },
+     "version_code": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "installed_at": {
+      "type": "integer",
+      "description": "Milliseconds since 1970.",
+      "minimum": 0
+     },
+     "updated_at": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "installer": {
+      "type": "string",
+      "description": "Such as `com.android.vending`."
+     },
+     "is_system": {
+      "type": "boolean"
+     },
+     "target_sdk": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "permissions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "icon": {
+      "type": "string",
+      "description": "Path of a picture on this computer."
+     }
+    },
+    "required": [
+     "package"
+    ]
+   }
+  },
+  "settings": {
+   "type": "object",
+   "description": "`Settings` by table. A value that another field makes is an error that names that field.",
+   "additionalProperties": false,
+   "properties": {
+    "global": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "secure": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "system": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "region": {
+   "type": "object",
+   "description": "Language and time. `locale` and `time_zone` here and beside `device` at the same time are an error.",
+   "additionalProperties": false,
+   "properties": {
+    "locale": {
+     "type": "string",
+     "description": "Such as `de-DE`."
+    },
+    "time_zone": {
+     "type": "string",
+     "description": "Such as `Europe/Berlin`."
+    },
+    "is_24_hour": {
+     "type": "boolean"
+    },
+    "font_scale": {
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 3
+    }
+   }
+  },
+  "clock": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "offset_ms": {
+     "type": "integer",
+     "description": "Added to the clock of the computer."
+    },
+    "started_at": {
+     "type": "integer",
+     "description": "When the phone was switched on, in milliseconds since 1970. `uptime` and `elapsedRealtime` count from it.",
+     "minimum": 0
+    }
+   }
+  },
+  "web": {
+   "type": "object",
+   "description": "Web pages in apps. Without these fields all of it comes from `identity`, `build`, `screen`, `region`, `processor` and `graphics`.",
+   "additionalProperties": false,
+   "properties": {
+    "user_agent": {
+     "type": "string"
+    },
+    "browser_version": {
+     "type": "string",
+     "description": "Version of the WebView, such as `128.0.6613.88`."
+    }
+   }
+  },
+  "files": {
+   "type": "array",
+   "description": "Files of the phone, added or in place of what is there. Each way to read a path gives the same.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Full path on the phone, such as `/sys/class/thermal/thermal_zone0/temp`.",
+      "pattern": "^/"
+     },
+     "text": {
+      "type": "string",
+      "description": "The content."
+     },
+     "file": {
+      "type": "string",
+      "description": "Path on this computer with the content."
+     },
+     "is_missing": {
+      "type": "boolean",
+      "description": "The path is not there."
+     },
+     "mode": {
+      "type": "string",
+      "description": "Such as `0444`.",
+      "pattern": "^0[0-7]{3}$"
+     },
+     "modified_at": {
+      "type": "integer",
+      "description": "Milliseconds since 1970.",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "oneOf": [
+     {
+      "required": [
+       "text"
+      ]
+     },
+     {
+      "required": [
+       "file"
+      ]
+     },
+     {
+      "required": [
+       "is_missing"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "x-live": [
+  "battery",
+  "place",
+  "network",
+  "sim",
+  "sensors",
+  "cameras",
+  "bluetooth",
+  "apps",
+  "settings",
+  "region",
+  "clock",
+  "files",
+  "identity.name",
+  "memory.available_bytes",
+  "memory.storage_free_bytes",
+  "screen.brightness",
+  "screen.refresh_rate",
+  "audio.is_headset_plugged",
+  "audio.volumes"
+ ]
+}
