@@ -80,7 +80,7 @@ jobs:
       - name: Look for a program from an earlier run
         id: built
         if: inputs.program_ref != ''
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/program
           key: program-${{ matrix.target }}-${{ inputs.program_ref }}
@@ -111,6 +111,14 @@ jobs:
             cp "target/release/bareapk$exe" "$RUNNER_TEMP/program/"
           )
           rm -rf bareapk
+
+      # At once, so that a red step after it does not cost the next run this build.
+      - name: Keep the program for the next run
+        if: inputs.program_ref != '' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/program
+          key: program-${{ matrix.target }}-${{ inputs.program_ref }}
 
       - name: Take the program of a release run
         if: inputs.program_run != ''

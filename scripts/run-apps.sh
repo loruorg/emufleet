@@ -98,7 +98,7 @@ for id in "$first" "$second"; do
   call open_computer_app "$(on)"
   adb connect "$address"
   adb devices | grep "$address.*device"
-  node "$(native "$scripts/appium-session.mjs")" "$address" ABOUT "$((8200 + ${#sessions[@]}))" "$(native "$out/appium-$id.png")" &
+  node "$(native "$scripts/appium-session.mjs")" "$address" ABOUT "Noah Stanford" "$((8200 + ${#sessions[@]}))" "$(native "$out/appium-$id.png")" &
   sessions+=($!)
 done
 for session in "${sessions[@]}"; do wait "$session"; done

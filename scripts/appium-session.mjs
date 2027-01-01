@@ -1,11 +1,12 @@
 // Runs one Appium session with an app that is open in EmuFleet: reads the screen, finds and taps a button, goes back,
 // uses the clipboard, takes a picture and ends the session. Stops with an error at the first step that does not do its
 // work.
-// Usage: node scripts/appium-session.mjs <address of adb> <text of a button> <port for the driver> <file for the picture>
+// Usage: node scripts/appium-session.mjs <address of adb> <text of a button> <text of its page> <port for the driver>
+//   <file for the picture>
 // It expects an Appium server with the UiAutomator2 driver on port 4723.
 import { writeFileSync } from "node:fs";
 
-const [address, button, systemPort, picture] = process.argv.slice(2);
+const [address, button, page, systemPort, picture] = process.argv.slice(2);
 const SERVER = "http://127.0.0.1:4723";
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const WORDS = "from Appium";
@@ -53,20 +54,19 @@ const mobile = (name, args) =>
     args: [args],
   });
 try {
-  const find = () =>
+  const find = (text) => () =>
     call("POST", `${session}/element`, {
       using: "xpath",
-      value: `//*[@text="${button}"]`,
+      value: `//*[contains(@text, "${text}")]`,
     });
   // The app was open before the session, and it still is.
-  const element = await until(`the button "${button}"`, 30_000, find);
-  const before = await call("GET", `${session}/source`);
+  const element = await until(`the button "${button}"`, 30_000, find(button));
   await call("POST", `${session}/element/${element[ELEMENT]}/click`, {});
-  await until("another screen after the tap", 20_000, async () => {
-    return (await call("GET", `${session}/source`)) !== before;
-  });
+  // Only then "back" leaves this page and not the app.
+  await until(`the page with "${page}"`, 20_000, find(page));
+  await call("GET", `${session}/source`);
   await call("POST", `${session}/back`, {});
-  await until("the first screen after back", 20_000, find);
+  await until("the first screen after back", 20_000, find(button));
 
   const content = Buffer.from(WORDS).toString("base64");
   await mobile("setClipboard", { content, contentType: "plaintext" });
