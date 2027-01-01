@@ -11,7 +11,6 @@ import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
-import android.graphics.Insets;
 import android.graphics.Rect;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
@@ -45,6 +44,7 @@ import android.text.format.DateFormat;
 import android.util.DisplayMetrics;
 import android.util.SizeF;
 import android.view.Display;
+import android.view.DisplayCutout;
 import android.view.RoundedCorner;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -68,7 +68,7 @@ import java.util.TimeZone;
 @SuppressWarnings("deprecation")
 final class Facts {
     private interface Question {
-        Object ask() throws Exception;
+        Object ask() throws Throwable;
     }
 
     private final Activity app;
@@ -94,25 +94,42 @@ final class Facts {
         facts.getJSONObject(path).put(way, answer == null ? JSONObject.NULL : answer);
     }
 
-    JSONObject all() throws JSONException {
-        identity();
-        build();
-        processor();
-        memory();
-        screen();
-        battery();
-        place();
-        network();
-        sim();
-        bluetooth();
-        sensors();
-        cameras();
-        sound();
-        packages();
-        region();
-        for (Graphics.Fact fact : Graphics.read()) {
-            put(fact.path, "gl", () -> fact.value);
+    private interface Part {
+        void read() throws Exception;
+    }
+
+    /** One group of values. When the way to the group is closed, the others still answer. */
+    private void part(String group, Part part) throws JSONException {
+        try {
+            part.read();
+        } catch (Throwable e) {
+            put(group, "start", () -> {
+                throw e;
+            });
         }
+    }
+
+    JSONObject all() throws JSONException {
+        part("identity", this::identity);
+        part("build", this::build);
+        part("processor", this::processor);
+        part("memory", this::memory);
+        part("screen", this::screen);
+        part("battery", this::battery);
+        part("place", this::place);
+        part("network", this::network);
+        part("sim", this::sim);
+        part("bluetooth", this::bluetooth);
+        part("sensors", this::sensors);
+        part("cameras", this::cameras);
+        part("audio", this::sound);
+        part("features", this::packages);
+        part("region", this::region);
+        part("graphics", () -> {
+            for (Graphics.Fact fact : Graphics.read()) {
+                put(fact.path, "gl", () -> fact.value);
+            }
+        });
         return facts;
     }
 
@@ -251,7 +268,8 @@ final class Facts {
         });
         put("screen.is_wide_color", "java", display::isWideColorGamut);
         put("screen.cutout", "insets", () -> {
-            Insets hole = insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
+            DisplayCutout cutout = insets.getDisplayCutout();
+            Rect hole = cutout == null ? new Rect() : cutout.getBoundingRectTop();
             return new JSONObject().put("left", hole.left).put("top", hole.top).put("right", hole.right)
                     .put("bottom", hole.bottom);
         });

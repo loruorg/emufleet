@@ -35,13 +35,13 @@ const NO_ADDRESS: &str = "02:00:00:00:00:00";
 
 /// The answers of the app, asked now.
 async fn facts(engine: &Engine, app: &App) -> Map<String, Value> {
-  shell(engine, app, &format!("rm -f {FACTS}"))
-    .await
-    .expect("rm");
+  let gone = shell(engine, app, &format!("rm -f {FACTS}")).await;
+  gone.unwrap_or_else(|why| panic!("{why} {:?}", engine.app(&app.id)));
   let end = Instant::now() + Duration::from_secs(40);
   loop {
     let said = shell(engine, app, &format!("cat {FACTS}")).await;
-    let said: Value = serde_json::from_str(&said.expect("cat")).expect("json");
+    let said = said.unwrap_or_else(|why| panic!("{why} {:?}", engine.app(&app.id)));
+    let said: Value = serde_json::from_str(&said).expect("json");
     if said["code"] == 0 {
       let text = said["output"].as_str().expect("output");
       return serde_json::from_str(text).expect("facts");
@@ -157,6 +157,9 @@ fn is_own_number(given: &Value, read: &Value) -> bool {
 
 /// What the app reads at `path` that is not what the phone has.
 fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec<String> {
+  if way == "start" {
+    return vec![format!("{path} cannot be read: {read}")];
+  }
   let wifi = &phone["network"]["wifi"];
   if path == "network.wifi.nearby" {
     return list(path, &around(wifi), read, &["bssid"]);
