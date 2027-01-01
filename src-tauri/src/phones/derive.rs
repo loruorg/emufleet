@@ -59,7 +59,36 @@ pub fn derive(device: &mut Object, changes: &Object, seed: &str) {
   network(&mut all, seed);
 }
 
+/// The parts of a fingerprint, with the value that each one is.
+fn parts(fingerprint: &str) -> Option<[(&'static str, &str); 7]> {
+  let (who, build) = fingerprint.split_once(&format!(":{RELEASE}/"))?;
+  let (build, kind) = build.split_once(':')?;
+  let (mut who, mut build) = (who.split('/'), build.split('/'));
+  let (kind, tags) = kind.split_once('/')?;
+  let all = [
+    ("identity.brand", who.next()?),
+    ("identity.product", who.next()?),
+    ("identity.device", who.next()?),
+    ("build.id", build.next()?),
+    ("build.incremental", build.next()?),
+    ("build.type", kind),
+    ("build.tags", tags),
+  ];
+  let is_whole = who.next().is_none() && build.next().is_none();
+  let is_full = all
+    .iter()
+    .all(|(_, part)| !part.is_empty() && !part.contains(' '));
+  (is_whole && is_full).then_some(all)
+}
+
 fn build(all: &mut Derive<'_>) {
+  // A person who gives a fingerprint means the build that it names.
+  let given = all.text("build.fingerprint").to_string();
+  if all.is_changed("build.fingerprint") {
+    for (path, part) in parts(&given).into_iter().flatten() {
+      all.put(path, json!(part));
+    }
+  }
   // Some makers show a number of their own there. It stays.
   let shows_id = all.text("build.display") == all.text("build.id");
   if all.is_changed("build.id") && !shows_id {
@@ -156,6 +185,116 @@ fn network(all: &mut Derive<'_>, seed: &str) {
   }
 }
 
+/// System properties that other values make.
+const MADE_PROPERTIES: &[&str] = &[
+  "ro.product.brand",
+  "ro.product.manufacturer",
+  "ro.product.model",
+  "ro.product.device",
+  "ro.product.name",
+  "ro.product.board",
+  "ro.product.first_api_level",
+  "ro.product.cpu.abi",
+  "ro.product.cpu.abilist",
+  "ro.product.cpu.abilist32",
+  "ro.product.cpu.abilist64",
+  "ro.build.product",
+  "ro.build.flavor",
+  "ro.build.id",
+  "ro.build.display.id",
+  "ro.build.version.incremental",
+  "ro.build.version.security_patch",
+  "ro.build.version.base_os",
+  "ro.build.date",
+  "ro.build.date.utc",
+  "ro.build.type",
+  "ro.build.tags",
+  "ro.build.user",
+  "ro.build.host",
+  "ro.build.fingerprint",
+  "ro.build.description",
+  "ro.hardware",
+  "ro.boot.hardware",
+  "ro.board.platform",
+  "ro.soc.manufacturer",
+  "ro.soc.model",
+  "ro.bootloader",
+  "ro.boot.bootloader",
+  "ro.serialno",
+  "ro.boot.serialno",
+  "ro.config.low_ram",
+  "ro.sf.lcd_density",
+  "gsm.version.baseband",
+  "net.bt.name",
+  "dalvik.vm.heapgrowthlimit",
+  "dalvik.vm.heapsize",
+  "persist.sys.locale",
+  "persist.sys.timezone",
+];
+
+/// Android's own settings that other values make, by table.
+const MADE_SETTINGS: &[(&str, &str)] = &[
+  ("global", "device_name"),
+  ("global", "low_power"),
+  ("global", "airplane_mode_on"),
+  ("global", "bluetooth_on"),
+  ("secure", "bluetooth_name"),
+  ("secure", "bluetooth_address"),
+  ("secure", "android_id"),
+  ("secure", "location_mode"),
+  ("system", "screen_brightness"),
+  ("system", "screen_off_timeout"),
+  ("system", "font_scale"),
+  ("system", "time_12_24"),
+];
+
+/// The fingerprint says again what other values say, so it has to agree.
+fn check_fingerprint(device: &Object) -> Result<(), Fault> {
+  const PATH: &str = "build.fingerprint";
+  let text = |path: &str| {
+    get(device, path)
+      .and_then(Value::as_str)
+      .unwrap_or_default()
+  };
+  let Some(parts) = parts(text(PATH)) else {
+    return Err(Fault::new(
+      PATH,
+      format!("must have the form brand/product/device:{RELEASE}/id/incremental:type/tags."),
+    ));
+  };
+  match parts.iter().find(|(path, part)| text(path) != *part) {
+    Some((path, part)) => Err(Fault::new(
+      PATH,
+      format!("says {part:?}, and {path} is {:?}.", text(path)),
+    )),
+    None => Ok(()),
+  }
+}
+
+/// One fact has one place. A property or a setting that another value makes
+/// would be a second one.
+fn check_names(device: &Object) -> Result<(), Fault> {
+  let taken = |path: &str, name: &str| {
+    let says = format!("has {name}, which another value of the phone makes. Change that one.");
+    Err(Fault::new(path, says))
+  };
+  let properties = get(device, "build.properties").and_then(Value::as_object);
+  for (partition, own) in properties.into_iter().flatten() {
+    let mut names = own.as_object().into_iter().flat_map(Object::keys);
+    if let Some(name) = names.find(|name| MADE_PROPERTIES.contains(&name.as_str())) {
+      return taken(&format!("build.properties.{partition}"), name);
+    }
+  }
+  for (table, name) in MADE_SETTINGS {
+    let path = format!("settings.{table}");
+    let own = get(device, &path).and_then(Value::as_object);
+    if own.is_some_and(|own| own.contains_key(*name)) {
+      return taken(&path, name);
+    }
+  }
+  Ok(())
+}
+
 /// Check what the schema cannot say: values that do not fit each other, and
 /// check digits.
 pub fn check_fit(device: &Object) -> Result<(), Fault> {
@@ -164,11 +303,22 @@ pub fn check_fit(device: &Object) -> Result<(), Fault> {
       .and_then(Value::as_str)
       .unwrap_or_default()
   };
-  let imeis = get(device, "sim.imei")
-    .and_then(Value::as_array)
-    .into_iter()
-    .flatten();
-  for (index, imei) in imeis.enumerate() {
+  let number = |path: &str| {
+    get(device, path)
+      .and_then(Value::as_u64)
+      .unwrap_or_default()
+  };
+  check_fingerprint(device)?;
+  check_names(device)?;
+  let imeis = get(device, "sim.imei").and_then(Value::as_array);
+  let (imeis, slots) = (imeis.map_or(&[][..], Vec::as_slice), number("sim.slots"));
+  if imeis.len() as u64 > slots {
+    return Err(Fault::new(
+      "sim.imei",
+      format!("has more entries than the phone has slots, which is {slots}."),
+    ));
+  }
+  for (index, imei) in imeis.iter().enumerate() {
     if !made::has_check_digit(imei.as_str().unwrap_or_default()) {
       return Err(Fault::new(
         &format!("sim.imei[{index}]"),
@@ -194,12 +344,8 @@ pub fn check_fit(device: &Object) -> Result<(), Fault> {
       "cannot be mobile: the phone has no SIM card that works.",
     ));
   }
-  let number = |path: &str| {
-    get(device, path)
-      .and_then(Value::as_u64)
-      .unwrap_or_default()
-  };
   for (part, whole) in [
+    ("memory.heap_growth_limit_mb", "memory.heap_size_mb"),
     ("memory.available_bytes", "memory.total_bytes"),
     ("memory.storage_free_bytes", "memory.storage_total_bytes"),
   ] {

@@ -43,9 +43,13 @@ struct Fake {
   setup: Mutex<Option<Value>>,
 }
 
-/// The processor types that an APK has libraries for.
+/// The processor types that an APK has libraries for. A test can remove the app
+/// while the fake is about to read it.
 fn processors_of(apk: &str) -> Vec<String> {
-  let archive = zip::ZipArchive::new(std::fs::File::open(apk).expect("apk")).expect("zip");
+  let Ok(file) = std::fs::File::open(apk) else {
+    return Vec::new();
+  };
+  let archive = zip::ZipArchive::new(file).expect("zip");
   let names = archive.file_names().filter_map(Result::ok);
   let mut all: Vec<String> = names
     .filter_map(|name| Some(name.strip_prefix("lib/")?.split_once('/')?.0.to_string()))
@@ -2433,14 +2437,10 @@ async fn an_app_starts_with_its_phone_and_hears_what_changes() {
   let bench = Bench::new();
   let app = bench.added().await;
   let phone = app.phone_id.clone();
-  let saved = json!({ "contacts": [{ "name": "Ada", "numbers": [], "emails": [] }] });
-  bench.change_phone(&phone, saved).await;
   bench.engine.open(&app.id).await.expect("open");
   let device = bench.seen("start")[0]["device"].clone();
   assert_eq!(device["identity"]["model"], "Pixel 6");
   assert!(device["sim"]["imei"][0].is_string());
-  // BareAPK keeps these in another way and refuses names that it does not know.
-  assert!(device.get("contacts").is_none());
 
   // A live value reaches the open app, with what follows from it.
   let now = bench

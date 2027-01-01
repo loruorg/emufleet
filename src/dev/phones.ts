@@ -54,7 +54,7 @@ const LIVE = [
   "contacts",
   "messages",
   "calls",
-  "events",
+  "calendar",
   "apps",
 ];
 
@@ -404,7 +404,7 @@ function makeDevice(model: PhoneModel, country: string): PhoneDevice {
     contacts: [],
     messages: [],
     calls: [],
-    events: [],
+    calendar: [],
   };
 }
 
@@ -792,7 +792,7 @@ export function phoneHandlers(
             kind: "missed",
           },
         ],
-        events: [
+        calendar: [
           {
             title: "Dentist",
             starts_at: now + DAY,
