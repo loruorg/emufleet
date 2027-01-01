@@ -93,8 +93,6 @@ pub fn run() {
         log::error!("{warning}");
       }
       main_window::keep_on_display(app.handle());
-      #[cfg(windows)]
-      main_window::show_icon(app.handle());
       egress::events::bind(app.handle().clone());
       compat::engine().bind(std::sync::Arc::new(app.handle().clone()));
       api::apply_args_at_start(app.handle(), &std::env::args().collect::<Vec<_>>());

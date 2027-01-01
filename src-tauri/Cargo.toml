@@ -89,9 +89,6 @@ aws-lc-rs = { version = "1.20", default-features = false, features = ["prebuilt-
 # Starts the app from the command line without the pipes of the caller
 # (src/api/standby.rs). The version that the opener plugin uses.
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
-# The icon in the task bar (src/main_window/taskbar.rs). The version that tauri
-# uses.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 # The Wayland permission to bring the window of an app to the front. The
 # version that tauri uses.
@@ -127,5 +124,4 @@ custom-protocol = ["tauri/custom-protocol"]
 webdriver-e2e = ["dep:tauri-plugin-webdriver-automation"]
 
 [lints.rust]
-# Only src/main_window/taskbar.rs has an exception.
-unsafe_code = "deny"
+unsafe_code = "forbid"
