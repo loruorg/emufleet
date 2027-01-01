@@ -6,19 +6,19 @@ use super::calls::{self, Platform, SetupEvent};
 use super::driver::Driver;
 use super::engine::{Engine, blocking, lock};
 use super::host::Change;
+use super::licence;
 use super::model::{Failure, FailureKind, Licence, Setup, Stage, Status};
 use super::program::{self, Programs, pins};
 use super::work::Work;
-use crate::sdk::installer::{CancellationToken, format_bytes, free_space_bytes};
-use crate::sdk::repository::fetch_main_manifest;
-use crate::sdk::throttle::Throttle;
+use crate::disk::space::{format_bytes, free_space_bytes};
+use crate::download::CancellationToken;
+use crate::download::throttle::Throttle;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 
-const LICENSE_ID: &str = "android-sdk-license";
 /// Left free on the disk after setup.
 const SPARE_BYTES: u64 = 500 * 1024 * 1024;
 const ASK_AGAIN: Duration = Duration::from_millis(100);
@@ -221,25 +221,14 @@ impl Engine {
     }
   }
 
-  /// Google's license for the Android files. EmuFleet reads it from the list
-  /// that also has the emulator, so a person can read it before setup.
+  /// Google's license for the Android files, to read before setup.
   pub async fn licence(&self) -> Result<Licence, Failure> {
-    let offline = |detail: String| {
+    licence::fetch().await.map_err(|detail| {
       Failure::new(
         FailureKind::Network,
         "The license could not be loaded. Check the internet connection and try again.",
       )
       .detail(detail)
-    };
-    let manifest = fetch_main_manifest().await.map_err(offline)?;
-    let licence = manifest
-      .licenses
-      .into_iter()
-      .find(|licence| licence.id == LICENSE_ID)
-      .ok_or_else(|| offline(format!("the list has no {LICENSE_ID}")))?;
-    Ok(Licence {
-      id: licence.id,
-      text: licence.text,
     })
   }
 

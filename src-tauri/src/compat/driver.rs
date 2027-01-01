@@ -9,7 +9,7 @@
 //! events ends, so nothing waits for a program that is gone. What the methods
 //! mean is in [`super::calls`].
 
-use crate::runtime::proc::{kill_and_reap, user_command};
+use crate::proc::{kill_and_reap, user_command};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;

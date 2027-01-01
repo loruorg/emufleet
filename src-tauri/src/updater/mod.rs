@@ -4,15 +4,14 @@
 //! signed, and the plugin refuses one whose signature does not match the key in
 //! `tauri.conf.json`. The steps are separate so the UI can show each one: a
 //! check, a download with progress, then a restart. The restart goes through
-//! the quit question ([`crate::lifecycle::quit`]): live devices keep running
-//! or stop, as the user chooses, before the new version is installed.
+//! the quit question ([`crate::quit`]), because the open apps close.
 //!
 //! A copy that cannot replace itself ([`install::Install::Manual`]) gets the
 //! release page instead.
 
 pub mod install;
 
-use crate::lifecycle::quit;
+use crate::quit;
 use install::Install;
 use serde::Serialize;
 use std::sync::Arc;
@@ -169,7 +168,7 @@ pub async fn download(
 }
 
 /// Install the downloaded package and restart into it. Asks first when
-/// devices are running. `Ok(false)` when the user cancels.
+/// apps are open. `Ok(false)` when the user cancels.
 pub async fn restart(app: &AppHandle, state: &UpdaterState) -> Result<bool, String> {
   let (update, package) = {
     let pending = state.pending.lock().await;
@@ -181,10 +180,10 @@ pub async fn restart(app: &AppHandle, state: &UpdaterState) -> Result<bool, Stri
       _ => return Err("Download the update first.".to_string()),
     }
   };
-  let Some(devices) = quit::ask_before_restart(app).await else {
+  if !quit::ask_before_restart(app).await {
     return Ok(false);
-  };
-  if !quit::wind_down(app, devices).await {
+  }
+  if !quit::wind_down().await {
     return Err("EmuFleet is already quitting.".to_string());
   }
   // On Windows this starts the installer and the process exits inside it.

@@ -233,8 +233,8 @@ mod tests {
 
   #[test]
   fn a_windows_argument_keeps_its_spaces_quotes_and_slashes() {
-    assert_eq!(quoted("--open"), r#""--open""#);
-    assert_eq!(quoted("Pixel 10"), r#""Pixel 10""#);
+    assert_eq!(quoted("--api-on"), r#""--api-on""#);
+    assert_eq!(quoted("My Notes"), r#""My Notes""#);
     assert_eq!(quoted(r"C:\Users\a\"), r#""C:\Users\a\\""#);
     assert_eq!(quoted(r#"5" phone"#), r#""5\" phone""#);
     assert_eq!(quoted(r#"a\"b"#), r#""a\\\"b""#);
@@ -264,7 +264,7 @@ mod tests {
       TOOLS.len()
     );
 
-    let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "list_devices" } });
+    let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "list_computer_apps" } });
     assert!(calls_a_tool(&call));
     let (result, _) = reply(&call);
     let result = line(result);
@@ -278,7 +278,7 @@ mod tests {
       line(
         reply(&json!({
           "jsonrpc": "2.0", "id": 1, "method": method,
-          "params": { "name": "list_devices", "_meta": {
+          "params": { "name": "list_computer_apps", "_meta": {
             "io.modelcontextprotocol/protocolVersion": stateless::VERSION,
             "io.modelcontextprotocol/clientCapabilities": {},
           } },

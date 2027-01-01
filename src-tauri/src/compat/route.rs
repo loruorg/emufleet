@@ -1,11 +1,12 @@
 //! The network of an app: a route of the library, through a gateway of its
-//! own on 127.0.0.1. It fails closed, as the gateway of a device does.
+//! own on 127.0.0.1. It fails closed.
 
+use super::engine::Engine;
+use super::library::Found;
 use super::model::{Failure, FailureKind, Network};
 use crate::egress;
-use crate::egress::model::RouteCoverage;
 
-/// Names the gateway of one start of an app beside those of the devices.
+/// Names the gateway of one start of an app.
 pub fn gateway(id: &str, attempt: u64) -> String {
   format!("app-{id}-{attempt}")
 }
@@ -36,15 +37,8 @@ pub async fn connect(gateway: &str, network: &Network) -> Result<Option<String>,
   let upstream = egress::library()
     .read(|library| library.find(route_id).map(|route| route.upstream()))
     .ok_or_else(missing)?;
-  let attached = egress::runtime()
-    .attach(
-      gateway,
-      &[gateway.to_string()],
-      route_id,
-      &upstream,
-      Some(RouteCoverage::TCP_ONLY),
-      &crate::paths::config_dir(),
-    )
+  let proxy = egress::runtime()
+    .attach(gateway, route_id, &upstream, &crate::paths::config_dir())
     .await
     .map_err(|error| {
       Failure::new(
@@ -53,10 +47,19 @@ pub async fn connect(gateway: &str, network: &Network) -> Result<Option<String>,
       )
       .detail(error.to_string())
     })?;
-  Ok(Some(attached.proxy.render()))
+  Ok(Some(proxy))
 }
 
 /// Close the gateway of an app that has ended or has no route any more.
 pub fn disconnect(gateway: &str) {
   egress::runtime().detach(gateway);
+}
+
+impl Engine {
+  /// The names of the apps that go through this route.
+  pub fn names_on_route(&self, route: &str) -> Vec<String> {
+    let is_on = |found: &Found| matches!(&found.entry.options.network, Network::Route { route_id } if route_id == route);
+    let all = self.library.list().into_iter().filter(is_on);
+    all.map(|found| found.name().to_string()).collect()
+  }
 }

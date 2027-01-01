@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 /// The tools by subject, in the order of `docs/mcp.md`.
 const AREAS: &[(&str, &[&str])] = &[
   (
-    "Android apps on this computer",
+    "Apps",
     &[
       "list_computer_apps",
       "set_up_computer_apps",
@@ -31,99 +31,13 @@ const AREAS: &[(&str, &[&str])] = &[
     ],
   ),
   (
-    "Devices",
+    "Routes",
     &[
-      "list_devices",
-      "get_device",
-      "create_device",
-      "start_device",
-      "wait_for_boot",
-      "stop_device",
-      "restart_device",
-      "pause_device",
-      "resume_device",
-      "open_window",
-      "clone_device",
-      "wipe_device",
-      "delete_device",
-    ],
-  ),
-  (
-    "Images and profiles",
-    &["list_images", "install_image", "list_device_profiles"],
-  ),
-  (
-    "Screen and input",
-    &[
-      "screenshot",
-      "tap",
-      "swipe",
-      "type_text",
-      "press_key",
-      "rotate",
-      "shake_device",
-      "open_url",
-      "start_recording",
-      "stop_recording",
-    ],
-  ),
-  (
-    "Apps and files",
-    &[
-      "install_apk",
-      "list_apps",
-      "launch_app",
-      "uninstall_app",
-      "push_file",
-      "pull_file",
-      "import_media",
-      "set_folder",
-    ],
-  ),
-  ("Shell and logs", &["shell", "logcat_tail"]),
-  (
-    "Hardware",
-    &[
-      "battery",
-      "list_sensors",
-      "set_sensor",
-      "set_location",
-      "set_network",
-      "set_eco_mode",
-    ],
-  ),
-  (
-    "Snapshots",
-    &[
-      "list_snapshots",
-      "save_snapshot",
-      "load_snapshot",
-      "delete_snapshot",
-    ],
-  ),
-  (
-    "Network",
-    &[
-      "add_port_forward",
       "list_routes",
       "add_proxy",
       "import_routes",
       "check_route",
-      "assign_route",
-      "get_device_route",
       "delete_route",
-    ],
-  ),
-  (
-    "Macros",
-    &[
-      "list_macros",
-      "get_macro",
-      "create_macro",
-      "run_macro",
-      "macro_status",
-      "stop_macro",
-      "delete_macro",
     ],
   ),
 ];
@@ -134,18 +48,18 @@ const ENUM_SHOWN: usize = 8;
 const INTRO: &str = "\
 # Tool reference
 
-EmuFleet has 71 tools. An MCP client calls one with `tools/call`, and a script
+EmuFleet has 15 tools. An MCP client calls one with `tools/call`, and a script
 calls the same one with `POST /v1/tools/{name}` and the arguments as JSON:
 
 ```sh
 curl -s -H \"Authorization: Bearer $(cat \"$TOKEN_FILE\")\" \\
-  -d '{\"device_id\": \"Pixel 10\", \"x\": 0.5, \"y\": 0.9}' \\
-  http://127.0.0.1:47321/v1/tools/tap
+  -d '{\"app_id\": \"Notes\", \"action\": \"tap\", \"arguments\": {\"selector\": \"text=Save\"}}' \\
+  http://127.0.0.1:47321/v1/tools/control_computer_app
 ```
 
-`device_id` takes a device id or the exact display name. A tool refuses an
-argument that it does not have. [openapi.json](openapi.json) has the full JSON
-Schema of each tool, and [HTTP API](api.md) the limits.
+`app_id` takes an app id or the exact name. A tool refuses an argument that it
+does not have. [openapi.json](openapi.json) has the full JSON Schema of each
+tool, and [HTTP API](api.md) the limits.
 ";
 
 fn number(value: &Value) -> Option<String> {

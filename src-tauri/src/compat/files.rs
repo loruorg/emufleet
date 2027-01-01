@@ -16,8 +16,8 @@
 
 use super::apk;
 use super::model::Failure;
-use crate::sdk::installer::{format_bytes, free_space_bytes};
-use crate::sdk::unpack::{swap_into_place, sweep_dir, unique_sibling};
+use crate::disk::space::{folder_size, format_bytes, free_space_bytes};
+use crate::disk::swap::{swap_into_place, sweep_dir, unique_sibling};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ use std::time::Duration;
 const ICON: &str = "icon.png";
 const BASE: &str = "base";
 const ENTRY_ID_CHARS: usize = 12;
-/// Kept from the name of a file, because an install on an emulator goes by it.
+/// Kept from the name of a file, because BareAPK goes by it.
 const KINDS: [&str; 5] = ["apk", "apks", "xapk", "apkm", "zip"];
 /// How much of two files is compared at a time.
 const COMPARED_BYTES: usize = 256 * 1024;
@@ -447,18 +447,6 @@ fn copy_all(files: &[PathBuf], folder: &Path) -> Result<Vec<String>, Failure> {
     names.push(name);
   }
   Ok(names)
-}
-
-/// Bytes of all files below a folder. Links are not followed.
-pub fn folder_size(folder: &Path) -> u64 {
-  let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-  entries
-    .map(|entry| match entry.file_type() {
-      Ok(kind) if kind.is_dir() => folder_size(&entry.path()),
-      Ok(kind) if kind.is_file() => entry.metadata().map_or(0, |meta| meta.len()),
-      _ => 0,
-    })
-    .sum()
 }
 
 #[cfg(test)]

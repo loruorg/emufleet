@@ -43,16 +43,8 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-  /// The app's data root is the first candidate holding a token file.
   pub fn locate() -> Self {
-    let roots = paths::data_root_candidates();
-    let root = roots
-      .iter()
-      .find(|root| root.join(paths::API_TOKEN_FILE_NAME).is_file())
-      .or(roots.first())
-      .cloned()
-      .unwrap_or_default();
-    Self::in_root(&root)
+    Self::in_root(&paths::data_root())
   }
 
   pub fn in_root(root: &Path) -> Self {
@@ -495,7 +487,7 @@ mod tests {
     );
     let call = ask(
       dead,
-      r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_devices"}}"#,
+      r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_computer_apps"}}"#,
     )
     .await;
     assert_eq!(call["result"]["isError"], true);
@@ -543,7 +535,7 @@ mod tests {
         &TestServer::client(),
         &endpoint,
         &Session::default(),
-        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_devices"}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_computer_apps"}}"#,
       )
       .await
       .expect("reply"),

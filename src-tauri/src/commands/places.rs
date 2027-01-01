@@ -1,11 +1,10 @@
-//! Saved places: named positions for every device.
+//! Saved places: named positions for every phone.
 //!
-//! The list is [`crate::widgets::geo::places::PlaceStore`], managed state
-//! made at start. Applying a place is `set_location` with its position, so
-//! there is no command for it here.
+//! The list is [`crate::geo::places::PlaceStore`], managed state made at
+//! start.
 
-use crate::widgets::geo::places::{Place, PlaceStore};
-use crate::widgets::geo::{Coordinate, GeoError};
+use crate::geo::places::{Place, PlaceStore};
+use crate::geo::{Coordinate, GeoError};
 use serde::Deserialize;
 use tauri::State;
 

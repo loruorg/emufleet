@@ -157,9 +157,9 @@ fn login_shell_vars() -> &'static BTreeMap<&'static str, PathBuf> {
     let shell = std::env::var_os("SHELL")
       .filter(|shell| !shell.is_empty())
       .unwrap_or_else(|| "/bin/sh".into());
-    let mut command = crate::runtime::proc::hidden_command(shell);
+    let mut command = crate::proc::user_command(shell);
     command.args(["-l", "-i", "-c", &print_script()]);
-    match crate::runtime::proc::capture(command, SHELL_TIMEOUT) {
+    match crate::proc::capture(command, SHELL_TIMEOUT) {
       Ok(captured) => parse_printed(&captured.stdout_text()),
       Err(error) => {
         ::log::debug!("could not read the login shell's variables: {error}");

@@ -8,7 +8,7 @@ use crate::egress::dial::Socks5Dialer;
 use crate::egress::upstream::{
   BoxStream, DialError, DialErrorKind, DialFuture, Dialer, SharedDialer, Target,
 };
-use crate::runtime::proc::{hidden_command, kill_and_reap};
+use crate::proc::{kill_and_reap, user_command};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -108,7 +108,7 @@ impl Core {
     );
     let console = std::fs::File::create(dir.join("console.log"));
     let console_err = console.as_ref().ok().and_then(|f| f.try_clone().ok());
-    let mut command = hidden_command(exe);
+    let mut command = user_command(exe);
     // The config holds the link's secret. It goes in through stdin and never
     // touches the disk.
     command
@@ -235,7 +235,7 @@ fn no_randomness() -> std::io::Error {
 }
 
 /// A folder only this user can read: the core's log names the sites the
-/// device opens.
+/// apps open.
 fn private_dir(dir: &Path) -> std::io::Result<()> {
   let mut builder = std::fs::DirBuilder::new();
   builder.recursive(true);

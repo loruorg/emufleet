@@ -5,13 +5,13 @@ use super::browser::BROWSER;
 use super::calls::{self, Ended, Event, Start};
 use super::driver::{Driver, Events};
 use super::engine::{Engine, blocking};
-use super::host::{Change, OnDevice};
+use super::host::Change;
 use super::library::Found;
 use super::live::{Closing, End, Opening, RunsWith};
-use super::model::{App, AppState, Failure, FailureKind, Network, Options, Problem, Target, Theme};
+use super::model::{App, AppState, Failure, FailureKind, Network, Options, Problem, Theme};
+use super::picture;
 use super::route;
-use crate::capture::history::{self, CaptureEntry};
-use crate::capture::{self, NamePlan};
+use super::shared;
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -123,15 +123,6 @@ impl Engine {
   }
 
   async fn run_to_the_end(self: Arc<Self>, found: Found, attempt: u64) {
-    if let Target::Device { device_id } = &found.entry.options.target {
-      let result = self.run_on_device(&found, device_id.clone()).await;
-      if result.is_ok() {
-        let build = found.package.build();
-        self.library.is_opened(&found.entry.id, Some(build));
-      }
-      self.end(&found, attempt, result.err());
-      return;
-    }
     let (driver, session) = match self.start(&found, attempt).await {
       Ok(started) => started,
       Err(failure) => {
@@ -160,30 +151,6 @@ impl Engine {
       .follow(&found, attempt, &driver, &session, events)
       .await;
     self.end(&found, attempt, failure);
-  }
-
-  async fn run_on_device(&self, found: &Found, device_id: String) -> Result<(), Failure> {
-    let package = &found.package;
-    let files = self
-      .folders
-      .files(&package.package, package.build(), &package.files)?;
-    let host = self
-      .host()
-      .ok_or_else(|| Failure::other("There are no emulators here."))?;
-    let installed_at = host
-      .open_on_device(OnDevice {
-        package: package.package.clone(),
-        files,
-        installed_at: package.on_devices.get(&device_id).cloned(),
-        device_id: device_id.clone(),
-      })
-      .await?;
-    if let Some(at) = installed_at {
-      self
-        .library
-        .is_on_device(&package.package, package.build(), &device_id, at);
-    }
-    Ok(())
   }
 
   async fn start(&self, found: &Found, attempt: u64) -> Result<(Arc<Driver>, String), Failure> {
@@ -408,7 +375,6 @@ impl Engine {
       return Ok(());
     };
     self.tell(id);
-    let is_elsewhere = matches!(found.entry.options.target, Target::Device { .. });
     match (session, self.running_driver()) {
       (Some(session), Some(driver)) => {
         match calls::stop(&driver, &session).await {
@@ -419,8 +385,6 @@ impl Engine {
         self.end(&found, attempt, None);
         self.live.gone(id, LAST_EVENT).await;
       }
-      // The emulator goes on, and nobody waits for the app on it.
-      (None, _) if is_elsewhere => self.end(&found, attempt, None),
       _ => _ = self.live.gone(id, CLOSE_LIMIT).await,
     }
     Ok(())
@@ -508,12 +472,10 @@ impl Engine {
     calls::screenshot(&driver, &session).await
   }
 
-  /// Save a picture of a running app beside the other captures.
+  /// Save a picture of a running app where a person looks for pictures.
   pub async fn screenshot(&self, id: &str) -> Result<PathBuf, Failure> {
     let png = self.picture(id).await?;
-    self
-      .save_picture(id, png, capture::default_screenshot_dir())
-      .await
+    self.save_picture(id, png, picture::default_folder()).await
   }
 
   /// Save a picture in a folder. It never replaces a file.
@@ -523,36 +485,9 @@ impl Engine {
     png: Vec<u8>,
     folder: PathBuf,
   ) -> Result<PathBuf, Failure> {
-    let found = self.library.find(id)?;
-    let (id, name) = (id.to_string(), found.name().to_string());
-    blocking(move || write_picture(&folder, &id, &name, &png)).await?
+    let name = self.library.find(id)?.name().to_string();
+    blocking(move || picture::save(&folder, &name, &png)).await?
   }
-}
-
-fn write_picture(folder: &Path, id: &str, name: &str, png: &[u8]) -> Result<PathBuf, Failure> {
-  let failed = |path: &Path, error| Failure::io("save the picture", path, &error);
-  std::fs::create_dir_all(folder).map_err(|error| failed(folder, error))?;
-  let stamp = capture::now_label();
-  let file = capture::file_name(&NamePlan {
-    device: name,
-    stamp: &stamp,
-    suffix: None,
-    extension: "png",
-  });
-  let stem = file.trim_end_matches(".png");
-  let path = capture::unique_path_on_disk(folder, stem, "png");
-  std::fs::write(&path, png).map_err(|error| failed(&path, error))?;
-  let size = capture::screenshot::png_size(png);
-  history::remember(CaptureEntry::Screenshot {
-    device_id: id.to_string(),
-    device_label: name.to_string(),
-    captured_at: stamp,
-    path: path.to_string_lossy().into_owned(),
-    bytes: png.len() as u64,
-    width: size.map(|(width, _)| width),
-    height: size.map(|(_, height)| height),
-  });
-  Ok(path)
 }
 
 fn check_folder(folder: Option<&str>) -> Result<(), Failure> {
@@ -569,7 +504,5 @@ fn check_folder(folder: Option<&str>) -> Result<(), Failure> {
       .detail(folder),
     );
   }
-  crate::folder::check(path)
-    .map(drop)
-    .map_err(|refusal| Failure::other(refusal).detail(folder))
+  shared::check(path).map_err(|refusal| Failure::other(refusal).detail(folder))
 }
