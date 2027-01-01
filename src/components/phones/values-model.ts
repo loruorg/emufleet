@@ -54,7 +54,7 @@ export interface Section {
 
 /** Values that are absent while they follow from the rest of the phone. */
 const DERIVED: Record<string, readonly string[]> = {
-  web: ["user_agent", "browser_version"],
+  web: ["user_agent"],
 };
 
 /** Objects whose names are data, so a person can add one. */

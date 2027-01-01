@@ -268,7 +268,7 @@
       "resetBody": "Every value that you changed goes back to what the phone had at first. Its identifiers and apps stay.",
       "resetAction": "Bring back",
       "derived": "Follows from the rest of the phone",
-      "empty": "Empty",
+      "empty": "None",
       "copy": "Copy {{name}}",
       "add": "Add a value",
       "name": "Name",
@@ -435,9 +435,9 @@
         "font_scale": "Size of text",
         "offset_ms": "Ahead of this computer",
         "started_at": "Switched on at",
-        "user_agent": "User agent",
-        "browser_version": "Browser version"
-      }
+        "user_agent": "User agent"
+      },
+      "experts": "A text that does not fit the browser breaks pages."
     },
     "commands": {
       "show": "Show {{name}}",

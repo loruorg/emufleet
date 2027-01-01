@@ -87,10 +87,7 @@ test("a value that follows from the rest is there without a figure", () => {
   const leaves = groupLeaves(device, "web");
   assert.deepEqual(
     leaves.map((leaf) => [leaf.path.at(-1), leaf.value]),
-    [
-      ["user_agent", undefined],
-      ["browser_version", undefined],
-    ],
+    [["user_agent", undefined]],
   );
 });
 

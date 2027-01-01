@@ -16,6 +16,7 @@ import {
 import { PhoneGuard } from "@/components/phones/phone-screen";
 import { ReopenLine } from "@/components/phones/reopen-line";
 import { PHONE_SCREENS } from "@/components/phones/screens";
+import { UnseenNote } from "@/components/phones/unseen-note";
 import { useShell } from "@/components/shell/shell-context";
 import {
   Dialog,
@@ -47,6 +48,7 @@ function Region({ phone }: { phone: Phone }) {
 
   return (
     <Screen title={t("phones.region.title")}>
+      <UnseenNote phone={phone} path="region" />
       <Group footer={t("phones.region.note")}>
         <Row
           label={t("phones.region.country")}

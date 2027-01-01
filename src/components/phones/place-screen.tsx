@@ -34,7 +34,7 @@ import {
   usePhoneCountries,
 } from "@/hooks/use-phones";
 import { useFileDropClaim } from "@/lib/file-drop-claim";
-import type { Phone, PhoneTrack } from "@/types/phones";
+import { isListed, type Phone, type PhoneTrack } from "@/types/phones";
 
 const TRACK_FILES = ["gpx", "kml", "kmz"];
 /** Meters. */
@@ -157,6 +157,9 @@ function Place({ phone }: { phone: Phone }) {
           <p className="font-data text-muted mt-1 text-xs select-text">
             {coordinates}
           </p>
+          {isListed(phone.unseen, "place") ? (
+            <p className="text-muted mt-1 text-xs">{t("phones.unseen")}</p>
+          ) : null}
         </div>
         <CopyButton value={coordinates} label={t("phones.place.copy")} />
       </div>

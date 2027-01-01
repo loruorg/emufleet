@@ -97,6 +97,7 @@ function ValueForm({
   const unit = unitOf(leaf.path);
   const list = listAbove(phone.device, leaf.path);
   const isList = Array.isArray(leaf.value);
+  const isForExperts = leaf.path.join(".") === "web.user_agent";
   const choices =
     typeof leaf.value === "boolean" ? ["true", "false"] : choicesOf(leaf.path);
   const isLong = isList || typed.length > ONE_LINE || leaf.value === undefined;
@@ -135,8 +136,16 @@ function ValueForm({
   const head = (
     <DialogHeader>
       <DialogTitle className="wrap-anywhere">{label}</DialogTitle>
-      <DialogDescription className={isList ? undefined : "sr-only"}>
-        {isList ? t("phones.values.lines") : t("phones.values.one")}
+      <DialogDescription
+        className={isList || isForExperts ? undefined : "sr-only"}
+      >
+        {t(
+          isList
+            ? "phones.values.lines"
+            : isForExperts
+              ? "phones.values.experts"
+              : "phones.values.one",
+        )}
       </DialogDescription>
     </DialogHeader>
   );

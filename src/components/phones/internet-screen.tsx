@@ -17,6 +17,7 @@ import { PhoneGuard } from "@/components/phones/phone-screen";
 import { ReopenLine } from "@/components/phones/reopen-line";
 import { PHONE_SCREENS } from "@/components/phones/screens";
 import { TextValue } from "@/components/phones/text-value";
+import { UnseenNote } from "@/components/phones/unseen-note";
 import { ROUTES } from "@/components/routes/model";
 import { useEgress } from "@/components/routes/store";
 import { Segmented } from "@/components/settings/primitives";
@@ -87,6 +88,7 @@ function Internet({ phone }: { phone: Phone }) {
 
   return (
     <Screen title={t("phones.internet.title")}>
+      <UnseenNote phone={phone} path="network" />
       <div className="px-4 pb-4">
         <Segmented
           label={t("phones.internet.kind")}

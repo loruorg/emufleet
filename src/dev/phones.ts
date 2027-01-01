@@ -495,7 +495,9 @@ export function phoneHandlers(
       changed: [],
       live: LIVE,
       waiting: [],
-      unseen: has("unseen") ? ["sensors", "graphics.vulkan", "contacts"] : [],
+      unseen: has("unseen")
+        ? ["sensors", "graphics.vulkan", "contacts", "battery", "place"]
+        : [],
     };
     phones.set(phone.id, phone);
     first.set(phone.id, structuredClone(phone.device));
