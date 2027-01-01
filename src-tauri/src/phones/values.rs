@@ -1,8 +1,7 @@
 //! The values of a phone as one JSON object, with the names of BareAPK.
 //!
 //! `device.schema.json` is BareAPK's own description of the object and is the
-//! only list of names, units and limits. `saved.schema.json` adds what the
-//! phone has saved, which BareAPK keeps in another way.
+//! only list of names, units and limits.
 //!
 //! A path names a value: `battery.percent`. A map with free names, such as
 //! `features`, and a list are one value, so nothing below them has a path.
@@ -15,15 +14,10 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 /// A JSON object.
 pub type Object = Map<String, Value>;
 
-/// The groups that EmuFleet keeps and BareAPK does not take in `device`.
-pub const SAVED: [&str; 4] = ["contacts", "messages", "calls", "events"];
-
 static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
-  let read = |text| serde_json::from_str::<Value>(text).expect("the schema is JSON");
-  let mut schema = read(include_str!("device.schema.json"));
-  let saved = read(include_str!("saved.schema.json"));
+  let text = include_str!("device.schema.json");
+  let mut schema: Value = serde_json::from_str(text).expect("the schema is JSON");
   let groups = schema["properties"].as_object_mut().expect("groups");
-  groups.extend(saved.as_object().expect("groups").clone());
   // BareAPK plays a track for each app alone. A phone moves as one.
   if let Some(place) = groups["place"]["properties"].as_object_mut() {
     place.remove("route");
@@ -33,6 +27,12 @@ static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
     web.remove("browser_version");
   }
   schema
+});
+
+/// Every group of a phone.
+pub static GROUPS: LazyLock<Vec<String>> = LazyLock::new(|| {
+  let groups = SCHEMA["properties"].as_object().into_iter().flatten();
+  groups.map(|(name, _)| name.clone()).collect()
 });
 
 /// Paths that change in an open app.

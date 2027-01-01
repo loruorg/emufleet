@@ -95,7 +95,7 @@ fn own(model: &Model, variant: Variant, seed: &str, now: i64) -> Object {
     "contacts": [],
     "messages": [],
     "calls": [],
-    "events": [],
+    "calendar": [],
   }));
   if model.slots > 0 {
     let mut rng = Rng::new(seed, "imei");

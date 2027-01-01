@@ -120,7 +120,7 @@ No arguments.
 
 ### get_phone
 
-Read what apps read from a phone, by group: identity, build, processor, memory, graphics, screen, battery, place, network, sim, sensors, cameras, codecs, audio, bluetooth, features, apps, settings, region, clock, web, files, contacts, messages, calls, events. changed lists the values that were changed by hand, live those that reach an open app at once, waiting those that an open app gets at its next start, and unseen those that apps cannot see yet. Changes nothing.
+Read what apps read from a phone, by group: identity, build, processor, memory, graphics, screen, battery, place, network, sim, sensors, cameras, codecs, audio, bluetooth, features, apps, settings, region, clock, web, files, contacts, messages, calls, calendar. changed lists the values that were changed by hand, live those that reach an open app at once, waiting those that an open app gets at its next start, and unseen those that apps cannot see yet. Changes nothing.
 
 | Argument | Type and meaning |
 |---|---|

@@ -156,7 +156,7 @@ function Details({ phone }: { phone: Phone }) {
             ["contacts", Person, device.contacts],
             ["messages", Message, device.messages],
             ["calls", Call, device.calls],
-            ["events", Calendar, device.events],
+            ["calendar", Calendar, device.calendar],
             ["apps", Package, device.apps],
           ] as const
         ).map(([kind, Glyph, list]) => (

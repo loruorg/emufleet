@@ -18,6 +18,8 @@ use super::program::{Program, Programs};
 use crate::egress::model::ProxyInput;
 use crate::egress::{service, testing};
 use crate::phones::model::Route;
+use crate::phones::store::{Phones, Wanted};
+use crate::phones::values;
 use futures_util::StreamExt;
 use futures_util::future::{join_all, try_join_all};
 use serde_json::{Value, json};
@@ -64,7 +66,8 @@ fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
 fn engine_on(out: &Path) -> Arc<Engine> {
   let program = Program {
     path: folder("EMUFLEET_TEST_BAREAPK"),
-    version: "0.1.0".to_string(),
+    // The first one that shows a phone to its apps.
+    version: "0.1.10".to_string(),
     arguments: Vec::new(),
   };
   let folders = Folders::new(out.join("compat"));
@@ -765,4 +768,123 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
   engine.shut_down();
+}
+
+// ---------------------------------------------------------------------------
+// Phones
+// ---------------------------------------------------------------------------
+
+/// One phone of each of three makers, with three graphics chips.
+const MAKERS: [&str; 3] = [
+  "google-pixel-8",
+  "samsung-galaxy-s24",
+  "redmi-note-13-pro-5g",
+];
+
+/// The same value, with the small error that a 32-bit number brings.
+fn is_same(given: &Value, shown: &Value) -> bool {
+  match (given, shown) {
+    (Value::Number(a), Value::Number(b)) => {
+      let (a, b) = (
+        a.as_f64().unwrap_or_default(),
+        b.as_f64().unwrap_or_default(),
+      );
+      (a - b).abs() <= a.abs().max(1.0) * 1e-6
+    }
+    (Value::Array(a), Value::Array(b)) => {
+      a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_same(a, b))
+    }
+    // What BareAPK adds to an entry is no contradiction.
+    (Value::Object(a), Value::Object(b)) => a
+      .iter()
+      .all(|(name, value)| b.get(name).is_some_and(|shown| is_same(value, shown))),
+    (a, b) => a == b,
+  }
+}
+
+/// What an app sees that is not what its phone has, as far as BareAPK shows it.
+async fn misses(engine: &Engine, app: &App) -> Vec<String> {
+  let phone = engine.phone(&app.phone_id).expect("phone").device;
+  let answer = engine.act(&app.id, "get_device", json!({})).await;
+  let answer = answer.expect("get_device");
+  let (shown, open) = (&answer["device"], &answer["not_supported"]);
+  let open: Vec<&str> = open
+    .as_array()
+    .into_iter()
+    .flatten()
+    .filter_map(|path| path.as_str()?.strip_prefix("device."))
+    .collect();
+  let given = super::calls::device(&phone);
+  let shown = shown.as_object().expect("device");
+  values::paths(&given)
+    .into_iter()
+    .filter(|path| !values::is_listed(&open, path))
+    .filter_map(|path| {
+      let given = values::get(&given, &path)?;
+      let shown = values::get(shown, &path).unwrap_or(&Value::Null);
+      (!given.is_null() && !is_same(given, shown)).then(|| format!("{path}: {given} -> {shown}"))
+    })
+    .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, an app and a display"]
+async fn an_app_sees_the_phone_of_each_maker_and_its_changes() {
+  let (engine, _out) = engine("phones");
+  let apk = apks().into_iter().next().expect("an app");
+  let mut wrong = Vec::new();
+  for model in MAKERS {
+    let wanted = Wanted {
+      model: model.into(),
+      country: Some("DE".into()),
+      ..Wanted::default()
+    };
+    let phone = engine.create_phone(wanted).await.expect("phone");
+    let added = engine.add(vec![apk.clone()], true, Some(phone.id.clone()));
+    let app = added.await.expect("add").app;
+    engine.open(&app.id).await.expect("open");
+    let list = |when: &str, all: Vec<String>| {
+      let line = move |miss: String| format!("{model}, {when}: {miss}");
+      all.into_iter().map(line).collect::<Vec<_>>()
+    };
+    wrong.extend(list("at the start", misses(&engine, &app).await));
+    let wanted = phone.device["identity"]["model"].as_str().expect("model");
+    let said = shell(&engine, &app, "getprop ro.product.model").await;
+    assert_eq!(said.expect("getprop").trim(), wanted);
+
+    let change = json!({
+      "battery": { "percent": 11, "plugged": "usb" },
+      "place": { "latitude": 48.137, "longitude": 11.575, "speed": 3.5, "bearing": 90 },
+      "network": { "kind": "mobile", "mobile": { "signal_dbm": -101 } },
+      "region": { "locale": "fr-FR", "time_zone": "Europe/Paris" },
+      "screen": { "brightness": 200 },
+    });
+    let change = change.as_object().expect("object").clone();
+    let phone = engine.change_phone(&phone.id, change).await.expect("change");
+    assert!(phone.waiting.is_empty(), "{model}: {:?}", phone.waiting);
+    wrong.extend(list("after a change", misses(&engine, &app).await));
+    engine.close(&app.id).await.expect("close");
+  }
+  engine.shut_down();
+  println!("{}", wrong.join("\n"));
+  assert!(wrong.is_empty(), "{} values differ", wrong.len());
+}
+
+/// Writes the phones of [`MAKERS`] as `start` takes them, for the command
+/// `facts` of BareAPK.
+#[test]
+#[ignore = "writes files into EMUFLEET_TEST_OUT"]
+fn phones_as_bareapk_takes_them() {
+  let out = folder("EMUFLEET_TEST_OUT");
+  let phones = Phones::open(&out.join("store"));
+  for model in MAKERS {
+    let wanted = Wanted {
+      model: model.into(),
+      country: Some("DE".into()),
+      ..Wanted::default()
+    };
+    let phone = phones.create(wanted).expect("phone").device();
+    let text = serde_json::to_string_pretty(&super::calls::device(&phone)).expect("json");
+    std::fs::write(out.join(format!("{model}.json")), text).expect("write");
+  }
 }

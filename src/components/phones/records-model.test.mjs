@@ -39,7 +39,7 @@ test("a new entry has a value for every field that is not text", () => {
 });
 
 test("a new event starts on the hour and ends after it", () => {
-  const event = newRecord("events", 5_000_000);
+  const event = newRecord("calendar", 5_000_000);
   assert.equal(event.starts_at % 3_600_000, 0);
   assert.ok(event.starts_at >= 5_000_000);
   assert.ok(event.ends_at > event.starts_at);

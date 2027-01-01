@@ -447,7 +447,7 @@ pub async fn set_network(
 /// The first version that shows a phone to an app.
 const SHOWS_PHONES: [u64; 3] = [0, 1, 10];
 /// What that version takes and does not show yet.
-const LATER: [&str; 10] = [
+const LATER: &[&str] = &[
   "sensors",
   "cameras",
   "codecs",
@@ -457,32 +457,10 @@ const LATER: [&str; 10] = [
   "apps",
   "clock",
   "graphics.vulkan",
-  "graphics.egl_extensions",
-];
-/// The groups of a phone.
-const ALL: [&str; 22] = [
-  "identity",
-  "build",
-  "processor",
-  "memory",
-  "graphics",
-  "screen",
-  "battery",
-  "place",
-  "network",
-  "sim",
-  "sensors",
-  "cameras",
-  "codecs",
-  "audio",
-  "bluetooth",
-  "features",
-  "apps",
-  "settings",
-  "region",
-  "clock",
-  "web",
-  "files",
+  "contacts",
+  "messages",
+  "calls",
+  "calendar",
 ];
 
 /// True when `start` and `set_device` of this version take a phone.
@@ -496,16 +474,16 @@ pub fn takes_phones(version: &str) -> bool {
 
 /// The paths of a phone that apps cannot see with this version.
 pub fn unseen(version: &str) -> Vec<String> {
-  let groups: &[&str] = if takes_phones(version) { &LATER } else { &ALL };
-  let all = groups.iter().chain(&values::SAVED);
-  all.map(|path| (*path).to_string()).collect()
+  if takes_phones(version) {
+    return LATER.iter().map(|path| (*path).to_string()).collect();
+  }
+  values::GROUPS.clone()
 }
 
-/// A phone as `start` takes it: without what BareAPK keeps in another way, and
-/// without texts that are empty because the phone has no such value.
+/// A phone as `start` takes it: without a text that is empty because the phone
+/// has no such value.
 pub fn device(phone: &Object) -> Object {
   let mut device = phone.clone();
-  device.retain(|group, _| !values::SAVED.contains(&group.as_str()));
   if values::get(&device, "sim.number").is_some_and(|number| number == "") {
     values::set(&mut device, "sim.number", Value::Null);
   }

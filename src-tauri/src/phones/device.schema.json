@@ -1406,6 +1406,137 @@
      }
     ]
    }
+  },
+  "contacts": {
+   "type": "array",
+   "description": "Contacts that the phone has saved. An app reads them with the permission that it needs on a phone. Rows that an app makes itself stay beside them.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "numbers": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "emails": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "messages": {
+   "type": "array",
+   "description": "Text messages that the phone has saved.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "number": {
+      "type": "string",
+      "description": "Of the other person."
+     },
+     "text": {
+      "type": "string"
+     },
+     "at": {
+      "type": "integer",
+      "description": "Milliseconds since 1970.",
+      "minimum": 0
+     },
+     "is_sent": {
+      "type": "boolean",
+      "description": "Sent by the phone. Without it: received."
+     },
+     "is_read": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "number",
+     "text",
+     "at"
+    ]
+   }
+  },
+  "calls": {
+   "type": "array",
+   "description": "The call list.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "number": {
+      "type": "string"
+     },
+     "at": {
+      "type": "integer",
+      "description": "Milliseconds since 1970.",
+      "minimum": 0
+     },
+     "seconds": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "incoming",
+       "outgoing",
+       "missed"
+      ]
+     }
+    },
+    "required": [
+     "number",
+     "at",
+     "kind"
+    ]
+   }
+  },
+  "calendar": {
+   "type": "array",
+   "description": "Events of the calendar.",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "starts_at": {
+      "type": "integer",
+      "description": "Milliseconds since 1970.",
+      "minimum": 0
+     },
+     "ends_at": {
+      "type": "integer",
+      "description": "Milliseconds since 1970.",
+      "minimum": 0
+     },
+     "is_all_day": {
+      "type": "boolean"
+     },
+     "place": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "starts_at",
+     "ends_at"
+    ]
+   }
   }
  },
  "x-live": [
@@ -1421,6 +1552,10 @@
   "region",
   "clock",
   "files",
+  "contacts",
+  "messages",
+  "calls",
+  "calendar",
   "identity.name",
   "memory.available_bytes",
   "memory.storage_free_bytes",

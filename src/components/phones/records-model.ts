@@ -16,7 +16,7 @@ export interface RecordTypes {
   contacts: PhoneContact;
   messages: PhoneMessage;
   calls: PhoneCall;
-  events: PhoneCalendarEvent;
+  calendar: PhoneCalendarEvent;
   apps: PhoneOtherApp;
 }
 export type RecordKind = keyof RecordTypes;
@@ -50,7 +50,7 @@ export const RECORD_FIELDS: Record<RecordKind, readonly RecordField[]> = {
     { name: "at", kind: "time" },
     { name: "seconds", kind: "number" },
   ],
-  events: [
+  calendar: [
     { name: "title", kind: "text", isRequired: true },
     { name: "starts_at", kind: "time" },
     { name: "ends_at", kind: "time" },
@@ -82,7 +82,7 @@ export function newRecord<K extends RecordKind>(
     contacts: { name: "", numbers: [], emails: [] },
     messages: { number: "", text: "", at: now, is_sent: false, is_read: true },
     calls: { number: "", at: now, seconds: 60, kind: "incoming" },
-    events: {
+    calendar: {
       title: "",
       starts_at: hour,
       ends_at: hour + HOUR,
@@ -109,7 +109,7 @@ export function sortedRecords<K extends RecordKind>(
     contacts: (a, b) => a.name.localeCompare(b.name),
     messages: (a, b) => b.at - a.at,
     calls: (a, b) => b.at - a.at,
-    events: (a, b) => a.starts_at - b.starts_at,
+    calendar: (a, b) => a.starts_at - b.starts_at,
     apps: (a, b) => appName(a).localeCompare(appName(b)),
   };
   return rows.sort((a, b) => compare[kind](a.record, b.record));

@@ -481,7 +481,7 @@
    }
   },
   "battery": {
-   "capacity_mah": 4500,
+   "capacity_mah": 4370,
    "technology": "Li-ion"
   },
   "sensors": [
