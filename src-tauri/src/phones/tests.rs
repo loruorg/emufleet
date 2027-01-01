@@ -214,7 +214,11 @@ fn the_facts_of_each_model_fit_together() {
     ] {
       let feature = format!("android.hardware.sensor.{feature}");
       let has_feature = device["features"].get(&feature).is_some();
-      assert_eq!(has(&format!("android.sensor.{kind}")), has_feature, "{id}: {kind}");
+      assert_eq!(
+        has(&format!("android.sensor.{kind}")),
+        has_feature,
+        "{id}: {kind}"
+      );
     }
 
     if model.slots == 0 {
@@ -299,7 +303,7 @@ fn identifiers_have_the_form_of_their_maker_and_country() {
   for (model, country) in [
     ("google-pixel-8", "GB"),
     ("samsung-galaxy-s23", "DE"),
-    ("google-pixel-7", "US"),
+    ("google-pixel-9", "US"),
   ] {
     let record = make(&phones, model, country);
     let (facts, device) = (record.facts(), record.device());
@@ -577,12 +581,12 @@ fn there_is_a_phone_from_the_start_and_the_file_survives_damage() {
   let first = phones.first().expect("first");
   assert_eq!(phones.first().expect("again").id, first.id);
   assert_eq!(phones.list().len(), 1);
-  let second = make(&phones, "google-pixel-7", "FR");
+  let second = make(&phones, "google-pixel-9", "FR");
   let route = Route::Route {
     route_id: "r1".into(),
   };
   phones.set_route(&second.id, route, true).expect("route");
-  assert_eq!(phones.users_of("r1"), ["Google Pixel 7"]);
+  assert_eq!(phones.users_of("r1"), ["Google Pixel 9"]);
 
   std::fs::write(folder.path().join(FILE_NAME), "{ broken").expect("write");
   let again = Phones::open(folder.path());

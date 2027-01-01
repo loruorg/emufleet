@@ -37,4 +37,6 @@ const FILES: &[(&str, &str)] = &[
   ("redmi-note-13-pro-5g", include_str!("redmi-note-13-pro-5g.json")),
   ("redmi-note-13-pro-plus-5g", include_str!("redmi-note-13-pro-plus-5g.json")),
   ("redmi-13c", include_str!("redmi-13c.json")),
+  ("redmi-pad-se", include_str!("redmi-pad-se.json")),
+  ("poco-f5", include_str!("poco-f5.json")),
 ];

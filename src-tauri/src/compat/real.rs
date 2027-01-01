@@ -846,7 +846,8 @@ async fn an_app_sees_the_phone_of_each_maker_and_its_changes() {
     wrong.extend(list("at the start", misses(&engine, &app).await));
     let wanted = phone.device["identity"]["model"].as_str().expect("model");
     let said = shell(&engine, &app, "getprop ro.product.model").await;
-    assert_eq!(said.expect("getprop").trim(), wanted);
+    let said: Value = serde_json::from_str(&said.expect("getprop")).expect("json");
+    assert_eq!(said["output"].as_str().map(str::trim), Some(wanted));
 
     let change = json!({
       "battery": { "percent": 11, "plugged": "usb" },

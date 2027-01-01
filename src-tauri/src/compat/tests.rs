@@ -2540,7 +2540,7 @@ async fn an_app_is_once_on_each_phone_and_goes_with_it() {
   let bench = Bench::new();
   let app = bench.added().await;
   let wanted = phones::store::Wanted {
-    model: "google-pixel-7".into(),
+    model: "google-pixel-9".into(),
     ..phones::store::Wanted::default()
   };
   let other = bench.engine.create_phone(wanted).await.expect("phone").id;
