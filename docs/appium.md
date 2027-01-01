@@ -48,9 +48,6 @@ The session begins with the app as it is on the screen. It can find views, tap,
 type, scroll, go back, turn the screen, read the page source, use the clipboard
 and take pictures.
 
-Keep the window of the app in front during the session. Behind another window,
-the app does not get keys such as "back".
-
 ## Several apps at once
 
 Duplicate an app to test it with two accounts. Each copy has its own data and
