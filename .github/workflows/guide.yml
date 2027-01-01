@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release or draft to test, for example v0.3.0"
+        description: "Release or draft to test, for example v0.4.0"
         required: true
         type: string
 
@@ -22,7 +22,7 @@ jobs:
     name: Linux without a screen
     if: github.repository == 'loruorg/emufleet'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     permissions:
       contents: write # A draft release shows only with write access.
     steps:
@@ -30,10 +30,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # The runner's own SDK takes the space that the first device needs.
-      - name: Free some disk
-        run: sudo rm -rf /usr/local/lib/android
 
       - name: Install the package
         env:
@@ -44,12 +40,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y "$RUNNER_TEMP/emufleet.deb" xvfb
 
+      - name: Get an app
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/app.apk" https://f-droid.org/repo/dev.corruptedark.openchaoschess_53.apk
+          echo "3d1d63a593bd4844a3e4948b83dbb7c2e53165d8cb62c361c0a2ab20f3834e75  $RUNNER_TEMP/app.apk" | sha256sum -c
+
       - name: Follow the guide
         run: |
-          Xvfb :99 -screen 0 1280x800x24 &
+          Xvfb :99 -screen 0 1280x1000x24 &
           export DISPLAY=:99
-          sudo chmod 666 /dev/kvm
-          scripts/run-guide.sh "$RUNNER_TEMP/guide"
+          scripts/run-guide.sh "$RUNNER_TEMP/app.apk" ABOUT "Noah Stanford" "$RUNNER_TEMP/guide"
 
       - name: Keep the screenshots
         if: always()
