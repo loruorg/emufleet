@@ -1,8 +1,8 @@
 # Routes
 
-A route sends the traffic of an app through a proxy or a VPN. Save routes in
-the library, then choose one in the details of each app that needs it. Open the
-routes from the Connect or Settings tab, or from the command palette ("Open
+A route sends the traffic of a phone and all its apps through a proxy or a VPN.
+Save routes in the library, then choose one under Internet in the settings of
+the phone. Open the routes from the Connect or Settings tab, or from the command palette ("Open
 proxies", "Open VPNs", "Check all routes").
 
 ## Protocols
@@ -26,9 +26,9 @@ Import and save refuse a route that the engine cannot run: a Shadowsocks
 cipher that is not AEAD, a share link that the Xray core refuses (for example
 REALITY with no public key).
 
-## How an app uses a route
+## How a phone uses a route
 
-Each open app with a route gets a local gateway: an HTTP proxy on `127.0.0.1`,
+Each open app of a phone with a route gets a local gateway: an HTTP proxy on `127.0.0.1`,
 with a random port and random credentials. The app uses the gateway as its
 proxy, and the gateway sends each connection through the route.
 
