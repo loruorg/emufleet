@@ -43,7 +43,6 @@ impl From<FetchError> for Cut {
 
 struct Transfer<'a> {
   url: &'a str,
-  /// As far as it is known before the server answers.
   size: u64,
   path: &'a Path,
   cancel: &'a CancellationToken,
@@ -144,8 +143,8 @@ impl Transfer<'_> {
   }
 }
 
-/// Get `url` into `path`, and go on with what is there. `progress` hears the
-/// bytes that are there and the bytes in all.
+/// Get `url` with its `size` in bytes into `path`, and go on with what is
+/// there. `progress` hears the bytes that are there and the bytes in all.
 ///
 /// The tries start again when one moved bytes: three cuts in a large file are
 /// three faults, and no connection that never works.
@@ -156,6 +155,11 @@ pub async fn fetch(
   cancel: &CancellationToken,
   progress: impl Fn(u64, u64),
 ) -> Result<(), Stopped> {
+  // A server refuses to go on at the end of a file.
+  if size > 0 && length(path) == size {
+    progress(size, size);
+    return Ok(());
+  }
   let transfer = Transfer {
     url,
     size,
@@ -244,6 +248,14 @@ mod tests {
     assert_eq!(text, "abcdef");
     assert_eq!(steps.first(), Some(&(3, 6)));
     assert_eq!(steps.last(), Some(&(6, 6)));
+  }
+
+  #[tokio::test]
+  async fn a_file_that_is_all_there_asks_no_server() {
+    let (result, text, steps) = get("http://127.0.0.1:1/a.zip", "abcdef").await;
+    assert_eq!(result, Ok(()));
+    assert_eq!(text, "abcdef");
+    assert_eq!(steps, [(6, 6)]);
   }
 
   #[tokio::test]
