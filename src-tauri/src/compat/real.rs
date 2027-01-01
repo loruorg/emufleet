@@ -1,10 +1,10 @@
 //! The engine with the real BareAPK and real apps, on a computer with a
-//! display. By hand:
+//! display (`xvfb-run -a` makes one on Linux). By hand:
 //!
 //! ```sh
 //! EMUFLEET_TEST_BAREAPK=/path/bareapk EMUFLEET_TEST_ANDROID=/path/android-34 \
 //! EMUFLEET_TEST_APPS=/folder/with/apks EMUFLEET_TEST_OUT=/tmp/out \
-//!   xvfb-run -a cargo test --lib compat::real -- --ignored --nocapture
+//!   cargo test --lib compat::real -- --ignored --nocapture
 //! ```
 //!
 //! No app gets a network. `EMUFLEET_TEST_OUT` gets a picture of each app.
@@ -25,6 +25,10 @@ use crate::phones::values;
 use futures_util::StreamExt;
 use futures_util::future::{join_all, try_join_all};
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::os::unix::fs::symlink as link;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_dir as link;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -56,11 +60,8 @@ fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
   let _ = std::fs::remove_dir_all(&out);
   let root = out.join("compat");
   std::fs::create_dir_all(root.join("platforms")).expect("folder");
-  std::os::unix::fs::symlink(
-    folder("EMUFLEET_TEST_ANDROID"),
-    root.join("platforms").join("android-34"),
-  )
-  .expect("link");
+  let android = folder("EMUFLEET_TEST_ANDROID");
+  link(android, root.join("platforms").join("android-34")).expect("link");
   (engine_on(&out), out)
 }
 

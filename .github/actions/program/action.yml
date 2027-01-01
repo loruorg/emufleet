@@ -1,0 +1,87 @@
+name: Program that runs the apps
+description: Puts BareAPK into $RUNNER_TEMP/program, from a commit, from a release run or as it is pinned
+
+inputs:
+  target:
+    description: Target of this runner
+    required: true
+  ref:
+    description: Commit of loruorg/bareapk to build it from
+    default: ""
+  run:
+    description: Or a run of its release workflow, to take the finished archives from
+    default: ""
+  token:
+    description: Token that can read the files of that run
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Look for a program from an earlier run
+      id: built
+      if: inputs.ref != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/program
+        key: program-${{ inputs.target }}-${{ inputs.ref }}
+
+    - name: Check out the program
+      if: inputs.ref != '' && steps.built.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: loruorg/bareapk
+        ref: ${{ inputs.ref }}
+        path: bareapk
+        persist-credentials: false
+
+    # Its source goes away again, or the build of EmuFleet would check it too.
+    - name: Build the program
+      if: inputs.ref != '' && steps.built.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+        mkdir -p "$RUNNER_TEMP/program"
+        (
+          cd bareapk
+          rustup toolchain install --profile minimal
+          cargo build --release -p bareapk
+          if [ "$RUNNER_OS" = macOS ]; then
+            strip -x target/release/bareapk
+            codesign --force --sign - --identifier com.bareapk --entitlements .github/entitlements.plist target/release/bareapk
+          fi
+          cp "target/release/bareapk$exe" "$RUNNER_TEMP/program/"
+        )
+        rm -rf bareapk
+
+    # At once, so that a red step after it does not cost the next run this build.
+    - name: Keep the program for the next run
+      if: inputs.ref != '' && steps.built.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/program
+        key: program-${{ inputs.target }}-${{ inputs.ref }}
+
+    - name: Take the program of a release run or the pinned one
+      if: inputs.ref == ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        RUN: ${{ inputs.run }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/program" archive unpacked
+        if [ -n "$RUN" ]; then
+          gh run download "$RUN" --repo loruorg/bareapk --name "release-$TARGET" --dir archive
+        else
+          version=$(jq -r .version src-tauri/src/compat/program.json)
+          kind=tar.gz; if [ "$RUNNER_OS" = Windows ]; then kind=zip; fi
+          curl -fsSL --retry 2 -o "archive/program.$kind" "https://github.com/loruorg/bareapk/releases/download/v$version/bareapk-$version-$TARGET.$kind"
+          sum=$(jq -r --arg target "$TARGET" '.files[$target].sha256' src-tauri/src/compat/program.json | tr -d '\r')
+          echo "$sum  archive/program.$kind" > archive/sum
+          if command -v sha256sum > /dev/null; then sha256sum -c archive/sum; else shasum -a 256 -c archive/sum; fi
+        fi
+        ls -l archive
+        if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 -ounpacked archive/*.zip; else tar -xzf archive/*.tar.gz -C unpacked; fi
+        cp unpacked/*/* "$RUNNER_TEMP/program/"
+        rm -rf archive unpacked

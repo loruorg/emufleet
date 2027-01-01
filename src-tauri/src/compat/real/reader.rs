@@ -2,6 +2,7 @@
 //! files and the programs that apps ask, and answers with the paths and the units of the phone.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
@@ -201,7 +202,10 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
 fn marks(open: &[String], unseen: &[String]) -> Vec<String> {
   // A single extension or codec has no mark of its own.
   let whole = |path: &&String| values::GROUPS.contains(path);
-  let hidden = open.iter().filter(whole).filter(|path| !unseen.contains(path));
+  let hidden = open
+    .iter()
+    .filter(whole)
+    .filter(|path| !unseen.contains(path));
   let shown = unseen
     .iter()
     .filter(whole)
@@ -227,9 +231,12 @@ fn named(read: &Value) -> String {
   parts.join(", ")
 }
 
-async fn compare(engine: &Engine, app: &App, when: &str) -> Vec<String> {
+async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<String> {
   let phone = engine.phone(&app.phone_id).expect("phone");
   let facts = facts(engine, app).await;
+  let name = format!("{} {when}.json", phone.model_id).replace(' ', "-");
+  let text = serde_json::to_string_pretty(&facts).expect("json");
+  std::fs::write(out.join(name), text).expect("write");
   let mut all = Vec::new();
   let answer = engine.act(&app.id, "get_device", json!({})).await;
   let open = not_supported(&answer.expect("get_device"));
@@ -279,7 +286,7 @@ async fn an_app_reads_the_values_of_its_phone() {
       .collect();
     let granted = shell(&engine, &app, &grants.join("; ")).await;
     println!("{model}: {}", granted.expect("grant"));
-    all.extend(compare(&engine, &app, "at the start").await);
+    all.extend(compare(&engine, &app, &out, "at the start").await);
 
     let change = json!({
       "battery": { "percent": 11, "plugged": "usb" },
@@ -293,7 +300,7 @@ async fn an_app_reads_the_values_of_its_phone() {
       .change_phone(&phone.id, change)
       .await
       .expect("change");
-    all.extend(compare(&engine, &app, "after a change").await);
+    all.extend(compare(&engine, &app, &out, "after a change").await);
     engine.close(&app.id).await.expect("close");
   }
   engine.shut_down();

@@ -77,61 +77,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config \
             xvfb openbox imagemagick libxkbcommon-x11-0 libxcursor1 libxi6
 
-      - name: Look for a program from an earlier run
-        id: built
-        if: inputs.program_ref != ''
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Without these inputs the app takes the pinned release itself, as for a person.
+      - name: Get the program that runs the apps
+        if: inputs.program_ref != '' || inputs.program_run != ''
+        uses: ./.github/actions/program
         with:
-          path: ${{ runner.temp }}/program
-          key: program-${{ matrix.target }}-${{ inputs.program_ref }}
-
-      - name: Check out the program that runs the apps
-        if: inputs.program_ref != '' && steps.built.outputs.cache-hit != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: loruorg/bareapk
+          target: ${{ matrix.target }}
           ref: ${{ inputs.program_ref }}
-          path: bareapk
-          persist-credentials: false
-
-      # Its source goes away again, or the build of EmuFleet would check it too.
-      - name: Build the program that runs the apps
-        if: inputs.program_ref != '' && steps.built.outputs.cache-hit != 'true'
-        run: |
-          exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
-          mkdir -p "$RUNNER_TEMP/program"
-          (
-            cd bareapk
-            rustup toolchain install --profile minimal
-            cargo build --release -p bareapk
-            if [ "$RUNNER_OS" = macOS ]; then
-              strip -x target/release/bareapk
-              codesign --force --sign - --identifier com.bareapk --entitlements .github/entitlements.plist target/release/bareapk
-            fi
-            cp "target/release/bareapk$exe" "$RUNNER_TEMP/program/"
-          )
-          rm -rf bareapk
-
-      # At once, so that a red step after it does not cost the next run this build.
-      - name: Keep the program for the next run
-        if: inputs.program_ref != '' && steps.built.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/program
-          key: program-${{ matrix.target }}-${{ inputs.program_ref }}
-
-      - name: Take the program of a release run
-        if: inputs.program_run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.program_run }}
-        run: |
-          gh run download "$RUN" --repo loruorg/bareapk --name "release-$TARGET" --dir archive
-          mkdir -p "$RUNNER_TEMP/program" unpacked
-          ls -l archive
-          if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 -ounpacked archive/*.zip; else tar -xzf archive/*.tar.gz -C unpacked; fi
-          cp unpacked/*/* "$RUNNER_TEMP/program/"
-          rm -rf archive unpacked
+          run: ${{ inputs.program_run }}
+          token: ${{ github.token }}
 
       # A release build wants a pinned file, so this pins the program that is tested here.
       - name: Pin the program
@@ -225,4 +179,82 @@ jobs:
             ${{ runner.temp }}/pictures/*.png
             ${{ runner.temp }}/pictures/*.txt
             ${{ github.workspace }}/try/data/compat/*.log
+          retention-days: 3
+
+  # An app asks its phone for each value, and the answers are compared with the phone (src-tauri/src/compat/real/reader.rs).
+  reader:
+    name: phone on ${{ matrix.target }}
+    if: github.repository == 'loruorg/emufleet'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: >-
+          ${{ fromJSON(
+            inputs.systems == 'linux' && '["x86_64-unknown-linux-gnu"]' ||
+            inputs.systems == 'macos' && '["aarch64-apple-darwin"]' ||
+            inputs.systems == 'windows' && '["x86_64-pc-windows-msvc"]' ||
+            '["x86_64-unknown-linux-gnu","aarch64-apple-darwin","x86_64-pc-windows-msvc"]') }}
+    runs-on: ${{ contains(matrix.target, 'darwin') && 'macos-latest' || contains(matrix.target, 'windows') && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config \
+            xvfb libxkbcommon-x11-0 libxcursor1 libxi6
+
+      - name: Get the program that runs the apps
+        uses: ./.github/actions/program
+        with:
+          target: ${{ matrix.target }}
+          ref: ${{ inputs.program_ref }}
+          run: ${{ inputs.program_run }}
+          token: ${{ github.token }}
+
+      - name: Get the Android files
+        run: |
+          "$RUNNER_TEMP/program/bareapk" --data "$RUNNER_TEMP/data" setup --json --accept-license | tail -n 3
+          ls "$RUNNER_TEMP/data/platforms"
+
+      - name: Build the app that reads
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader"
+          src-tauri/tests/apps/reader/build.sh "${JAVA_HOME_17_X64:-${JAVA_HOME_17_arm64:-$JAVA_HOME}}" "$ANDROID_HOME" "$RUNNER_TEMP/reader/reader.apk"
+
+      - name: Build the test
+        working-directory: src-tauri
+        run: |
+          mkdir -p ../dist
+          echo '<!doctype html>' > ../dist/index.html
+          rustup toolchain install --profile minimal
+          cargo test --lib --no-run
+
+      - name: Compare what the app reads with its phone
+        working-directory: src-tauri
+        run: |
+          exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          screen=(); if [ "$RUNNER_OS" = Linux ]; then screen=(xvfb-run -a); fi
+          export EMUFLEET_TEST_BAREAPK="$RUNNER_TEMP/program/bareapk$exe" EMUFLEET_TEST_ANDROID="$RUNNER_TEMP/data/platforms/android-34"
+          export EMUFLEET_TEST_READER="$RUNNER_TEMP/reader" EMUFLEET_TEST_OUT="$RUNNER_TEMP/out"
+          mkdir -p "$EMUFLEET_TEST_OUT"
+          "${screen[@]}" cargo test --lib an_app_reads_the_values_of_its_phone -- --ignored --nocapture
+
+      - name: Keep the differences
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/out/reader/differences.txt
+            ${{ runner.temp }}/out/reader/*.json
+            ${{ runner.temp }}/out/reader/compat/*.log
           retention-days: 3
