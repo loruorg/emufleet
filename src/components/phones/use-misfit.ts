@@ -22,14 +22,9 @@ export function useMisfit(
   );
   const found = all.find((entry) => entry.path === path.join("."));
   if (!found) return null;
-  switch (found.reason) {
-    case "model":
-      return t("phones.values.misfit.model", { model: found.model });
-    case "country":
-      return t("phones.values.misfit.country", {
+  return found.reason === "model"
+    ? t("phones.values.misfit.model", { model: found.model })
+    : t("phones.values.misfit.country", {
         country: countryName(found.country),
       });
-    default:
-      return t(`phones.values.misfit.${found.reason}`);
-  }
 }

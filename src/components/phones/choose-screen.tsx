@@ -109,11 +109,7 @@ function optionsFor(
           label: name,
           note: code,
         })),
-        choose: (operator) =>
-          setPhoneCountry(phone.id, phone.country, {
-            operator,
-            keepsPlace: true,
-          }),
+        choose: (operator) => changePhone(phone.id, { sim: { operator } }),
       };
   }
 }
