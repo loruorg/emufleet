@@ -17,7 +17,6 @@ import { Play, Stop } from "@/components/icons";
 import { useLayer } from "@/components/phone/layer";
 import { Group, Pill, Row, Screen, Switch } from "@/components/phone/screen";
 import { StatusDot } from "@/components/phone/status-dot";
-import { useEgress } from "@/components/routes/store";
 import { CopyButton, Segmented } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
 import {
@@ -36,12 +35,7 @@ import {
 } from "@/hooks/use-compat";
 import { useDevices } from "@/hooks/use-devices";
 import { formatBytes } from "@/lib/format";
-import type {
-  CompatApp,
-  CompatNetwork,
-  CompatOptions,
-  CompatTarget,
-} from "@/types/compat";
+import type { CompatApp, CompatOptions, CompatTarget } from "@/types/compat";
 
 /** The stack screen of one app, with its id as `id`. */
 export const APP_SCREEN = "compat.app";
@@ -114,10 +108,6 @@ function Details({ app }: { app: CompatApp }) {
               label={t("compat.options.microphone")}
               checked={options.microphone}
               onChange={(microphone) => change({ microphone })}
-            />
-            <Internet
-              value={options.network}
-              onChange={(network) => change({ network })}
             />
           </>
         ) : null}
@@ -238,55 +228,6 @@ function Toggle({
     <Row label={label}>
       <Switch checked={checked} onChange={onChange} label={label} />
     </Row>
-  );
-}
-
-const networkKey = (network: CompatNetwork) =>
-  network.kind === "route" ? `route:${network.routeId}` : network.kind;
-
-function networkOf(key: string): CompatNetwork {
-  if (key.startsWith("route:"))
-    return { kind: "route", routeId: key.slice("route:".length) };
-  return { kind: key === "off" ? "off" : "computer" };
-}
-
-/** On or off. With saved proxies or VPNs, also through one of them. */
-function Internet({
-  value,
-  onChange,
-}: {
-  value: CompatNetwork;
-  onChange: (next: CompatNetwork) => void;
-}) {
-  const { t } = useTranslation();
-  const { library } = useEgress();
-  const routes = [...(library?.proxies ?? []), ...(library?.vpns ?? [])];
-  const label = t("compat.options.internet");
-
-  if (routes.length === 0 && value.kind !== "route") {
-    return (
-      <Toggle
-        label={label}
-        checked={value.kind === "computer"}
-        onChange={(on) => onChange({ kind: on ? "computer" : "off" })}
-      />
-    );
-  }
-  return (
-    <Choice
-      label={label}
-      value={networkKey(value)}
-      onChange={(key) => onChange(networkOf(key))}
-      choices={[
-        { key: "computer", label: t("compat.options.on") },
-        { key: "off", label: t("compat.options.off") },
-        ...routes.map((route) => ({
-          key: `route:${route.id}`,
-          label: route.name,
-        })),
-      ]}
-      missing={t("compat.options.goneRoute")}
-    />
   );
 }
 

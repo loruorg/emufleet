@@ -55,7 +55,6 @@ const OPTIONS: CompatOptions = {
   sound: true,
   notifications: true,
   microphone: false,
-  network: { kind: "computer" },
   adb: false,
 };
 
@@ -98,7 +97,14 @@ const failure = (
   kind: CompatFailureKind,
   message: string,
   extra: Partial<CompatFailure> = {},
-): CompatFailure => ({ kind, message, abi: null, detail: null, ...extra });
+): CompatFailure => ({
+  kind,
+  message,
+  abi: null,
+  phoneIds: [],
+  detail: null,
+  ...extra,
+});
 
 const CRASH = failure("crashed", "The app stopped by itself.", {
   detail: TRACE,
@@ -141,6 +147,7 @@ export function compatHandlers(
     serial += 1;
     return {
       id: `app-${serial}`,
+      phoneId: "phone-1",
       name,
       package: pkg,
       version: `${1 + (serial % 4)}.${serial % 10}.2`,

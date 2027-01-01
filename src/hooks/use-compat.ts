@@ -303,7 +303,11 @@ export async function addApps(
 ): Promise<CompatAdded | CompatFailure> {
   try {
     return await arrive(nameOfFile(paths[0] ?? ""), async () => {
-      const added = await call("compat_add", { paths, setUp: true });
+      const added = await call("compat_add", {
+        paths,
+        setUp: true,
+        phoneId: null,
+      });
       touched.add(added.app.id);
       set({ apps: putApp(state.apps, added.app), landed: added.app.id });
       return added;
@@ -450,7 +454,7 @@ export async function removeApp(id: string): Promise<void> {
 export async function copyApp(id: string): Promise<void> {
   const name = state.apps.find((app) => app.id === id)?.name ?? "";
   await arrive(name, async () => {
-    const app = await call("compat_duplicate", { id });
+    const app = await call("compat_duplicate", { id, phoneId: null });
     touched.add(app.id);
     set({ apps: putApp(state.apps, app), landed: app.id });
   }).catch((cause) => {

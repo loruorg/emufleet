@@ -94,6 +94,7 @@ export function openApps(
 const KINDS: ReadonlySet<string> = new Set<CompatFailureKind>([
   "setup_needed",
   "missing_abi",
+  "wrong_processor",
   "unsupported",
   "not_an_app",
   "crashed",
@@ -116,10 +117,17 @@ export function asFailure(cause: unknown): CompatFailure {
       kind: given.kind && KINDS.has(given.kind) ? given.kind : "other",
       message: String(given.message),
       abi: given.abi ?? null,
+      phoneIds: given.phoneIds ?? [],
       detail: given.detail ?? null,
     };
   }
-  return { kind: "other", message: String(cause), abi: null, detail: null };
+  return {
+    kind: "other",
+    message: String(cause),
+    abi: null,
+    phoneIds: [],
+    detail: null,
+  };
 }
 
 /** An answer of `addApps`: the app, or why there is none. */

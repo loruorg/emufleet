@@ -2,8 +2,9 @@
  * Android apps that run as programs of this computer, without an emulator.
  *
  * The shapes and names here are the contract between the interface and
- * `src-tauri/src/compat`. One entry of the library is one app with its own
- * data, so a second copy of an app is a second entry.
+ * `src-tauri/src/compat`. One entry of the library is one app on one phone with
+ * its own data, so the same app on two phones is two entries. Its phone, in
+ * `phones.ts`, has the internet route, the language and the rest of the device.
  */
 
 export type CompatAppState = "stopped" | "starting" | "running" | "closing";
@@ -11,12 +12,6 @@ export type CompatAppState = "stopped" | "starting" | "running" | "closing";
 /** Where an app opens: in a window of its own, or on an emulator. */
 export type CompatTarget =
   { kind: "computer" } | { kind: "device"; deviceId: string };
-
-export type CompatNetwork =
-  | { kind: "computer" }
-  | { kind: "off" }
-  /** A route of the library of proxies and VPNs. */
-  | { kind: "route"; routeId: string };
 
 export interface CompatOptions {
   target: CompatTarget;
@@ -27,7 +22,6 @@ export interface CompatOptions {
   /** Show the app's notifications as notifications of this computer. */
   notifications: boolean;
   microphone: boolean;
-  network: CompatNetwork;
   /** Let adb connect to the app, and with it Appium and Android Studio. */
   adb: boolean;
 }
@@ -37,6 +31,11 @@ export type CompatFailureKind =
   | "setup_needed"
   /** The app has machine code for a processor type that needs a download. */
   | "missing_abi"
+  /**
+   * The app was not made for the processor of that phone, so it does not go
+   * there. `phoneIds` names the phones that it runs on.
+   */
+  | "wrong_processor"
   /** The app needs something that only an emulator has. */
   | "unsupported"
   | "not_an_app"
@@ -50,7 +49,7 @@ export type CompatFailureKind =
   | "folder_missing"
   /** The emulator that the app opens in is not there any more. */
   | "device_missing"
-  /** The proxy or VPN of the app is gone or does not work. */
+  /** The proxy or VPN of its phone is gone or does not work. */
   | "route_missing"
   /** The user has to install a browser for the web pages of the app. */
   | "browser_missing"
@@ -61,12 +60,16 @@ export interface CompatFailure {
   message: string;
   /** For `missing_abi`: the type to pass to `compat_setup`. */
   abi: string | null;
+  /** For `wrong_processor`: the phones of the user that the app runs on. */
+  phoneIds: string[];
   /** A stack trace or log lines, for a report. */
   detail: string | null;
 }
 
 export interface CompatApp {
   id: string;
+  /** The phone that it is on: `Phone.id`. */
+  phoneId: string;
   /** The app's own name, or the one the user gave. */
   name: string;
   package: string;
@@ -84,7 +87,10 @@ export interface CompatApp {
   options: CompatOptions;
   /** Where adb finds the app while it is open. Null when it may not connect. */
   adbAddress: string | null;
-  /** The app is open and a changed option waits for its next start. */
+  /**
+   * The app is open, and a changed option or a value of its phone waits for the
+   * next start.
+   */
   needsRestart: boolean;
   /** Why the last start failed or the app ended by itself. Null after a good start. */
   failure: CompatFailure | null;
@@ -179,12 +185,15 @@ export interface CompatCommands {
   /** Group the files of one drop by app. Call `compat_add` for each list. */
   compat_plan: { args: { paths: string[] }; answer: CompatPlan };
   /**
-   * Add an APK, its splits, or an archive with split APKs. The files are copied.
+   * Add an APK, its splits, or an archive with split APKs to a phone. The files
+   * are copied. Without a `phoneId` it goes to the phone that was used last. A
+   * phone has an app once, so there the files update it. All phones have the
+   * same version of an app.
    * With `setUp`, a person added it where the license line shows: what the app
    * needs downloads at once, and its first start is prepared.
    */
   compat_add: {
-    args: { paths: string[]; setUp: boolean };
+    args: { paths: string[]; setUp: boolean; phoneId: string | null };
     answer: CompatAdded;
   };
   /** Start an app, or bring the window of a running one to the front. */
@@ -192,8 +201,15 @@ export interface CompatCommands {
   compat_close: { args: { id: string }; answer: null };
   /** Remove an entry and its data. */
   compat_remove: { args: { id: string }; answer: null };
-  /** A second entry of the same app with data of its own. */
-  compat_duplicate: { args: { id: string }; answer: CompatApp };
+  /**
+   * Put an app on another phone too, without its data. Without a `phoneId`, a
+   * new phone of the same model gets it. Answers the app on that phone, also
+   * when it was there already.
+   */
+  compat_duplicate: {
+    args: { id: string; phoneId: string | null };
+    answer: CompatApp;
+  };
   compat_rename: { args: { id: string; name: string }; answer: CompatApp };
   compat_set_options: {
     args: { id: string; options: CompatOptions };
