@@ -157,6 +157,15 @@ fn is_own_number(given: &Value, read: &Value) -> bool {
   given != read && read.as_str().is_some_and(is_hex)
 }
 
+/// The types of the phone. `armeabi` is the old name of the 32-bit one, and Android adds it.
+fn types(given: &Value) -> Value {
+  let mut all = given.as_array().cloned().unwrap_or_default();
+  if all.iter().any(|one| one == "armeabi-v7a") {
+    all.push(json!("armeabi"));
+  }
+  Value::Array(all)
+}
+
 /// What the app reads at `path` that is not what the phone has.
 fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec<String> {
   if way == "start" {
@@ -188,8 +197,10 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
     "apps" => return list(path, given, read, &["package"]),
     "features" => return features(given, read),
     "build.properties" => return properties(given, read),
+    "sim.imei" if phone["sim"]["slots"] == 0 => read.is_null(),
     path if SECRET.contains(&path) => read["error"] == "SecurityException",
     path if ADDRESSES.contains(&path) => way == "settings" || read == NO_ADDRESS,
+    "processor.abis" => &types(given) == read,
     "identity.android_id" => is_own_number(given, read),
     "place.providers" => providers(given, read),
     // The time between two questions.
