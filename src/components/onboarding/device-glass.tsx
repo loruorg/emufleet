@@ -5,7 +5,7 @@ import { forwardRef } from "react";
 import geometry from "@/components/icons/logo-geometry.json";
 import { formatPercent } from "@/lib/format";
 
-export type GlassState = "idle" | "checking" | "filling" | "ready" | "failed";
+export type GlassState = "idle" | "filling" | "ready" | "failed";
 
 /**
  * The frame of a phone with black glass. Setup fills the glass from the bottom
@@ -38,7 +38,6 @@ export const DeviceGlass = forwardRef<
           className="glass-fill bg-ink absolute inset-0 origin-bottom"
           style={{ transform: `scaleY(${filled})` }}
         />
-        {state === "checking" ? <span className="glass-scan" /> : null}
         {icon ? (
           <img
             src={icon}
