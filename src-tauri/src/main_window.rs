@@ -4,6 +4,9 @@
 //! high scale, the window takes the height that is there, with its title bar
 //! and above the task bar, so the tab bar is always in view.
 
+#[cfg(windows)]
+mod taskbar;
+
 use tauri::{AppHandle, Context, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
 pub const MAIN: &str = "main";
@@ -122,6 +125,17 @@ pub fn keep_on_display<R: Runtime>(app: &AppHandle<R>) {
   };
   if let Err(error) = keep(&window) {
     log::warn!("the main window was not fitted to its display: {error}");
+  }
+}
+
+/// Give the main window the icon that the task bar of Windows shows.
+#[cfg(windows)]
+pub fn show_icon<R: Runtime>(app: &AppHandle<R>) {
+  let Some(window) = app.get_webview_window(MAIN) else {
+    return;
+  };
+  if let Err(error) = taskbar::show_icon(&window) {
+    log::warn!("the task bar does not show the icon of the main window: {error}");
   }
 }
 
