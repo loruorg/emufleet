@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs a real Android app through EmuFleet on this computer, from an empty data folder to a removed app: the setup with
-# its download from Google, an app in a window, a second copy beside it, an Appium session with each of them at the same
-# time, an app with a web page on a computer without a browser, and pictures of the app and of the whole screen. Stops at
-# the first step that does not do its work.
+# its download from Google, an app in a window, a second copy beside it, an app with a web page on a computer without a
+# browser, two Appium sessions at the same time, and pictures of the app and of the whole screen. Stops at the first step
+# that does not do its work.
 # `appium` with its UiAutomator2 driver, `adb`, `jq` and `node` have to be in the search path.
 # Usage: scripts/run-apps.sh <emufleet-mcp program> <app.apk> <app with a web page.apk> <folder for the pictures>
 set -euo pipefail
@@ -81,33 +81,12 @@ call screenshot_computer_app "$(on)" | jq -er .path
 step "A second copy"
 first=$id
 id=$(call duplicate_computer_app "$(on)" | jq -er .id)
-second=$id
 call open_computer_app "$(on)"
 until_apps '[.apps[] | select(.state == "running")] | length == 2' 60
 sleep 3
 screen two-copies
-
-step "Appium with both at the same time"
-appium --address 127.0.0.1 --log-level warn > "$out/appium.txt" 2>&1 &
-server=$!
-trap 'kill "$server" || true' EXIT
-sessions=()
-for id in "$first" "$second"; do
-  address=$(call update_computer_app "$(on '{adb: true}')" | jq -er .adbAddress)
-  call close_computer_app "$(on)"
-  call open_computer_app "$(on)"
-  adb connect "$address"
-  adb devices | grep "$address.*device"
-  node "$(native "$scripts/appium-session.mjs")" "$address" ABOUT "Noah Stanford" "$((8200 + ${#sessions[@]}))" "$(native "$out/appium-$id.png")" &
-  sessions+=($!)
-done
-for session in "${sessions[@]}"; do wait "$session"; done
-kill "$server"
-trap - EXIT
-id=$second
 call remove_computer_app "$(on)"
 id=$first
-call update_computer_app "$(on '{adb: false}')" | jq -e '.adbAddress == null'
 
 step "Close, open again and remove"
 call close_computer_app "$(on)"
@@ -135,5 +114,27 @@ call screenshot_computer_app "$(on)" | jq -er .path
 screen web-app
 call close_computer_app "$(on)"
 call remove_computer_app "$(on)"
+
+step "Two Appium sessions at the same time"
+first=$(call add_computer_app "$(jq -cn --arg apk "$apk" '{paths: [$apk]}')" | jq -er '.app.id')
+id=$first
+second=$(call duplicate_computer_app "$(on)" | jq -er .id)
+appium --address 127.0.0.1 --log-level warn > "$out/appium.txt" 2>&1 &
+server=$!
+trap 'kill "$server" || true' EXIT
+sessions=()
+for id in "$first" "$second"; do
+  address=$(call update_computer_app "$(on '{adb: true}')" | jq -er .adbAddress)
+  call open_computer_app "$(on)"
+  adb connect "$address"
+  adb devices | grep "$address.*device"
+  node "$(native "$scripts/appium-session.mjs")" "$address" ABOUT "Noah Stanford" "$((8200 + ${#sessions[@]}))" "$(native "$out/appium-$id.png")" &
+  sessions+=($!)
+done
+for session in "${sessions[@]}"; do wait "$session"; done
+kill "$server"
+trap - EXIT
+call update_computer_app "$(on '{adb: false}')" | jq -e '.adbAddress == null'
+for id in "$first" "$second"; do call remove_computer_app "$(on)"; done
 "$cli" api off
 echo "Apps work, in $SECONDS s."
