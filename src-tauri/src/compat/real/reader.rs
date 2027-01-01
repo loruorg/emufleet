@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
@@ -10,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::{MAKERS, engine, folder, is_same, not_supported, shell};
 use crate::compat::engine::Engine;
 use crate::compat::model::App;
+use crate::phones::catalog::Model;
 use crate::phones::store::Wanted;
 use crate::phones::values;
 
@@ -201,6 +203,15 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
   vec![format!("{path} by {way}: {given} -> {read}")]
 }
 
+/// The phone without the limits of its graphics chip that are over those of BareAPK. An app sees the smaller number.
+fn without_limits(mut device: Map<String, Value>, open: &[String]) -> Map<String, Value> {
+  let limits = device["graphics"]["limits"].as_object_mut();
+  limits
+    .expect("limits")
+    .retain(|name, _| !open.contains(&format!("graphics.limits[{name:?}]")));
+  device
+}
+
 /// Where EmuFleet tells the person something else than BareAPK about what apps can see.
 fn marks(open: &[String], unseen: &[String]) -> Vec<String> {
   // A single extension or codec has no mark of its own.
@@ -244,6 +255,7 @@ async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<Stri
   let answer = engine.act(&app.id, "get_device", json!({})).await;
   let open = not_supported(&answer.expect("get_device"));
   all.extend(marks(&open, &phone.unseen));
+  let device = without_limits(phone.device, &open);
   let (mut asked, mut later) = (0, 0);
   for (path, ways) in &facts {
     if values::is_listed(&open, path) {
@@ -255,7 +267,7 @@ async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<Stri
       if read.to_string().to_lowercase().contains("bareapk") {
         all.push(format!("{path} by {way} names BareAPK: {}", named(read)));
       }
-      all.extend(wrong(&phone.device, path, way, read));
+      all.extend(wrong(&device, path, way, read));
     }
   }
   println!(
@@ -267,44 +279,63 @@ async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<Stri
   all.into_iter().map(line).collect()
 }
 
+/// Live changes of a phone with an open app.
+fn change() -> Map<String, Value> {
+  let change = json!({
+    "battery": { "percent": 11, "plugged": "usb" },
+    "place": { "latitude": 48.137, "longitude": 11.575, "speed": 3.5, "bearing": 90 },
+    "network": { "kind": "mobile", "mobile": { "signal_dbm": -101 } },
+    "region": { "locale": "fr-FR", "time_zone": "Europe/Paris" },
+    "screen": { "brightness": 200 },
+  });
+  change.as_object().expect("object").clone()
+}
+
+fn text(failure: impl std::fmt::Display) -> String {
+  failure.to_string()
+}
+
+/// What the app reads on a phone of this model, and for a few models after a change too.
+async fn read_on(
+  engine: &Arc<Engine>,
+  apk: &Path,
+  model: &str,
+  out: &Path,
+) -> Result<Vec<String>, String> {
+  let wanted = Wanted {
+    model: model.into(),
+    country: Some("DE".into()),
+    ..Wanted::default()
+  };
+  let phone = engine.create_phone(wanted).await.map_err(text)?;
+  let added = engine.add(vec![apk.to_path_buf()], true, Some(phone.id.clone()));
+  let app = added.await.map_err(text)?.app;
+  engine.open(&app.id).await.map_err(text)?;
+  let grant = |name: &&str| format!("pm grant {} android.permission.{name}", app.package);
+  let grants: Vec<_> = PERMISSIONS.iter().map(grant).collect();
+  let granted = shell(engine, &app, &grants.join("; ")).await;
+  granted.expect("grant");
+  let mut all = compare(engine, &app, out, "at the start").await;
+  if MAKERS.contains(&model) {
+    let changed = engine.change_phone(&phone.id, change()).await;
+    changed.map_err(text)?;
+    all.extend(compare(engine, &app, out, "after a change").await);
+  }
+  engine.close(&app.id).await.map_err(text)?;
+  Ok(all)
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs BareAPK, its Android files, the reader app and a display"]
 async fn an_app_reads_the_values_of_its_phone() {
   let (engine, out) = engine("reader");
   let apk = folder("EMUFLEET_TEST_READER").join("reader.apk");
   let mut all = Vec::new();
-  for model in MAKERS {
-    let wanted = Wanted {
-      model: model.into(),
-      country: Some("DE".into()),
-      ..Wanted::default()
-    };
-    let phone = engine.create_phone(wanted).await.expect("phone");
-    let added = engine.add(vec![apk.clone()], true, Some(phone.id.clone()));
-    let app = added.await.expect("add").app;
-    engine.open(&app.id).await.expect("open");
-    let grants: Vec<_> = PERMISSIONS
-      .iter()
-      .map(|name| format!("pm grant {} android.permission.{name}", app.package))
-      .collect();
-    let granted = shell(&engine, &app, &grants.join("; ")).await;
-    println!("{model}: {}", granted.expect("grant"));
-    all.extend(compare(&engine, &app, &out, "at the start").await);
-
-    let change = json!({
-      "battery": { "percent": 11, "plugged": "usb" },
-      "place": { "latitude": 48.137, "longitude": 11.575, "speed": 3.5, "bearing": 90 },
-      "network": { "kind": "mobile", "mobile": { "signal_dbm": -101 } },
-      "region": { "locale": "fr-FR", "time_zone": "Europe/Paris" },
-      "screen": { "brightness": 200 },
-    });
-    let change = change.as_object().expect("object").clone();
-    engine
-      .change_phone(&phone.id, change)
-      .await
-      .expect("change");
-    all.extend(compare(&engine, &app, &out, "after a change").await);
-    engine.close(&app.id).await.expect("close");
+  for Model { id, .. } in Model::all() {
+    match read_on(&engine, &apk, id, &out).await {
+      Ok(more) => all.extend(more),
+      Err(failure) => all.push(format!("{id}: {failure}")),
+    }
   }
   engine.shut_down();
   std::fs::write(out.join("differences.txt"), all.join("\n")).expect("write");

@@ -19,6 +19,7 @@ use super::model::{App, AppState, Failure, FailureKind, Outcome, Setup, Stage};
 use super::program::{Program, Programs};
 use crate::egress::model::ProxyInput;
 use crate::egress::{service, testing};
+use crate::phones::catalog::Model;
 use crate::phones::model::Route;
 use crate::phones::store::{Phones, Wanted};
 use crate::phones::values;
@@ -875,21 +876,22 @@ async fn an_app_sees_the_phone_of_each_maker_and_its_changes() {
   assert!(wrong.is_empty(), "{} values differ", wrong.len());
 }
 
-/// Writes the phones of [`MAKERS`] as `start` takes them, for the command
-/// `facts` of BareAPK.
+/// Writes a phone of each model as `start` takes it, to start an app on all of
+/// them without EmuFleet.
 #[test]
 #[ignore = "writes files into EMUFLEET_TEST_OUT"]
 fn phones_as_bareapk_takes_them() {
-  let out = folder("EMUFLEET_TEST_OUT");
+  let out = folder("EMUFLEET_TEST_OUT").join("phones");
+  std::fs::create_dir_all(&out).expect("folder");
   let phones = Phones::open(&out.join("store"));
-  for model in MAKERS {
+  for model in Model::all() {
     let wanted = Wanted {
-      model: model.into(),
+      model: model.id.clone(),
       country: Some("DE".into()),
       ..Wanted::default()
     };
     let phone = phones.create(wanted).expect("phone").device();
     let text = serde_json::to_string_pretty(&super::calls::device(&phone)).expect("json");
-    std::fs::write(out.join(format!("{model}.json")), text).expect("write");
+    std::fs::write(out.join(format!("{}.json", model.id)), text).expect("write");
   }
 }
