@@ -157,9 +157,6 @@ function Problem({ problem }: { problem: CompatProblem }) {
             done();
             if (app) show("apps", APP_SCREEN, { id: app.id });
           }),
-          fix("direct", "soft", t("compat.problem.direct"), () =>
-            openWith({ network: { kind: "computer" } }),
-          ),
         ];
       case "setup_needed":
         return (
