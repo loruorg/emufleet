@@ -22,7 +22,7 @@ fn df_available_kb(text: &str) -> Option<u64> {
 /// does not have to be there yet.
 ///
 /// Another program is asked, because the standard library has no such call and
-/// this crate has no `unsafe`.
+/// this crate denies `unsafe`.
 pub fn free_space_bytes(path: &Path) -> Option<u64> {
   let there = path.ancestors().find(|folder| folder.exists())?;
   #[cfg(not(windows))]
