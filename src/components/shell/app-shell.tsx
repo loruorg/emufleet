@@ -86,7 +86,7 @@ function PhoneFrame() {
     <div className="bg-ground text-ink flex h-dvh w-full flex-col overflow-hidden">
       <ShellDefaults />
       <StatusBar />
-      <main className="relative mx-auto min-h-0 w-full max-w-[34rem] flex-1 overflow-hidden">
+      <main className="phone-frame relative mx-auto min-h-0 w-full max-w-[34rem] flex-1">
         <div className="contents" inert={firstRun}>
           {TABS.map((id) =>
             visited.has(id) ? (

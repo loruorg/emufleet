@@ -39,6 +39,13 @@ body {
   user-select: none;
 }
 
+/* A screen that slides in starts beside the frame. `clip` keeps a screen reader
+ * that looks for a control there from scrolling the frame to it. */
+.phone-frame {
+  overflow: hidden;
+  overflow: clip;
+}
+
 /* ---- Stack --------------------------------------------------------------- */
 
 .stack-layer {
