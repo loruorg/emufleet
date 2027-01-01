@@ -99,8 +99,8 @@ function Internet({ phone }: { phone: Phone }) {
             change(phone, {
               network: {
                 kind: next,
-                is_airplane: false,
-                is_metered: next === "mobile",
+                // Airplane mode would keep it off.
+                ...(network.is_airplane ? { is_airplane: false } : {}),
               },
             })
           }

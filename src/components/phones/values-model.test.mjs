@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hasCheckDigit, misfits } from "./fits.ts";
+import { misfits } from "./fits.ts";
 import {
   choicesOf,
   groupLeaves,
@@ -139,12 +139,6 @@ test("a value with few choices has a list", () => {
   assert.equal(choicesOf(["identity", "brand"]), null);
 });
 
-test("an IMEI has its check digit", () => {
-  assert.equal(hasCheckDigit("490154203237518"), true);
-  assert.equal(hasCheckDigit("490154203237519"), false);
-  assert.equal(hasCheckDigit("49015420323751"), false);
-});
-
 test("a phone as it came has no note", () => {
   assert.deepEqual(misfits(phone, null, [germany]), []);
 });
@@ -155,18 +149,12 @@ test("a value that does not fit gets one", () => {
     device: {
       ...device,
       identity: { ...device.identity, brand: "samsung" },
-      screen: { ...device.screen, refresh_rate: 90 },
       region: { time_zone: "Asia/Tokyo" },
-      sim: { ...device.sim, imei: ["490154203237519"] },
+      sim: { ...device.sim, operator: "44010" },
     },
   };
   assert.deepEqual(
     misfits(other, null, [germany]).map((entry) => entry.path),
-    [
-      "build.fingerprint",
-      "screen.refresh_rate",
-      "sim.imei",
-      "region.time_zone",
-    ],
+    ["build.fingerprint", "region.time_zone", "sim.operator"],
   );
 });

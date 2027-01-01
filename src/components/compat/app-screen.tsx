@@ -66,14 +66,17 @@ function Details({ app }: { app: CompatApp }) {
 
   return (
     <Screen title={app.name} hero={<Hero app={app} />}>
-      <Group>
-        {phone ? (
+      {phone ? (
+        <Group>
           <PhoneRow
             phone={phone}
             description={t("compat.options.phone")}
             onPress={() => push(PHONE_SCREENS.phone, { id: phone.id })}
           />
-        ) : null}
+        </Group>
+      ) : null}
+
+      <Group>
         <FolderField
           value={options.folder}
           onChange={(folder) => setAppOptions(app.id, { folder })}

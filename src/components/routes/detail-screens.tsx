@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Group, Pill, Row, Screen } from "@/components/phone/screen";
+import { RoutePhones } from "@/components/phones/route-phones";
 import { CoreCard } from "@/components/routes/core-card";
 import {
   CheckPanel,
@@ -133,6 +134,7 @@ export function ProxyScreen({ id }: { id: string }) {
         <Row label={t("routes.detail.editRow")} onPress={edit} />
       </Group>
 
+      <RoutePhones routeId={proxy.id} />
       <DeleteGroup route={proxy} label={t("routes.detail.deleteProxy")} />
     </Screen>
   );
@@ -186,6 +188,7 @@ export function VpnScreen({ id }: { id: string }) {
       </Group>
 
       <NameTags key={`${vpn.name}|${vpn.tags.join(",")}`} vpn={vpn} />
+      <RoutePhones routeId={vpn.id} />
       <DeleteGroup route={vpn} label={t("routes.detail.deleteVpn")} />
     </Screen>
   );

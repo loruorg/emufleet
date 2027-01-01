@@ -44,7 +44,7 @@ export interface Item {
   title: string;
   note: string;
 }
-export type Entry = Leaf | Item;
+type Entry = Leaf | Item;
 
 export interface Section {
   /** The path of the object that the entries are in. */
@@ -136,7 +136,7 @@ export function sectionsAt(
 }
 
 /** Every value below some paths, also those of the things in lists. */
-export function leavesAt(device: PhoneDevice, path: readonly string[]): Leaf[] {
+function leavesAt(device: PhoneDevice, path: readonly string[]): Leaf[] {
   return sectionsAt(device, path).flatMap((section) =>
     section.entries.flatMap((entry) =>
       entry.kind === "value" ? [entry] : leavesAt(device, entry.path),

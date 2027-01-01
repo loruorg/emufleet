@@ -20,15 +20,6 @@ const SOURCES: readonly PhoneBattery["plugged"][] = [
   "wireless",
 ];
 
-/** A full battery on a charger is full, one below it charges. */
-function statusOf(
-  plugged: PhoneBattery["plugged"],
-  percent: number,
-): PhoneBattery["status"] {
-  if (plugged === "none") return "discharging";
-  return percent >= 100 ? "full" : "charging";
-}
-
 export function BatteryScreen({ id }: { id: string }) {
   return (
     <PhoneGuard id={id}>{(phone) => <Battery phone={phone} />}</PhoneGuard>
@@ -39,18 +30,13 @@ function Battery({ phone }: { phone: Phone }) {
   const { t } = useTranslation();
   const { push } = useShell();
   const { battery } = phone.device;
-  const set = (plugged: PhoneBattery["plugged"], percent: number) =>
-    change(phone, {
-      battery: { plugged, percent, status: statusOf(plugged, percent) },
-    });
-
   return (
     <Screen title={t("phones.battery.title")}>
       <div className="px-4 pb-6">
         <Cell
           percent={battery.percent}
           isCharging={battery.status === "charging"}
-          onChange={(percent) => set(battery.plugged, percent)}
+          onChange={(percent) => change(phone, { battery: { percent } })}
         />
       </div>
       <Group>
@@ -61,7 +47,7 @@ function Battery({ phone }: { phone: Phone }) {
             key,
             label: t(`phones.battery.sources.${key}`),
           }))}
-          onChange={(plugged) => set(plugged, battery.percent)}
+          onChange={(plugged) => change(phone, { battery: { plugged } })}
         />
         <Toggle
           label={t("phones.battery.saver")}

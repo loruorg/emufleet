@@ -247,7 +247,7 @@ const SCENES = [
     act: async (page) => {
       await phone("Pixel 8", "Place")(page);
       await page.waitForTimeout(900);
-      await press("^Show all of")(page);
+      await press("Show the whole way$")(page);
     },
     wait: 1600,
   },

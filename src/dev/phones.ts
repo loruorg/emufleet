@@ -559,10 +559,33 @@ export function phoneHandlers(
       if (from?.[last] === undefined) delete to[last];
       else to[last] = structuredClone(from[last]);
     }
+    followUp(phone, change);
     const gone = new Set(back.map((path) => path.join(".")));
     phone.changed = [...new Set([...phone.changed, ...pathsOf(change)])].filter(
       (path) => !gone.has(path),
     );
+  };
+
+  /** Values that come from others, as the backend makes them. */
+  const followUp = (phone: Phone, change: PhoneChanges) => {
+    const { battery, network, sim, identity, build } = phone.device;
+    if (change.battery && !phone.changed.includes("battery.status"))
+      battery.status =
+        battery.plugged === "none"
+          ? "discharging"
+          : battery.percent >= 100
+            ? "full"
+            : "charging";
+    if (change.battery?.status) battery.status = change.battery.status;
+    network.is_metered = network.kind === "mobile";
+    if (change.sim?.operator) {
+      const country = COUNTRIES.find((entry) =>
+        entry.operators.some(({ code }) => code === sim.operator),
+      );
+      if (country) Object.assign(sim, simOf(country.code, sim.operator));
+    }
+    if (!change.build?.fingerprint)
+      build.fingerprint = `${identity.brand}/${identity.product}/${identity.device}:14/${build.id}/${build.incremental}:${build.type}/${build.tags}`;
   };
 
   const goTo = (
@@ -701,7 +724,7 @@ export function phoneHandlers(
       apply(phone, {
         battery: { percent: 14 },
         identity: { brand: "samsung", model: "SM-S921B" },
-        screen: { refresh_rate: 90 },
+        sim: { operator: "44010" },
         region: { time_zone: "Asia/Tokyo" },
         web: {
           user_agent:
@@ -853,6 +876,16 @@ export function phoneHandlers(
           "invalid",
           "An Android ID has 16 digits from 0 to 9 and a to f.",
           "identity.android_id",
+        );
+      const rate = change.screen?.refresh_rate;
+      if (
+        typeof rate === "number" &&
+        !phone.device.screen.refresh_rates.includes(rate)
+      )
+        throw fail(
+          "invalid",
+          "screen.refresh_rate must be one of screen.refresh_rates.",
+          "screen.refresh_rate",
         );
       apply(phone, change);
       return changed(phone, pathsOf(change));

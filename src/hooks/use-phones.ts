@@ -266,13 +266,13 @@ export async function resetPhone(id: string): Promise<void> {
 export async function setPhoneCountry(
   id: string,
   country: string,
-  options: { operator?: string; keepsPlace?: boolean } = {},
+  options: { keepsPlace?: boolean } = {},
 ): Promise<void> {
   receive(
     await call("phone_set_country", {
       id,
       country,
-      operator: options.operator ?? null,
+      operator: null,
       keepsPlace: options.keepsPlace ?? false,
     }),
   );
