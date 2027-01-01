@@ -28,6 +28,7 @@ export function HomeHead({ phone }: { phone: Phone }) {
   const { t } = useTranslation();
   const model = usePhoneModel(phone.modelId);
   const [choosing, setChoosing] = useState(false);
+  const line = modelLine(model, phone);
 
   return (
     <div className="px-3 pb-5">
@@ -50,9 +51,9 @@ export function HomeHead({ phone }: { phone: Phone }) {
             </span>
             <Chevron className="text-muted size-5 shrink-0" />
           </span>
-          <span className="text-muted block text-sm break-words">
-            {modelLine(model, phone)}
-          </span>
+          {line ? (
+            <span className="text-muted block text-sm break-words">{line}</span>
+          ) : null}
           <span className="sr-only">{t("phones.switch")}</span>
         </span>
       </button>
@@ -161,10 +162,9 @@ export function PhoneRow({
       }
       description={
         description ??
-        t("phones.line", {
-          model: modelLine(model, phone),
-          apps: t("phones.apps", { count: apps.length }),
-        })
+        [modelLine(model, phone), t("phones.apps", { count: apps.length })]
+          .filter(Boolean)
+          .join(", ")
       }
       className="model-row"
       chevron={false}

@@ -17,6 +17,7 @@ import { PhoneGuard } from "@/components/phones/phone-screen";
 import { ReopenLine } from "@/components/phones/reopen-line";
 import { PHONE_SCREENS } from "@/components/phones/screens";
 import { TextValue } from "@/components/phones/text-value";
+import { UnseenNote } from "@/components/phones/unseen-note";
 import { ROUTES } from "@/components/routes/model";
 import { useEgress } from "@/components/routes/store";
 import { Segmented } from "@/components/settings/primitives";
@@ -87,6 +88,7 @@ function Internet({ phone }: { phone: Phone }) {
 
   return (
     <Screen title={t("phones.internet.title")}>
+      <UnseenNote phone={phone} path="network" />
       <div className="px-4 pb-4">
         <Segmented
           label={t("phones.internet.kind")}
@@ -223,28 +225,31 @@ function Routes({ phone }: { phone: Phone }) {
           onPress={() => push(ROUTES.import, { kind: "vpn" })}
         />
       </Group>
-      <Group>
-        <Toggle
-          label={t("phones.internet.follows")}
-          description={t("phones.internet.followsNote")}
-          checked={phone.followsRoute}
-          disabled={busy}
-          onChange={(follows) =>
-            void run(() => setPhoneRoute(phone.id, phone.route, follows))
-          }
-        />
-        {phone.followsRoute ? (
-          <div className="px-4 pb-3.5">
-            <Pill
-              size="sm"
-              disabled={busy}
-              onClick={() => void run(() => followPhoneRoute(phone.id))}
-            >
-              {t(busy ? "phones.internet.reading" : "phones.internet.again")}
-            </Pill>
-          </div>
-        ) : null}
-      </Group>
+      {/* The own connection of the computer moves the phone nowhere. */}
+      {route.kind === "route" ? (
+        <Group>
+          <Toggle
+            label={t("phones.internet.follows")}
+            description={t("phones.internet.followsNote")}
+            checked={phone.followsRoute}
+            disabled={busy}
+            onChange={(follows) =>
+              void run(() => setPhoneRoute(phone.id, phone.route, follows))
+            }
+          />
+          {phone.followsRoute ? (
+            <div className="px-4 pb-3.5">
+              <Pill
+                size="sm"
+                disabled={busy}
+                onClick={() => void run(() => followPhoneRoute(phone.id))}
+              >
+                {t(busy ? "phones.internet.reading" : "phones.internet.again")}
+              </Pill>
+            </div>
+          ) : null}
+        </Group>
+      ) : null}
     </>
   );
 }

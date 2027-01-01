@@ -116,10 +116,10 @@ export function PlaceMap({
     if (element.height !== height) element.height = height;
     drawMap(
       element,
-      { view, size, world, cities, track, isPlanned },
+      { view, size, world, cities, pin: place, track, isPlanned },
       readTones(element),
     );
-  }, [view, size, world, cities, track, isPlanned, theme]);
+  }, [view, size, world, cities, place, track, isPlanned, theme]);
 
   const flight = useRef(0);
   const flyTo = useCallback(

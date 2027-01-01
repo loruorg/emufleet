@@ -16,6 +16,7 @@ import {
 import { PhoneGuard } from "@/components/phones/phone-screen";
 import { ReopenLine } from "@/components/phones/reopen-line";
 import { PHONE_SCREENS } from "@/components/phones/screens";
+import { UnseenNote } from "@/components/phones/unseen-note";
 import { useShell } from "@/components/shell/shell-context";
 import {
   Dialog,
@@ -26,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { Phone } from "@/types/phones";
+import { isListed, type Phone } from "@/types/phones";
 
 /** The steps of Android's own setting for the size of text. */
 const SIZES = ["0.85", "1", "1.15", "1.3", "1.5", "2"] as const;
@@ -47,6 +48,7 @@ function Region({ phone }: { phone: Phone }) {
 
   return (
     <Screen title={t("phones.region.title")}>
+      <UnseenNote phone={phone} path="region" />
       <Group footer={t("phones.region.note")}>
         <Row
           label={t("phones.region.country")}
@@ -81,6 +83,11 @@ function Region({ phone }: { phone: Phone }) {
       <Group>
         <Row
           label={t("phones.region.clock")}
+          description={
+            isListed(phone.unseen, "clock") && !isListed(phone.unseen, "region")
+              ? t("phones.unseen")
+              : undefined
+          }
           detail={phoneClock(phone, now)}
           onPress={() => setSetting(true)}
         />

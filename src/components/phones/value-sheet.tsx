@@ -64,6 +64,7 @@ const focusOnce = (element: HTMLTextAreaElement | null) => element?.focus();
 
 /** Save and close, or stay open with the sentence of the backend. */
 function useSave(phone: Phone, onClose: () => void) {
+  const labels = useLabels();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async (path: readonly string[], value: Value | null) => {
@@ -72,7 +73,13 @@ function useSave(phone: Phone, onClose: () => void) {
       await changePhone(phone.id, changeAt(phone.device, path, value));
       onClose();
     } catch (cause) {
-      setProblem(asPhoneFailure(cause).message);
+      const { message, path: named } = asPhoneFailure(cause);
+      // The backend names a value by its path, and the sheet by its words.
+      setProblem(
+        named
+          ? message.replaceAll(named, labels.value(named.split(".")))
+          : message,
+      );
       setBusy(false);
     }
   };
@@ -97,6 +104,7 @@ function ValueForm({
   const unit = unitOf(leaf.path);
   const list = listAbove(phone.device, leaf.path);
   const isList = Array.isArray(leaf.value);
+  const isForExperts = leaf.path.join(".") === "web.user_agent";
   const choices =
     typeof leaf.value === "boolean" ? ["true", "false"] : choicesOf(leaf.path);
   const isLong = isList || typed.length > ONE_LINE || leaf.value === undefined;
@@ -135,8 +143,16 @@ function ValueForm({
   const head = (
     <DialogHeader>
       <DialogTitle className="wrap-anywhere">{label}</DialogTitle>
-      <DialogDescription className={isList ? undefined : "sr-only"}>
-        {isList ? t("phones.values.lines") : t("phones.values.one")}
+      <DialogDescription
+        className={isList || isForExperts ? undefined : "sr-only"}
+      >
+        {t(
+          isList
+            ? "phones.values.lines"
+            : isForExperts
+              ? "phones.values.experts"
+              : "phones.values.one",
+        )}
       </DialogDescription>
     </DialogHeader>
   );

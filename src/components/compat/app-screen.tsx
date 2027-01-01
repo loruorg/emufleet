@@ -16,7 +16,7 @@ import { useLast } from "@/components/compat/use-last";
 import { FolderField } from "@/components/folder/folder-field";
 import { Play, Stop } from "@/components/icons";
 import { Toggle } from "@/components/phone/controls";
-import { useLayer } from "@/components/phone/layer";
+import { useIsOnTop } from "@/components/phone/layer";
 import { Group, Pill, Row, Screen } from "@/components/phone/screen";
 import { StatusDot } from "@/components/phone/status-dot";
 import { PhoneRow } from "@/components/phones/home-head";
@@ -42,11 +42,10 @@ const THEMES = ["system", "light", "dark"] as const;
 export function AppScreen({ id }: { id: string }) {
   const live = useCompatApp(id);
   const loading = useCompatLoading();
-  const { pop, stacks } = useShell();
-  const { depth } = useLayer();
+  const { pop } = useShell();
+  const onTop = useIsOnTop();
   // It stays drawn while the screen of a removed app slides away.
   const app = useLast(live);
-  const onTop = stacks.apps.length === depth;
 
   useEffect(() => {
     if (!live && !loading && onTop) pop();

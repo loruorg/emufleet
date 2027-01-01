@@ -23,7 +23,7 @@ import {
   Photos,
   Renew,
 } from "@/components/icons/phones";
-import { useLayer } from "@/components/phone/layer";
+import { useIsOnTop } from "@/components/phone/layer";
 import { Group, Pill, Row, Screen } from "@/components/phone/screen";
 import {
   askNewIdentifiers,
@@ -64,22 +64,23 @@ export function PhoneGuard({
 }) {
   const live = usePhone(id);
   const loading = usePhonesLoading();
-  const { pop, stack } = useShell();
-  const { depth } = useLayer();
+  const { pop } = useShell();
+  const onTop = useIsOnTop();
   const phone = useLast(live);
-  const onTop = stack.length === depth;
 
   useEffect(() => {
     if (!live && !loading && onTop) pop();
   }, [live, loading, onTop, pop]);
+  // The phone that somebody looks at is the one that gets a dropped app.
+  useEffect(() => {
+    if (onTop) choosePhone(id);
+  }, [id, onTop]);
 
   return phone ? children(phone) : null;
 }
 
 /** One phone: what changes often comes first, what it is comes last. */
 export function PhoneScreen({ id }: { id: string }) {
-  // The phone that somebody looks at is the one that gets a dropped app.
-  useEffect(() => choosePhone(id), [id]);
   return (
     <PhoneGuard id={id}>{(phone) => <Details phone={phone} />}</PhoneGuard>
   );

@@ -36,6 +36,8 @@ export interface Scene {
   size: Size;
   world: World | null;
   cities: readonly City[];
+  /** Where the phone is. Nothing may lie under its pin. */
+  pin: LatLon;
   /** The way of a movement, or the one that a press would start. */
   track: readonly LatLon[];
   /** A way that has not started is dashed. */
@@ -143,14 +145,13 @@ const touches = (a: Box, b: Box) =>
 /** The largest cities in view get their names first, as far as there is room. */
 function drawNames(
   context: CanvasRenderingContext2D,
-  { view, size, cities }: Scene,
+  { view, size, cities, pin }: Scene,
   tones: Tones,
 ) {
   context.font = FONT;
   context.textBaseline = "middle";
   context.lineJoin = "round";
-  const middle = toScreen(view, view, size);
-  // The pin is mostly here, and a name under it cannot be read.
+  const middle = toScreen(pin, view, size);
   const taken: Box[] = [
     {
       left: middle.x - 12,

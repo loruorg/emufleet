@@ -259,7 +259,7 @@ export function TabStack({ tab, active }: { tab: TabId; active: boolean }) {
             aria-hidden={layer.leaving ? true : undefined}
             inert={!isTop}
           >
-            <LayerContext.Provider value={{ depth: layer.depth }}>
+            <LayerContext.Provider value={{ tab, depth: layer.depth }}>
               <SurfaceBoundary label={t(`phone.tabs.${tab}`)}>
                 {layer.node}
               </SurfaceBoundary>

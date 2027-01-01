@@ -78,6 +78,12 @@ function Values({ phone }: { phone: Phone }) {
     return part.length > 0 ? [{ group, leaves: part }] : [];
   });
 
+  const noneSeen =
+    shown.length > 0 &&
+    shown.every(({ leaves }) =>
+      leaves.every((leaf) => isUnseen(phone, leaf.path)),
+    );
+
   return (
     <Screen
       title={t("phones.values.title")}
@@ -110,6 +116,11 @@ function Values({ phone }: { phone: Phone }) {
       <div className="pt-2">
         {isList ? (
           <>
+            {noneSeen ? (
+              <p className="text-muted px-5 pb-4 text-sm">
+                {t("phones.unseen")}
+              </p>
+            ) : null}
             {shown.map(({ group, leaves }) => (
               <LeafGroup
                 key={group}
@@ -117,6 +128,7 @@ function Values({ phone }: { phone: Phone }) {
                 title={t(`phones.values.groups.${group}`)}
                 leaves={leaves}
                 withContext
+                isUnseenSaid={noneSeen}
               />
             ))}
             {shown.length === 0 ? (
@@ -236,7 +248,7 @@ function ValueList({
                   <Row
                     key={item.path.join(".")}
                     label={
-                      <span className="break-words">
+                      <span className="block break-words first-letter:uppercase">
                         {item.title || labels.value(item.path)}
                       </span>
                     }

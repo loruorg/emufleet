@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Choice, Toggle } from "@/components/phone/controls";
-import { useLayer } from "@/components/phone/layer";
+import { useIsOnTop } from "@/components/phone/layer";
 import { Group, Pill, Row, Screen } from "@/components/phone/screen";
 import { attempt, change } from "@/components/phones/actions";
 import { writeCoordinates } from "@/components/phones/map/coordinates";
@@ -34,7 +34,7 @@ import {
   usePhoneCountries,
 } from "@/hooks/use-phones";
 import { useFileDropClaim } from "@/lib/file-drop-claim";
-import type { Phone, PhoneTrack } from "@/types/phones";
+import { isListed, type Phone, type PhoneTrack } from "@/types/phones";
 
 const TRACK_FILES = ["gpx", "kml", "kmz"];
 /** Meters. */
@@ -46,8 +46,7 @@ export function PlaceScreen({ id }: { id: string }) {
 
 function Place({ phone }: { phone: Phone }) {
   const { t } = useTranslation();
-  const { push, stack } = useShell();
-  const { depth } = useLayer();
+  const { push } = useShell();
   const { place } = phone.device;
   const { movement } = phone;
   const here = useHere(place);
@@ -97,7 +96,7 @@ function Place({ phone }: { phone: Phone }) {
 
   const isTrack = (path: string) =>
     TRACK_FILES.some((ending) => path.toLowerCase().endsWith(`.${ending}`));
-  useFileDropClaim(stack.length === depth, {
+  useFileDropClaim(useIsOnTop(), {
     onOver: () => {},
     onDrop: (paths) => {
       const file = paths.find(isTrack);
@@ -157,6 +156,9 @@ function Place({ phone }: { phone: Phone }) {
           <p className="font-data text-muted mt-1 text-xs select-text">
             {coordinates}
           </p>
+          {isListed(phone.unseen, "place") ? (
+            <p className="text-muted mt-1 text-xs">{t("phones.unseen")}</p>
+          ) : null}
         </div>
         <CopyButton value={coordinates} label={t("phones.place.copy")} />
       </div>

@@ -19,7 +19,7 @@
  */
 
 import { emit } from "@tauri-apps/api/event";
-
+import { modelName } from "@/components/phones/names";
 import type { Backend } from "@/dev/backend";
 import { library } from "@/dev/compat";
 import { COUNTRIES, MODELS, PLACES } from "@/dev/phone-catalog";
@@ -484,18 +484,20 @@ export function phoneHandlers(
     serial += 1;
     const phone: Phone = {
       id: `phone-${serial}`,
-      name: name ?? model.name,
+      name: name ?? `${model.maker} ${model.name}`,
       modelId: model.id,
       createdAt: Date.now() - (30 - serial) * DAY,
       country,
       device: makeDevice(model, country),
       route: { kind: "computer" },
-      followsRoute: false,
+      followsRoute: true,
       movement: null,
       changed: [],
       live: LIVE,
       waiting: [],
-      unseen: has("unseen") ? ["sensors", "graphics.vulkan", "contacts"] : [],
+      unseen: has("unseen")
+        ? ["sensors", "graphics.vulkan", "contacts", "battery", "place"]
+        : [],
     };
     phones.set(phone.id, phone);
     first.set(phone.id, structuredClone(phone.device));
@@ -814,7 +816,7 @@ export function phoneHandlers(
     }
     if (has("mobile")) phone.device.network.kind = "mobile";
     if (has("offline")) phone.device.network.kind = "none";
-    if (has("routed")) phone.followsRoute = true;
+    if (has("routed")) phone.route = { kind: "route", routeId: "berlin" };
     if (has("moving")) {
       follow(
         phone,
@@ -851,7 +853,7 @@ export function phoneHandlers(
       ).length;
       const phone = make(
         model,
-        same > 0 ? `${model.name} ${same + 1}` : null,
+        same > 0 ? `${model.maker} ${model.name} ${same + 1}` : null,
         "DE",
       );
       phone.createdAt = Date.now();
@@ -862,7 +864,10 @@ export function phoneHandlers(
       allow();
       phone.name =
         String(args?.name ?? "").trim() ||
-        (MODELS.find((model) => model.id === phone.modelId)?.name ?? "");
+        modelName(
+          MODELS.find((model) => model.id === phone.modelId) ?? null,
+          phone,
+        );
       return send(phone);
     },
     phone_change: async (args) => {
@@ -963,8 +968,8 @@ export function phoneHandlers(
       allow();
       phone.route = args?.route as Phone["route"];
       phone.followsRoute = args?.follows === true;
-      if (phone.followsRoute)
-        goTo(phone, phone.route.kind === "route" ? "US" : "DE", null, false);
+      if (phone.followsRoute && phone.route.kind === "route")
+        goTo(phone, "US", null, false);
       return changed(phone, []);
     },
     phone_follow_route: async (args) => {

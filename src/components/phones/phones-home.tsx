@@ -118,6 +118,7 @@ const PhoneTile = memo(function PhoneTile({
   const open = apps.filter(isOpen).length;
   const { swallow, ...hold } = useHold(() => onMenu(phone));
   const size = frontSize(model);
+  const line = modelLine(model, phone);
 
   return (
     <button
@@ -150,9 +151,11 @@ const PhoneTile = memo(function PhoneTile({
       >
         {phone.name}
       </span>
-      <span className="text-muted mt-0.5 w-full text-xs break-words">
-        {modelLine(model, phone)}
-      </span>
+      {line ? (
+        <span className="text-muted mt-0.5 w-full text-xs break-words">
+          {line}
+        </span>
+      ) : null}
       <span className="text-muted mt-0.5 flex items-center gap-1.5 text-xs">
         {open > 0 ? (
           <span

@@ -54,6 +54,24 @@ test("values stand first and each part has its own section", () => {
   assert.deepEqual(cutout.path, ["screen", "cutout"]);
 });
 
+test("what a person looks for comes first", () => {
+  const sorted = { identity: { android_id: "0", board: "b", model: "m" } };
+  const [own] = sectionsAt(sorted, ["identity"]);
+  assert.deepEqual(
+    own.entries.map((entry) => entry.path.at(-1)),
+    ["model", "android_id", "board"],
+  );
+});
+
+test("an empty list of things is no text", () => {
+  const radio = { bluetooth: { is_on: true, paired: [] } };
+  const [own] = sectionsAt(radio, ["bluetooth"]);
+  assert.deepEqual(
+    own.entries.map((entry) => entry.path.at(-1)),
+    ["is_on"],
+  );
+});
+
 test("a sensor is one thing with a screen of its own", () => {
   const [list] = sectionsAt(device, ["sensors"]);
   assert.deepEqual(list.entries, [
@@ -87,10 +105,7 @@ test("a value that follows from the rest is there without a figure", () => {
   const leaves = groupLeaves(device, "web");
   assert.deepEqual(
     leaves.map((leaf) => [leaf.path.at(-1), leaf.value]),
-    [
-      ["user_agent", undefined],
-      ["browser_version", undefined],
-    ],
+    [["user_agent", undefined]],
   );
 });
 
@@ -146,15 +161,18 @@ test("a phone as it came has no note", () => {
 test("a value that does not fit gets one", () => {
   const other = {
     ...phone,
+    changed: ["identity.manufacturer"],
     device: {
       ...device,
-      identity: { ...device.identity, brand: "samsung" },
+      identity: { ...device.identity, manufacturer: "samsung" },
       region: { time_zone: "Asia/Tokyo" },
       sim: { ...device.sim, operator: "44010" },
     },
   };
   assert.deepEqual(
-    misfits(other, null, [germany]).map((entry) => entry.path),
-    ["build.fingerprint", "region.time_zone", "sim.operator"],
+    misfits(other, { maker: "Google", name: "Pixel 8" }, [germany]).map(
+      (entry) => entry.path,
+    ),
+    ["identity.manufacturer", "region.time_zone", "sim.operator"],
   );
 });

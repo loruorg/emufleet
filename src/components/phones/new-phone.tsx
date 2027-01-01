@@ -20,7 +20,7 @@ const FRONT = { width: 38, height: 46 };
 /** Choose a model, and the phone is there. Nothing else is asked. */
 export function NewPhone() {
   const { t } = useTranslation();
-  const { setPane } = useShell();
+  const { setPane, pop } = useShell();
   const models = usePhoneModels();
   const [text, setText] = useState("");
   const [maker, setMaker] = useState<string | null>(null);
@@ -36,8 +36,10 @@ export function NewPhone() {
     setMaking(model.id);
     const phone = await addPhone(model.id);
     setMaking(null);
+    if (!phone) return;
     // Its apps are the next thing that it needs.
-    if (phone) setPane("apps");
+    pop();
+    setPane("apps");
   };
 
   return (

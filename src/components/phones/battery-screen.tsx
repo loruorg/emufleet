@@ -10,6 +10,7 @@ import { change } from "@/components/phones/actions";
 import { PhoneGuard } from "@/components/phones/phone-screen";
 import { ReopenLine } from "@/components/phones/reopen-line";
 import { PHONE_SCREENS } from "@/components/phones/screens";
+import { UnseenNote } from "@/components/phones/unseen-note";
 import { useShell } from "@/components/shell/shell-context";
 import type { Phone, PhoneBattery } from "@/types/phones";
 
@@ -32,6 +33,7 @@ function Battery({ phone }: { phone: Phone }) {
   const { battery } = phone.device;
   return (
     <Screen title={t("phones.battery.title")}>
+      <UnseenNote phone={phone} path="battery" />
       <div className="px-4 pb-6">
         <Cell
           percent={battery.percent}
