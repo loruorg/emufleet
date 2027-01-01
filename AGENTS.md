@@ -1,7 +1,8 @@
 # EmuFleet
 
-EmuFleet is a self-contained Android emulator manager: a Tauri 2 app with a
-Rust backend in `src-tauri/` and a Next.js static-export frontend in `src/`.
+EmuFleet runs Android apps on a computer without an emulator, on phones that
+the user makes: a Tauri 2 app with a Rust backend in `src-tauri/` and a Next.js
+static-export frontend in `src/`. Read `PRODUCT.md` first.
 
 ## Working rules
 

@@ -8,41 +8,42 @@ web
 
 ## Users
 First: people who want to use an Android app on their computer and know
-nothing about Android tooling. Then developers and testers who run Android
-apps and virtual devices on their own desktop (macOS, Windows, Linux), often
-several at once, for app testing, QA and automation.
+nothing about Android tooling, and people who use one app with several
+accounts. Then developers and testers who need to see how an app behaves on
+other phones, in other places and on other networks.
 
 ## Product Purpose
-EmuFleet runs Android apps on a computer. An app opens in a window of its own
-like any other program, through BareAPK, without an emulator. For apps that
-need a whole Android phone (Google Play, a certain Android version, a foldable)
-it also downloads, creates, runs and controls Google's emulators, without
-Android Studio or a system Android install.
-Success: a user with no Android tooling drops an APK on EmuFleet and uses the
-app after one setup action. The same user gets a running emulator with one more.
+EmuFleet runs Android apps on a computer, each in a window of its own, through
+BareAPK. There is no emulator and no virtual machine. Apps live on phones. A
+phone is a profile: a model such as Google Pixel 8 or Xiaomi 14, a name, its own
+apps with their data, its own internet route, and every value that an app can
+read from a device: place, battery, network, SIM, sensors, files, language.
+Success: a user with no Android tooling drops an APK on EmuFleet and uses it.
+The same user makes a second phone with two presses, and the app there sees
+another device.
 
 ## Positioning
-One small, phone-sized app. Apps come first, emulators second. It owns the
-whole stack natively (Android files, apps, SDK, images, devices, controls),
-with no Java tooling, and gives the same controls to scripts and AI agents
-through a local HTTP API and an MCP server.
+One small, phone-sized app. It owns the whole stack natively, with no Java
+tooling, and gives the same controls to scripts and AI agents through a local
+HTTP API and an MCP server.
 
 ## Operating Context
 - Desktop app (Tauri 2 webview, Next.js static export) with a phone-sized
-  window.
-- Apps open in windows of their own. Live emulator screens stream into the app
-  and into bare windows; the user taps and types into them.
-- Long downloads (1 to 2 GB system images) run in the background.
+  window. Apps open in windows of their own.
+- The Android files (about 700 MB) and a browser for web pages download once.
 - Agents and scripts reach the app on 127.0.0.1 through the local API / MCP.
 
 ## Capabilities and Constraints
-- Apps: add, open, copy, remove, one shared folder, theme, sound, network. Each
-  copy of an app has data of its own.
-- Emulators, with 200+ backend commands: device lifecycle, AVD hardware editing, disk resize,
-  console controls (battery, network, cellular, sensors, GPS routes, biometrics,
-  fold), snapshots, capture, APK/package/file management, logcat, network tools,
-  clone and batch operations, per-device locale and clipboard.
-- Apps that need Google Play services do not run without an emulator. EmuFleet says so and offers one.
+- Phones: make from a model, rename, copy, remove, new identifiers. All values
+  have good defaults from the model, fit together and can be changed. What
+  changes on a real phone in use changes at once in its open apps.
+- Apps: add, open, put on another phone, remove, one shared folder, theme,
+  sound, notifications, adb and Appium.
+- Models are offered with a build of Android 14 that their maker published,
+  because BareAPK runs Android 14.
+- No Google Play services, no device check of Google and no hardware key
+  attestation: apps that need one of them do not run, and EmuFleet says so.
+- Emulators are not part of the product. Never add or offer one.
 - Must not depend on Android Studio, its SDK, `~/.android`, or Java.
 - No telemetry. Free and open source (MIT).
 
@@ -55,11 +56,11 @@ through a local HTTP API and an MCP server.
   animation, easy navigation and setup.
 
 ## Evidence on Hand
-- Real device catalog in `src-tauri/src/catalog.rs`.
+- The catalog of phone models, with a source for each value.
 - No testimonials, metrics or customer claims exist; do not invent any.
 
 ## Product Principles
-1. One action to a running app, one to a running emulator.
+1. One action to a running app, two to a new phone.
 2. Self-contained: nothing outside EmuFleet's own data folder.
 3. Motion explains state; content is always visible without it.
 4. No Android word in the interface where a plain one exists.
