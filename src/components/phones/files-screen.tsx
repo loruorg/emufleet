@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useLast } from "@/components/compat/use-last";
 import { Close, Plus } from "@/components/icons";
 import { Photos } from "@/components/icons/phones";
-import { useLayer } from "@/components/phone/layer";
+import { useIsOnTop } from "@/components/phone/layer";
 import {
   Group,
   Pill,
@@ -26,7 +26,6 @@ import { PhoneGuard } from "@/components/phones/phone-screen";
 import { ReopenLine } from "@/components/phones/reopen-line";
 import { UnseenNote } from "@/components/phones/unseen-note";
 import { Segmented } from "@/components/settings/primitives";
-import { useShell } from "@/components/shell/shell-context";
 import {
   Dialog,
   DialogContent,
@@ -49,8 +48,6 @@ type Editing = { file: PhoneFile | null };
 
 function Files({ phone }: { phone: Phone }) {
   const { t } = useTranslation();
-  const { stack } = useShell();
-  const { depth } = useLayer();
   const { files } = phone.device;
   const [over, setOver] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -59,7 +56,7 @@ function Files({ phone }: { phone: Phone }) {
 
   const save = (next: PhoneFile[]) => change(phone, { files: next });
   const add = (paths: string[]) => save(withAdded(files, paths, Date.now()));
-  useFileDropClaim(stack.length === depth, { onOver: setOver, onDrop: add });
+  useFileDropClaim(useIsOnTop(), { onOver: setOver, onDrop: add });
 
   const choose = () =>
     attempt(phone.name, async () => {

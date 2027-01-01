@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { Phone } from "@/types/phones";
+import { isListed, type Phone } from "@/types/phones";
 
 /** The steps of Android's own setting for the size of text. */
 const SIZES = ["0.85", "1", "1.15", "1.3", "1.5", "2"] as const;
@@ -83,6 +83,11 @@ function Region({ phone }: { phone: Phone }) {
       <Group>
         <Row
           label={t("phones.region.clock")}
+          description={
+            isListed(phone.unseen, "clock") && !isListed(phone.unseen, "region")
+              ? t("phones.unseen")
+              : undefined
+          }
           detail={phoneClock(phone, now)}
           onPress={() => setSetting(true)}
         />
