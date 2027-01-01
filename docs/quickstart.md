@@ -4,17 +4,19 @@ From nothing to an Android app that a script or an AI agent controls.
 
 ## Key facts
 
-- What it is: an open-source desktop app that opens Android apps in windows of
-  their own on macOS, Windows and Linux.
-- Who it is for: people who want to use an Android app or game on a computer,
-  test Android apps, or control them from scripts or AI agents.
+- What it is: an open-source desktop app that runs Android apps on macOS,
+  Windows and Linux, on phones that you make from a list of models.
+- Who it is for: people who want an Android app or game on a computer, people
+  with more than one account in an app, and developers who test how an app
+  behaves on other phones, in other places and on other networks.
 - Price: free, under the MIT license. There is no paid plan, trial, ad or
   account.
 - How to start: get it from https://emufleet.com/download or with Homebrew,
   Scoop or Nix. Then drop an APK on the window. EmuFleet gets the
   Android files and opens the app.
-- Main difference: an app starts with no Android Studio, Java or SDK setup.
-  Scripts and AI agents get a local HTTP API and an MCP server.
+- Main difference: there is no emulator and no virtual machine, and no Android
+  Studio, Java or SDK to set up. Scripts and AI agents get a local HTTP API and
+  an MCP server.
 
 ## 1. Install EmuFleet
 
