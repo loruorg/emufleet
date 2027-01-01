@@ -167,30 +167,39 @@ export function AppsSetup() {
                 className="inset-group transition-colors duration-200"
                 data-over={over}
               >
-                {listed.map((app) => (
-                  <Row
-                    key={app.id}
-                    icon={
-                      app.icon ? (
-                        <img src={app.icon} alt="" className="size-7" />
-                      ) : (
-                        <StatusDot status="stopped" />
-                      )
-                    }
-                    label={app.name}
-                    description={
-                      app.id === chosen?.id
-                        ? t("onboarding.apps.opensWhenReady")
-                        : t("onboarding.apps.waits")
-                    }
-                    onPress={
-                      app.id === chosen?.id
-                        ? undefined
-                        : () => setSetupApp(app.id)
-                    }
-                    chevron={false}
-                  />
-                ))}
+                {listed.map((app) => {
+                  // An agent opens an app while the rest of setup still runs.
+                  const isOpen = app.state === "running";
+                  const isNext = app.id === chosen?.id;
+                  return (
+                    <Row
+                      key={app.id}
+                      icon={
+                        app.icon ? (
+                          <img src={app.icon} alt="" className="size-7" />
+                        ) : (
+                          <StatusDot status="stopped" />
+                        )
+                      }
+                      label={app.name}
+                      description={
+                        isOpen
+                          ? t("compat.state.running")
+                          : isNext
+                            ? t("onboarding.apps.opensWhenReady")
+                            : t("onboarding.apps.waits")
+                      }
+                      onPress={
+                        isOpen
+                          ? () => void openApp(app.id)
+                          : isNext
+                            ? undefined
+                            : () => setSetupApp(app.id)
+                      }
+                      chevron={false}
+                    />
+                  );
+                })}
                 <Row
                   icon={<Plus className="size-5" />}
                   label={t("onboarding.apps.chooseAnother")}
