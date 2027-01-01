@@ -21,13 +21,7 @@
  *
  * A bind failure (port in use) is not a command error: `api_set_enabled`
  * resolves, and the status has `running: false` and an `error` sentence.
- * Requests that change devices do not emit device events of their own; re-read
- * the device list on an `api-request` row whose method is not GET.
  */
-
-import { invoke } from "@tauri-apps/api/core";
-import type { UnlistenFn } from "@tauri-apps/api/event";
-import { listen } from "@tauri-apps/api/event";
 
 export const API_DEFAULT_PORT = 47321;
 
@@ -73,60 +67,4 @@ export interface ApiRequestRow {
   tool: string | null;
   status: number;
   ms: number;
-}
-
-export function apiStatus(): Promise<ApiStatus> {
-  return invoke<ApiStatus>("api_status");
-}
-
-export function apiSetEnabled(enabled: boolean): Promise<ApiStatus> {
-  return invoke<ApiStatus>("api_set_enabled", { enabled });
-}
-
-export function apiSetPort(port: number): Promise<ApiStatus> {
-  return invoke<ApiStatus>("api_set_port", { port });
-}
-
-export function apiSetBridgeOptions(options: {
-  launchFromBridge?: boolean;
-  clientsUseBridge?: boolean;
-}): Promise<ApiStatus> {
-  return invoke<ApiStatus>("api_set_bridge_options", options);
-}
-
-export function apiRevealToken(): Promise<string> {
-  return invoke<string>("api_reveal_token");
-}
-
-export function apiRotateToken(): Promise<string> {
-  return invoke<string>("api_rotate_token");
-}
-
-export function apiRecentRequests(): Promise<ApiRequestRow[]> {
-  return invoke<ApiRequestRow[]>("api_recent_requests");
-}
-
-export function onApiRequest(
-  handler: (row: ApiRequestRow) => void,
-): Promise<UnlistenFn> {
-  return listen<ApiRequestRow>(API_REQUEST_EVENT, (event) =>
-    handler(event.payload),
-  );
-}
-
-export function onApiStatus(
-  handler: (status: ApiStatus) => void,
-): Promise<UnlistenFn> {
-  return listen<ApiStatus>(API_STATUS_EVENT, (event) => handler(event.payload));
-}
-
-/**
- * The command that adds this server to Claude Code through the stdio bridge,
- * which reads the token itself: no token on the command line.
- */
-export function claudeCodeCommand(status: ApiStatus): string {
-  const bridge = status.bridge_path
-    ? `"${status.bridge_path}"`
-    : `"${status.app_path ?? "emufleet"}" --mcp-stdio`;
-  return `claude mcp add emufleet -- ${bridge}`;
 }

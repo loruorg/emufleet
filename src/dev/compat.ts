@@ -52,7 +52,6 @@ const INSTALLED_BYTES = 230_000_000;
 const BROWSER_BYTES = 201_509_367;
 
 const OPTIONS: CompatOptions = {
-  target: { kind: "computer" },
   folder: null,
   theme: "system",
   sound: true,
@@ -117,7 +116,6 @@ const CRASH = failure("crashed", "The app stopped by itself.", {
 const FRESH: ReadonlySet<string> = new Set([
   "fresh",
   "downloading",
-  "fail-accel",
   "fail-disk",
   "fail-offline",
   "fail-download",
@@ -354,7 +352,6 @@ export function compatHandlers(
   const lacks = (
     [
       ["folder-missing", "folder_missing", "The folder is not there."],
-      ["device-missing", "device_missing", "The emulator is not there."],
       ["route-missing", "route_missing", "The proxy is not there."],
       [
         "browser-missing",
@@ -458,12 +455,6 @@ export function compatHandlers(
       await sleep(1600 / backend.speed);
       if (app.state !== "starting")
         throw failure("cancelled", "The start was cancelled.");
-      if (app.options.target.kind === "device") {
-        app.state = "stopped";
-        app.lastOpenedAt = Date.now();
-        await send(app);
-        return null;
-      }
       if (refuses) {
         refuses = false;
         if (lacks) return stopped(app, failure(lacks[1], lacks[2]));

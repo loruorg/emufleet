@@ -14,10 +14,9 @@ const TAB_ICON: Record<Exclude<TabId, "create">, typeof Apps> = {
 };
 
 /**
- * Five places, one bar. Apps come first. Add sits in the middle as the one
- * solid control: a new app or a new phone. The marker over the active tab
- * moves on a CSS transform transition, so it is always where the tab is even
- * if no frame runs.
+ * One bar for all places. Apps come first, and Add is the one solid control.
+ * The marker over the active tab moves on a CSS transform transition, so it is
+ * always where the tab is even if no frame runs.
  */
 export function TabBar() {
   const { t } = useTranslation();
@@ -27,13 +26,14 @@ export function TabBar() {
   return (
     <nav
       aria-label={t("phone.tabs.label")}
-      className="tab-bar absolute inset-x-0 bottom-0 z-30 grid grid-cols-5 px-1"
+      style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
+      className="tab-bar absolute inset-x-0 bottom-0 z-30 grid px-1"
     >
       <span
         aria-hidden="true"
         className="tab-marker"
         data-hidden={tab === "create"}
-        style={{ "--tab": index } as React.CSSProperties}
+        style={{ "--tab": index, "--tabs": TABS.length } as React.CSSProperties}
       >
         <span className="bg-ink mx-auto block h-[3px] w-6 rounded-b-full" />
       </span>
@@ -58,6 +58,7 @@ export function TabBar() {
           );
         }
         const Glyph = TAB_ICON[id];
+        const label = t(`phone.tabs.${id}`);
         return (
           <button
             key={id}
@@ -71,7 +72,7 @@ export function TabBar() {
           >
             <Glyph className="size-[22px]" weight={active ? 2 : 1.7} />
             <span className="text-[0.6875rem] leading-none font-medium">
-              {t(`phone.tabs.${id}`)}
+              {label}
             </span>
           </button>
         );

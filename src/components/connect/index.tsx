@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { commands } from "@/components/command-palette/registry";
@@ -18,9 +17,6 @@ export function ConnectSurface() {
       {
         id: "connect",
         order: 40,
-        icon: "connect",
-        label: t("connect.title"),
-        screen: true,
         render: () => <ConnectScreen />,
       },
     ],
@@ -55,18 +51,8 @@ export function ConnectSurface() {
 /** A plug in the status bar while the local API is serving. */
 function LiveMark() {
   const { t } = useTranslation();
-  const { setTab, refresh } = useShell();
+  const { setTab } = useShell();
   const api = useApi();
-  const { last, pulse } = api;
-
-  // A request can create, start, stop or delete a device, and the backend
-  // sends no device event for it. Anything that is not a read re-reads the
-  // fleet, so the stage and the lists follow what an agent did.
-  useEffect(() => {
-    if (pulse > 0 && last && last.method !== "GET" && last.status < 400) {
-      void refresh();
-    }
-  }, [pulse, last, refresh]);
 
   if (!api.status?.running) return null;
   return (

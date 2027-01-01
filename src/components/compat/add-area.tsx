@@ -7,8 +7,8 @@ import { addFiles, chooseApps } from "@/components/compat/actions";
 import { EmptyIcon } from "@/components/compat/app-icon";
 import { FirstAppNote } from "@/components/compat/first-app-note";
 import { Plus } from "@/components/icons";
-import { messageOf } from "@/hooks/use-fleet";
 import { usePhones, useShownPhone } from "@/hooks/use-phones";
+import { messageOf } from "@/lib/message";
 import { showErrorToast } from "@/lib/toast-utils";
 
 const FREE_APPS = "https://f-droid.org";

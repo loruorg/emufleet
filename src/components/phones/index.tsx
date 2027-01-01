@@ -63,13 +63,10 @@ export function PhonesSurface() {
       {
         id: "phones",
         order: 10,
-        icon: "phones",
-        label: t("phones.title"),
-        screen: true,
         render: () => <PhonesHome />,
       },
     ],
-    [t],
+    [],
   );
 
   screens.useRegister(

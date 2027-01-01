@@ -19,7 +19,6 @@ import { FixCopy } from "@/components/onboarding/failure-copy";
 import {
   closeSetup,
   hideSetup,
-  openSetup,
   setSetupApp,
   useLayerState,
 } from "@/components/onboarding/store";
@@ -254,12 +253,8 @@ export function AppsSetup() {
                 {t("onboarding.apps.choose")}
               </Pill>
             )}
-            <Pill
-              tone="ghost"
-              size="lg"
-              onClick={() => openSetup({ for: "emulator" })}
-            >
-              {t("onboarding.apps.emulatorInstead")}
+            <Pill tone="ghost" size="lg" onClick={hideSetup}>
+              {t("onboarding.lookAround")}
             </Pill>
             <FirstAppNote />
           </>
@@ -277,7 +272,7 @@ export function AppsSetup() {
 export function useOpenAfterSetup() {
   const { t } = useTranslation();
   const { setTab } = useShell();
-  const { subject, opened, hidden, appId } = useLayerState();
+  const { opened, hidden, appId } = useLayerState();
   const status = useCompatStatus();
   const ready = status?.ready ?? null;
   const isDone = status?.setup.state === "done";
@@ -291,13 +286,13 @@ export function useOpenAfterSetup() {
     before.current = ready;
     if (ready !== true) return;
     // The app was chosen on the finished screen, or setup ended just now.
-    if (appId && subject === "apps" && (opened || was === false)) {
+    if (appId && (opened || was === false)) {
       if (opened) setTab("apps");
       closeSetup();
       void openApp(appId);
       return;
     }
-    if (was !== false || subject !== "apps") return;
+    if (was !== false) return;
     if (hidden) {
       closeSetup();
       toast(t("onboarding.apps.readyToast"));
@@ -306,7 +301,7 @@ export function useOpenAfterSetup() {
       closeSetup();
       setTab("apps");
     }
-  }, [ready, appId, subject, opened, hidden, filled, setTab, t]);
+  }, [ready, appId, opened, hidden, filled, setTab, t]);
 
   // Android was ready before, and this app has waited for more.
   useEffect(() => {

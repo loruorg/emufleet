@@ -3,7 +3,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 import { API_STATUS_EVENT } from "@/types/api";
 import {
   INTEGRATIONS_CHANGED_EVENT,

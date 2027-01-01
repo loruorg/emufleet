@@ -1,7 +1,7 @@
 {
   "motion": {
     "preference": "Motion",
-    "system": "Follow system",
+    "system": "System",
     "reduced": "Reduced",
     "description": "Reduced keeps status feedback and makes movement immediate."
   }

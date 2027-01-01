@@ -22,8 +22,6 @@ import {
 } from "@/components/command-palette/registry";
 import { Close, Icon, Search } from "@/components/icons";
 import { useShell } from "@/components/shell/shell-context";
-import { useDevices } from "@/hooks/use-devices";
-import { serialFor } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const ROW = 48;
@@ -32,10 +30,7 @@ const ROW = 48;
 const GROUP_ORDER: readonly CommandGroup[] = [
   "apps",
   "phones",
-  "device",
-  "fleet",
   "view",
-  "images",
   "system",
 ];
 
@@ -55,7 +50,7 @@ interface Section {
  * A top sheet in the phone frame: it drops from under the status bar's search
  * button, full width less 12px a side. Cmd/Ctrl-K or the search button opens
  * it, typing filters it, arrows move through every group, Enter runs, Escape
- * closes. It is always scoped to the selection, and says so in one line.
+ * closes.
  */
 export function CommandPalette() {
   const { t } = useTranslation();
@@ -69,32 +64,19 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
-  // The fleet is read only while the palette is open, so a status event does
-  // not render a closed palette.
-  const allDevices = useDevices(shell.paletteOpen);
-  const context = useMemo<CommandContext>(() => {
-    const byId = new Map(allDevices.map((device) => [device.id, device]));
-    const devices = shell.selectedIds.flatMap((id) => {
-      const device = byId.get(id);
-      return device ? [device] : [];
-    });
-    return {
-      device: shell.selectedId ? (byId.get(shell.selectedId) ?? null) : null,
-      devices,
-      allDevices,
+  const context = useMemo<CommandContext>(
+    () => ({
       setPane: shell.setPane,
-      select: shell.select,
-      setSelection: shell.setSelection,
       show: shell.show,
-      refresh: shell.refresh,
       close: shell.closePalette,
-    };
-  }, [shell, allDevices]);
+    }),
+    [shell.setPane, shell.show, shell.closePalette],
+  );
 
   // Commands that can run now come first; a disabled one still shows, so the
   // user learns it exists, but never takes the cursor.
   const ranked = useMemo(() => {
-    const all = rankCommands(entries, query, context).slice(0, 60);
+    const all = rankCommands(entries, query).slice(0, 60);
     const ready = (row: Ranked) =>
       !row.entry.enabled || row.entry.enabled(context);
     return [...all.filter(ready), ...all.filter((row) => !ready(row))];
@@ -199,18 +181,6 @@ export function CommandPalette() {
       ?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
 
-  const scopeLine =
-    context.devices.length > 1
-      ? t("palette.scopedToMany", { count: context.devices.length })
-      : context.device
-        ? t("palette.scopedTo", {
-            name: context.device.display_name,
-            serial: serialFor(context.device.port),
-          })
-        : context.allDevices.length > 0
-          ? t("palette.scopeNone")
-          : null;
-
   const optionId = (index: number) => `${listId}-option-${index}`;
   let index = -1;
 
@@ -254,14 +224,12 @@ export function CommandPalette() {
             }
           }}
           onKeyDown={onKeyDown}
+          aria-describedby={undefined}
           className="bg-float cast fixed inset-x-3 top-[calc(var(--bar-top)+2px)] z-10000 mx-auto flex max-h-[calc(100dvh-var(--bar-top)-1.5rem)] max-w-[33.5rem] flex-col overflow-hidden rounded-xl outline-none"
         >
           <DialogPrimitive.Title className="sr-only">
             {t("palette.title")}
           </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            {scopeLine}
-          </DialogPrimitive.Description>
 
           <div className="shrink-0 px-2 pt-2">
             <div className="bg-well flex h-12 items-center gap-2.5 rounded-lg pr-1.5 pl-3.5">
@@ -304,9 +272,6 @@ export function CommandPalette() {
                 </button>
               ) : null}
             </div>
-            <p className="text-muted truncate px-3.5 pt-2 pb-1 text-xs">
-              {scopeLine}
-            </p>
           </div>
 
           <div

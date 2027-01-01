@@ -7,26 +7,21 @@ import { useDefaultCommands } from "@/components/command-palette/default-command
 import { CommandPalette } from "@/components/command-palette/palette";
 import { FirstRun } from "@/components/onboarding/first-run";
 import { useLayerState } from "@/components/onboarding/store";
-import { usePhoneScreens } from "@/components/phone/screens";
 import { TabStack } from "@/components/phone/stack";
 import { StatusBar } from "@/components/phone/status-bar";
 import { TabBar } from "@/components/phone/tab-bar";
-import { useBootSection } from "@/components/shell/boot-section";
 import { ConfirmHost } from "@/components/shell/confirm";
 import {
   ShellProvider,
   TABS,
+  type TabId,
   useShell,
 } from "@/components/shell/shell-context";
 import { UpdateNotice } from "@/components/updater/update-notice";
-import { useShowDevice } from "@/components/windows/use-show-device";
 import { usePlatformMark } from "@/hooks/use-platform-mark";
-import type { SdkStatus } from "@/types/sdk";
 
 export interface AppShellProps {
-  sdk: SdkStatus | null;
-  refreshSdk: () => Promise<void>;
-  defaultPane: string;
+  defaultPane: TabId;
 }
 
 /**
@@ -45,9 +40,7 @@ export function AppShell(props: AppShellProps) {
 /** The frame's own registrations. A surface can replace any of them by id. */
 function ShellDefaults() {
   const { t } = useTranslation();
-  usePhoneScreens();
   useDefaultCommands(t);
-  useBootSection(t);
   return null;
 }
 
@@ -58,7 +51,6 @@ function PhoneFrame() {
   const firstRun = useLayerState().opened;
 
   usePlatformMark();
-  useShowDevice();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -71,10 +63,9 @@ function PhoneFrame() {
         return;
       }
       if (paletteOpen) return;
-      // A control that used the key already (an open Select closing, the
-      // device screen sending Android Back) keeps it.
+      // A control that used the key already (an open Select closing) keeps it.
       if (event.defaultPrevented) return;
-      if (mod && /^[1-5]$/.test(key)) {
+      if (mod && /^[1-9]$/.test(key) && Number(key) <= TABS.length) {
         event.preventDefault();
         setTab(TABS[Number(key) - 1], { instant: true });
         return;

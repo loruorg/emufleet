@@ -16,12 +16,11 @@ import type { RouteEntry } from "@/types/egress";
 
 /**
  * One saved route in a list: its check mark, its name, protocol and
- * address, the last check (exit country and latency, or the error), and how
- * many devices use it. In select mode the mark becomes a select ring.
+ * address, and the last check (exit country and latency, or the error). In
+ * select mode the mark becomes a select ring.
  */
 export function RouteRow({
   route,
-  devices,
   checking,
   queued,
   checkError,
@@ -32,8 +31,6 @@ export function RouteRow({
   style,
 }: {
   route: RouteEntry;
-  /** How many devices use the route. */
-  devices: number;
   checking: boolean;
   queued: boolean;
   /** A check that could not run at all. */
@@ -97,11 +94,6 @@ export function RouteRow({
         >
           {readout}
         </span>
-        {devices > 0 ? (
-          <span className="text-muted text-xs">
-            {t("routes.row.devices", { count: devices })}
-          </span>
-        ) : null}
       </span>
       {selecting ? null : (
         <svg

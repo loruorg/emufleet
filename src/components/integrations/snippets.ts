@@ -25,10 +25,10 @@ export const LANGUAGE_LABELS: Record<Language, string> = {
 };
 
 export type ExampleId =
-  | "listDevices"
-  | "startDevice"
+  | "listApps"
+  | "openApp"
   | "screenshot"
-  | "stopDevice"
+  | "closeApp"
   | "openapi"
   | "mcpListTools"
   | "mcpCallTool";
@@ -39,30 +39,34 @@ export interface Example {
   id: ExampleId;
   group: "rest" | "mcp";
   method: "GET" | "POST";
-  /** `{id}` stands for the device. */
   path: string;
   body?: Json;
+  /** The body names an app, as `app_id`. */
+  forApp?: boolean;
 }
 
 export const EXAMPLES: readonly Example[] = [
-  { id: "listDevices", group: "rest", method: "GET", path: "/v1/devices" },
+  { id: "listApps", group: "rest", method: "GET", path: "/v1/apps" },
   {
-    id: "startDevice",
+    id: "openApp",
     group: "rest",
     method: "POST",
-    path: "/v1/devices/{id}/start",
+    path: "/v1/tools/open_computer_app",
+    forApp: true,
   },
   {
     id: "screenshot",
     group: "rest",
     method: "POST",
-    path: "/v1/devices/{id}/screenshot",
+    path: "/v1/tools/screenshot_computer_app",
+    forApp: true,
   },
   {
-    id: "stopDevice",
+    id: "closeApp",
     group: "rest",
     method: "POST",
-    path: "/v1/devices/{id}/stop",
+    path: "/v1/tools/close_computer_app",
+    forApp: true,
   },
   { id: "openapi", group: "rest", method: "GET", path: "/v1/openapi.json" },
   {
@@ -81,26 +85,21 @@ export const EXAMPLES: readonly Example[] = [
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
-      params: { name: "list_devices", arguments: {} },
+      params: { name: "list_computer_apps", arguments: {} },
     },
   },
 ];
 
-/** Stands for a device when the fleet is empty. */
-export const DEVICE_PLACEHOLDER = "DEVICE_ID";
+/** Stands for an app when there is none. */
+export const APP_PLACEHOLDER = "APP_ID";
 
 export interface SnippetTarget {
   /** `http://127.0.0.1:<port>`. */
   baseUrl: string;
   /** Absolute path of the token file. */
   tokenFile: string;
-  /** A device id or name, unencoded. */
-  device: string;
-}
-
-/** The request path with the device filled in. */
-export function examplePath(example: Example, device: string): string {
-  return example.path.replace("{id}", encodeURIComponent(device));
+  /** An app id or name. */
+  app: string;
 }
 
 /** Only reads are sent for real from the screen. */
@@ -137,7 +136,7 @@ function curl(example: Example, url: string, target: SnippetTarget): string {
   if (example.body !== undefined) {
     lines.push(`-H "Content-Type: application/json"`);
     lines.push(`-H "Accept: ${MCP_ACCEPT}"`);
-    lines.push(`-d '${JSON.stringify(example.body)}'`);
+    lines.push(`-d ${shellQuoted(JSON.stringify(example.body))}`);
   }
   lines.push(url);
   return lines.join(" \\\n  ");
@@ -265,7 +264,8 @@ function powershell(
     "-Headers $headers",
   ];
   if (example.body !== undefined) {
-    lines.push(`$body = '${JSON.stringify(example.body)}'`);
+    const body = JSON.stringify(example.body).replaceAll("'", "''");
+    lines.push(`$body = '${body}'`);
     // Windows PowerShell 5.1 sends a string body as ISO-8859-1 unless the
     // charset is named, so a name or path with "é" would arrive broken.
     call.push(`-ContentType "application/json; charset=utf-8"`, "-Body $body");
@@ -280,18 +280,21 @@ export function snippet(
   example: Example,
   target: SnippetTarget,
 ): string {
-  const url = `${target.baseUrl}${examplePath(example, target.device)}`;
+  const url = `${target.baseUrl}${example.path}`;
+  const filled = example.forApp
+    ? { ...example, body: { app_id: target.app } }
+    : example;
   switch (language) {
     case "curl":
-      return curl(example, url, target);
+      return curl(filled, url, target);
     case "javascript":
-      return javascript(example, url, target);
+      return javascript(filled, url, target);
     case "python":
-      return python(example, url, target);
+      return python(filled, url, target);
     case "go":
-      return go(example, url, target);
+      return go(filled, url, target);
     case "powershell":
-      return powershell(example, url, target);
+      return powershell(filled, url, target);
   }
 }
 

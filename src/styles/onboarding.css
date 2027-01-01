@@ -83,36 +83,12 @@
   background: var(--track);
 }
 
-.meter-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--ink);
-  transform-origin: left;
-  transition: transform 420ms var(--ease-out);
-}
-
-/* A package that lands: the check is drawn at its full size, then settles. */
-.plan-done {
-  animation: plan-done 320ms var(--ease-out);
-}
-
-@keyframes plan-done {
-  from {
-    transform: scale(0.6);
-  }
-}
-
 .fix-details summary {
   list-style: none;
 }
 
 .fix-details summary::-webkit-details-marker {
   display: none;
-}
-
-/* The fleet card while setup runs out of sight. */
-.setup-card-meter {
-  margin-top: 0.75rem;
 }
 
 :root[data-window-hidden="true"] .glass-scan {
@@ -124,12 +100,8 @@
   transform: translate3d(0, 50%, 0);
 }
 
-:root[data-motion="reduced"] :is(.glass-fill, .meter-fill) {
+:root[data-motion="reduced"] .glass-fill {
   transition: none;
-}
-
-:root[data-motion="reduced"] .plan-done {
-  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -138,11 +110,7 @@
     transform: translate3d(0, 50%, 0);
   }
 
-  :root[data-motion="system"] :is(.glass-fill, .meter-fill) {
+  :root[data-motion="system"] .glass-fill {
     transition: none;
-  }
-
-  :root[data-motion="system"] .plan-done {
-    animation: none;
   }
 }

@@ -15,7 +15,6 @@ import {
 import { AppIcon } from "@/components/compat/app-icon";
 import { problemBody, problemTitle } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
-import { chooseHostPath } from "@/components/inspector/apps/dialogs";
 import { setSetupApp } from "@/components/onboarding/store";
 import { Pill } from "@/components/phone/screen";
 import { PHONE_SCREENS } from "@/components/phones/screens";
@@ -38,8 +37,9 @@ import {
   useCompatProblem,
   useCompatStatus,
 } from "@/hooks/use-compat";
-import { messageOf } from "@/hooks/use-fleet";
 import { choosePhone, usePhone, usePhones } from "@/hooks/use-phones";
+import { chooseHostPath } from "@/lib/dialogs";
+import { messageOf } from "@/lib/message";
 import { showErrorToast } from "@/lib/toast-utils";
 import type { CompatOptions } from "@/types/compat";
 

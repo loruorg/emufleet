@@ -1,6 +1,5 @@
 "use client";
 
-import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { readSetupApp, setSetupApp } from "@/components/onboarding/store";
 import { askConfirm } from "@/components/shell/confirm";
 import { isFailure, nameOfFile } from "@/hooks/compat-model";
@@ -18,6 +17,7 @@ import {
 } from "@/hooks/use-compat";
 import { readShownPhone } from "@/hooks/use-phones";
 import i18n from "@/i18n";
+import { chooseApks } from "@/lib/dialogs";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import type { CompatApp, CompatFailure, CompatOptions } from "@/types/compat";
 

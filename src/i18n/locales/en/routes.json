@@ -6,7 +6,7 @@
     },
     "entry": {
       "title": "Routes",
-      "footer": "Send a device's traffic through a proxy or a VPN. If the route fails, TCP stops. UDP, IPv6 and DNS can go direct.",
+      "footer": "Send an app through a proxy or a VPN. If the route fails, the app is offline. Nothing goes around the route.",
       "saved": "{{ok}} checked OK",
       "proxy": {
         "none": "No proxies saved"
@@ -20,7 +20,7 @@
         "title": "Proxies",
         "none": "No proxies saved",
         "add": "Add a proxy",
-        "search": "Search name, address, country or tag",
+        "search": "Name, address, country or tag",
         "checkFooter": "A check sends one HTTPS request through each proxy. It finds the exit address, the country and the time.",
         "import": "Import proxies",
         "importHint": "Paste a list or drop a file",
@@ -30,7 +30,7 @@
         "title": "VPNs",
         "none": "No VPNs saved",
         "add": "Add a WireGuard config",
-        "search": "Search name, endpoint, country or tag",
+        "search": "Name, address, country or tag",
         "checkFooter": "A check sends one HTTPS request through each VPN. It finds the exit address, the country and the time.",
         "import": "Import WireGuard configs",
         "importHint": "Paste a .conf text or drop a .conf file",
@@ -69,10 +69,6 @@
       "reset": "Show all",
       "move": "Import and export",
       "exportHint": "Copy or save as text. The text holds passwords."
-    },
-    "row": {
-      "devices_one": "{{count}} device",
-      "devices_other": "{{count}} devices"
     },
     "check": {
       "now": "Check now",
@@ -120,7 +116,6 @@
       },
       "edit": "Edit",
       "editRow": "Edit the proxy",
-      "noTraffic": "No device uses it",
       "lastCheck": "Last check",
       "checkFooter": "A check sends one HTTPS request through the route.",
       "checkedAt": "Checked {{when}}",
@@ -129,18 +124,13 @@
       "exitIp": "Exit address",
       "country": "Country",
       "latency": "Time",
-      "dns": "Encrypted DNS",
-      "dnsYes": "Reaches port 853",
-      "dnsNo": "Does not reach port 853",
       "fields": "Settings",
       "tunnel": "Tunnel",
       "nameTags": "Name and tags",
       "none": "None",
       "saved": "Saved",
       "deleteProxy": "Delete the proxy",
-      "deleteVpn": "Delete the VPN",
-      "up": "Up",
-      "down": "Down"
+      "deleteVpn": "Delete the VPN"
     },
     "field": {
       "name": "Name",
@@ -168,30 +158,12 @@
       "label_one": "{{count}} check, {{failures}} failed. The slowest answer took {{slowest}} ms.",
       "label_other": "{{count}} checks, {{failures}} failed. The slowest answer took {{slowest}} ms."
     },
-    "users": {
-      "title": "Devices",
-      "footer": "Set direct sends the traffic of the device direct again.",
-      "empty": {
-        "proxy": "No device uses this proxy.",
-        "vpn": "No device uses this VPN."
-      },
-      "emptyHint": "Choose the route on the Route row of a device.",
-      "setDirect": "Set direct",
-      "directDone": "{{name}} goes direct now.",
-      "directFailed": "The route did not change."
-    },
     "delete": {
       "titleOne": "Delete {{name}}?",
       "titleMany_one": "Delete {{count}} route?",
       "titleMany_other": "Delete {{count}} routes?",
       "body": "You cannot undo this.",
-      "inUse_one": "{{count}} device uses this. It must go direct before the delete.",
-      "inUse_other": "{{count}} devices use this. They must go direct before the delete.",
-      "inUseMany_one": "{{count}} device uses one of these routes. It must go direct before the delete.",
-      "inUseMany_other": "{{count}} devices use these routes. They must go direct before the delete.",
       "confirm": "Delete",
-      "directAndDelete_one": "Set {{count}} device direct and delete",
-      "directAndDelete_other": "Set {{count}} devices direct and delete",
       "doneOne": "Deleted {{name}}.",
       "doneMany_one": "Deleted {{count}} route.",
       "doneMany_other": "Deleted {{count}} routes.",
@@ -322,82 +294,6 @@
       "save": "Save as a file",
       "saved": "Saved",
       "failed": "The export did not finish"
-    },
-    "device": {
-      "title": "Route",
-      "direct": "Direct",
-      "reading": "Reading",
-      "change": "Change route",
-      "open": {
-        "proxy": "Open the proxy",
-        "vpn": "Open the VPN"
-      },
-      "state": {
-        "direct": "Direct. Traffic leaves from this computer.",
-        "pending": "Saved. It applies when the device starts.",
-        "pendingRunning": "Saved. The gateway of the device is not up yet.",
-        "active": "Active. Traffic goes through the route.",
-        "failed": "Failed. The route does not answer. TCP traffic is blocked. It does not go direct."
-      },
-      "short": {
-        "direct": "Direct",
-        "pending": "Applies at the next start",
-        "active": "Active",
-        "failed": "Failed. TCP traffic is blocked."
-      },
-      "summary": {
-        "direct": "Direct",
-        "pending": "{{name}} · next start",
-        "active": "{{name}}",
-        "failed": "{{name}} · failed"
-      }
-    },
-    "coverage": {
-      "title": "Which traffic uses the route",
-      "tcp": "TCP:",
-      "dns": "DNS:",
-      "udp": "UDP and IPv6:",
-      "values": {
-        "tcp": {
-          "route": "goes through the route.",
-          "direct": "leaves from this computer."
-        },
-        "dns": {
-          "route": "goes through the route as encrypted DNS.",
-          "direct": "leaves from this computer.",
-          "unchecked": "the resolver of this computer answers. The route has no check yet; encrypted DNS goes on after a check reaches port 853.",
-          "noEncryptedDns": "the resolver of this computer answers. The last check of the route did not reach encrypted DNS on port 853.",
-          "notYet": "the resolver of this computer answers until the guard is on, at the end of the boot."
-        },
-        "udp": {
-          "blocked": "are blocked.",
-          "direct": "leave from this computer.",
-          "noRoot": "leave from this computer. This system image has no root, so EmuFleet cannot block them.",
-          "notYet": "leave from this computer until the guard is on, at the end of the boot."
-        }
-      }
-    },
-    "pick": {
-      "title": "Route",
-      "directBody": "No route. Traffic leaves from this computer.",
-      "footer": "The route applies when the device starts.",
-      "footerRunning": "The device is on. A new route applies at once: its connections close and open again through the new route.",
-      "addProxy": "Add a proxy",
-      "noProxies": "No proxies saved",
-      "addVpn": "Add a WireGuard config",
-      "noVpns": "No VPNs saved",
-      "blockNote": "If the route fails, TCP traffic stops. It does not go direct. If the gateway cannot start, the device does not start. UDP, IPv6 and DNS go direct until the boot is complete, and UDP and IPv6 always go direct on an image with no root.",
-      "doneRoute": "The device uses {{name}} now.",
-      "doneDirect": "The device goes direct now.",
-      "pendingNote": "It applies when the device starts.",
-      "failed": "The route did not change"
-    },
-    "usage": {
-      "oneDevice": "1 device",
-      "state": {
-        "pending": "Applies when {{device}} starts.",
-        "failed": "The route does not answer. TCP traffic of {{device}} is blocked."
-      }
     },
     "commands": {
       "proxies": "Open proxies",

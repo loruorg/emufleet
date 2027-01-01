@@ -1,10 +1,8 @@
 "use client";
 
-import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { SetupSubject } from "@/components/onboarding/store";
 import {
   Dialog,
   DialogContent,
@@ -12,80 +10,55 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { CompatLicence } from "@/types/compat";
-import type { LicenseStatus } from "@/types/sdk";
+import { readCompatLicence } from "@/hooks/use-compat";
+import { messageOf } from "@/lib/message";
 
-/** A command of the apps rejects with an object, the others with a text. */
-function failureText(failure: unknown): string {
-  return typeof failure === "object" && failure && "message" in failure
-    ? String(failure.message)
-    : String(failure);
-}
-
-type Text = Pick<LicenseStatus, "id" | "text">;
-
-/** The licence texts for what each setup downloads. */
-function readLicences(subject: SetupSubject): Promise<Text[]> {
-  return subject === "apps"
-    ? invoke<CompatLicence>("compat_licence").then((licence) => [licence])
-    : invoke<LicenseStatus[]>("setup_licenses_cmd");
-}
-
-/** Google's SDK licence texts for what setup installs, in a sheet. */
+/** Google's licence for the Android files that setup downloads, in a sheet. */
 export function LicenceSheet({
-  subject,
   open,
   onOpenChange,
 }: {
-  subject: SetupSubject;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [licences, setLicences] = useState<Text[] | null>(null);
+  const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || licences) return;
+    if (!open || text !== null) return;
     let current = true;
     setError(null);
-    readLicences(subject)
-      .then((rows) => {
-        if (current) setLicences(rows);
+    readCompatLicence()
+      .then((licence) => {
+        if (current) setText(licence.text);
       })
       .catch((failure: unknown) => {
-        if (current) setError(failureText(failure));
+        if (current) setError(messageOf(failure));
       });
     return () => {
       current = false;
     };
-  }, [subject, open, licences]);
+  }, [open, text]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3">
         <DialogHeader>
           <DialogTitle>{t("onboarding.licenceTitle")}</DialogTitle>
-          <DialogDescription>{t("setup.licencesSubtitle")}</DialogDescription>
+          <DialogDescription>{t("onboarding.licenceBody")}</DialogDescription>
         </DialogHeader>
         <div className="max-h-[55vh] overflow-y-auto">
-          {error ? (
+          {text === null ? (
             <p className="text-muted text-sm">
-              {t("onboarding.licenceFailed", { error })}
-            </p>
-          ) : licences === null ? (
-            <p className="text-muted text-sm">
-              {t("onboarding.licenceLoading")}
+              {error
+                ? t("onboarding.licenceFailed", { error })
+                : t("onboarding.licenceLoading")}
             </p>
           ) : (
-            licences.map((licence) => (
-              <pre
-                key={licence.id}
-                className="font-data text-ink py-2 text-[0.6875rem] leading-relaxed whitespace-pre-wrap"
-              >
-                {licence.text}
-              </pre>
-            ))
+            <pre className="font-data text-ink py-2 text-[0.6875rem] leading-relaxed whitespace-pre-wrap">
+              {text}
+            </pre>
           )}
         </div>
       </DialogContent>

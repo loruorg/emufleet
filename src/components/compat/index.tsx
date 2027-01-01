@@ -22,17 +22,11 @@ export function CompatSurface() {
       {
         id: "apps",
         order: 5,
-        icon: "apps",
-        label: t("compat.title"),
-        screen: true,
         render: () => <AppsHome />,
       },
       {
         id: "create",
         order: 15,
-        icon: "plus",
-        label: t("compat.add.pane"),
-        screen: true,
         render: () => <AddHome />,
       },
     ],

@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 import type { ApiRequestRow, ApiStatus } from "@/types/api";
 
 /** How many requests the screen keeps. The backend ring holds 50. */

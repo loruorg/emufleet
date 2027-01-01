@@ -96,31 +96,29 @@
       "openapi": "OpenAPI",
       "copy": "Copy",
       "copyAria": "Copy the {{title}} example",
-      "copied": "Example copied. It contains your token.",
+      "copied": "Example copied.",
       "tryIt": "Try it",
       "trying": "Sending",
       "tryAria": "Send the {{title}} request",
       "status": "Status",
       "time": "{{ms}} ms",
       "truncated": "The answer is longer than 64 KB. The rest is not shown.",
-      "deviceNote": "Examples use your first device. Change the id to use another one.",
-      "devicePlaceholder": "Examples use DEVICE_ID. Replace it with a device id or name.",
       "items": {
-        "listDevices": {
-          "title": "List devices",
-          "description": "Every device with its status."
+        "listApps": {
+          "title": "List apps",
+          "description": "Every app with its state."
         },
-        "startDevice": {
-          "title": "Start a device",
-          "description": "Starts the device. Poll it until its status is running."
+        "openApp": {
+          "title": "Open an app",
+          "description": "Answers when the app is on the screen."
         },
         "screenshot": {
           "title": "Take a screenshot",
-          "description": "Returns the PNG as png_base64."
+          "description": "Returns the picture as image_base64."
         },
-        "stopDevice": {
-          "title": "Stop a device",
-          "description": "Stops the device."
+        "closeApp": {
+          "title": "Close an app",
+          "description": "The app gets 3 seconds to save."
         },
         "openapi": {
           "title": "OpenAPI document",
@@ -132,19 +130,20 @@
         },
         "mcpCallTool": {
           "title": "Call an MCP tool",
-          "description": "Runs list_devices through MCP."
+          "description": "Runs list_computer_apps through MCP."
         }
       },
       "openapiUrl": "Document address",
       "copyUrl": "Copy the address",
-      "urlCopied": "Address copied",
       "file": "Document file",
       "fileDescription": "Saves to the Downloads folder.",
       "save": "Save JSON",
       "saving": "Saving",
       "saved": "Saved to {{path}}",
       "saveFailed": "Could not save the document",
-      "openapiFooter": "Import the saved file into Postman, Insomnia or Bruno. The file has no token."
+      "openapiFooter": "Import the saved file into Postman, Insomnia or Bruno. The file has no token.",
+      "appNote": "The examples use your first app.",
+      "appPlaceholder": "Put the name of an app in place of APP_ID."
     },
     "copyFailed": "Could not copy",
     "preview": {
