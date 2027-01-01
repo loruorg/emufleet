@@ -197,6 +197,21 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
   vec![format!("{path} by {way}: {given} -> {read}")]
 }
 
+/// Where EmuFleet tells the person something else than BareAPK about what apps can see.
+fn marks(open: &[String], unseen: &[String]) -> Vec<String> {
+  // A single extension or codec has no mark of its own.
+  let whole = |path: &&String| values::GROUPS.contains(path);
+  let hidden = open.iter().filter(whole).filter(|path| !unseen.contains(path));
+  let shown = unseen
+    .iter()
+    .filter(whole)
+    .filter(|path| !open.contains(path));
+  hidden
+    .map(|path| format!("{path} has no mark, and BareAPK does not show it"))
+    .chain(shown.map(|path| format!("{path} has the mark, and BareAPK shows it")))
+    .collect()
+}
+
 /// The parts of an answer that name BareAPK.
 fn named(read: &Value) -> String {
   let is_named = |one: &String| one.to_lowercase().contains("bareapk");
@@ -215,9 +230,10 @@ fn named(read: &Value) -> String {
 async fn compare(engine: &Engine, app: &App, when: &str) -> Vec<String> {
   let phone = engine.phone(&app.phone_id).expect("phone");
   let facts = facts(engine, app).await;
+  let mut all = Vec::new();
   let answer = engine.act(&app.id, "get_device", json!({})).await;
   let open = not_supported(&answer.expect("get_device"));
-  let mut all = Vec::new();
+  all.extend(marks(&open, &phone.unseen));
   let (mut asked, mut later) = (0, 0);
   for (path, ways) in &facts {
     if values::is_listed(&open, path) {

@@ -452,7 +452,6 @@ const LATER: &[&str] = &[
   "cameras",
   "codecs",
   "audio",
-  "bluetooth",
   "features",
   "apps",
   "clock",

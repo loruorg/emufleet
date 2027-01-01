@@ -2486,9 +2486,9 @@ async fn what_apps_cannot_see_yet_never_waits() {
   let bench = Bench::new();
   let app = bench.added().await;
   bench.engine.open(&app.id).await.expect("open");
-  let change = json!({ "bluetooth": { "is_on": false } });
+  let change = json!({ "audio": { "is_headset_plugged": true } });
   let now = bench.change_phone(&app.phone_id, change).await;
-  assert!(now.unseen.iter().any(|path| path == "bluetooth"));
+  assert!(now.unseen.iter().any(|path| path == "audio"));
   assert!(now.waiting.is_empty() && bench.device_news().is_empty());
 }
 
