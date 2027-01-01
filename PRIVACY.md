@@ -1,14 +1,14 @@
 # Privacy
 
-EmuFleet has no account and no telemetry. Your devices, apps and settings stay
-on your computer, and we do not receive them.
+EmuFleet has no account and no telemetry. Your apps, their data and your
+settings stay on your computer, and we do not receive them.
 
 To do its work, the app connects to other companies: to Google for the Android
-files that apps need, a browser for their web pages when the computer has none,
-the Android tools and system images, to GitHub for updates and for BareAPK, the
-program that runs the apps, and to the proxies and VPNs that you add. When you
-check a route, it asks a public service for the address of that route. Android
-and the apps on your devices make their own connections, as on a phone.
+files that apps need and for a browser for their web pages when the computer has
+none, to GitHub for updates, for BareAPK, the program that runs the apps, and
+for the Xray core when you ask for it, and to the proxies and VPNs that you add.
+When you check a route, EmuFleet asks a public service for the address of that
+route. Your apps make their own connections, as on a phone.
 
 The local API and MCP server are off until you turn them on, and they answer
 only programs on your computer that have your token.

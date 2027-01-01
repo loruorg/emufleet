@@ -53,7 +53,7 @@ export function renderCask(downloads) {
 
   url "https://github.com/loruorg/emufleet/releases/download/v#{version}/EmuFleet_#{version}_#{arch}.dmg"
   name "EmuFleet"
-  desc "Android emulator manager"
+  desc "Runs Android apps in windows of their own"
   homepage "https://emufleet.com/"
 
   livecheck do

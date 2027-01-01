@@ -1,5 +1,5 @@
 {
-  description = "EmuFleet, an Android emulator manager, from its release AppImage";
+  description = "EmuFleet, Android apps in windows of their own, from its release AppImage";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -28,44 +28,6 @@
         inherit (release) version;
         inherit src;
 
-        # The Android emulator that EmuFleet downloads runs inside this
-        # environment too, so its system libraries belong here.
-        extraPkgs =
-          pkgs: with pkgs; [
-            alsa-lib
-            dbus
-            expat
-            fontconfig
-            freetype
-            libdrm
-            libGL
-            libpulseaudio
-            libxkbcommon
-            libxkbfile
-            libbsd
-            libpng
-            nspr
-            nss
-            vulkan-loader
-            xdg-utils
-            zlib
-            libx11
-            libxcomposite
-            libxcursor
-            libxdamage
-            libxext
-            libxfixes
-            libxi
-            libxrandr
-            libxrender
-            libxtst
-            libxcb
-            xcbutilimage
-            xcbutilkeysyms
-            xcbutilrenderutil
-            xcbutilwm
-          ];
-
         extraInstallCommands = ''
           install -Dm444 ${contents}/EmuFleet.desktop $out/share/applications/emufleet.desktop
           substituteInPlace $out/share/applications/emufleet.desktop --replace-fail 'Exec=emufleet' "Exec=$out/bin/emufleet"
@@ -73,7 +35,7 @@
         '';
 
         meta = {
-          description = "Android emulator manager";
+          description = "Android apps in windows of their own";
           homepage = "https://emufleet.com";
           license = lib.licenses.mit;
           platforms = [ system ];

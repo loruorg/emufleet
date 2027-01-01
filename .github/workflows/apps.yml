@@ -1,8 +1,8 @@
 name: Apps
 
-# Runs a real Android app without an emulator on each desktop system: the setup with its download from Google, the app in
-# a window, a second copy, and pictures. It tests the release build and keeps the one for macOS, for a look on a real
-# Mac. Run it before a release (docs/releasing.md).
+# Runs a real Android app on each desktop system: the setup with its download from Google, the app in a window, a second
+# copy, and pictures. It tests the release build and keeps the one for macOS, for a look on a real Mac. Run it before a
+# release (docs/releasing.md).
 on:
   workflow_dispatch:
     inputs:
