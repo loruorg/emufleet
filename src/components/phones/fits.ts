@@ -1,7 +1,7 @@
 /**
- * Values that no longer fit the rest of the phone. Nothing is stopped: the
- * list says it next to the value, and the person decides. What cannot work at
- * all, such as a wrong check digit, the backend refuses.
+ * Values that do not fit the rest of the phone and still work: the list says it
+ * next to the value, and the person decides. What no app could start with, such
+ * as a wrong check digit or a fingerprint of another model, the backend refuses.
  */
 
 import type { Phone, PhoneCountry, PhoneModel } from "../../types/phones.ts";
@@ -15,15 +15,8 @@ export function misfits(
   model: PhoneModel | null,
   countries: readonly PhoneCountry[],
 ): Misfit[] {
-  const { identity, build, sim, region } = phone.device;
+  const { identity, sim, region } = phone.device;
   const found: Misfit[] = [];
-  const own = `${identity.brand}/${identity.product}/${identity.device}:`;
-  if (!build.fingerprint.startsWith(own))
-    found.push({
-      path: "build.fingerprint",
-      reason: "model",
-      model: identity.model,
-    });
   if (
     model &&
     identity.manufacturer.toLowerCase() !== model.maker.toLowerCase() &&

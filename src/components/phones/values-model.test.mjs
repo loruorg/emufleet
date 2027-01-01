@@ -143,15 +143,18 @@ test("a phone as it came has no note", () => {
 test("a value that does not fit gets one", () => {
   const other = {
     ...phone,
+    changed: ["identity.manufacturer"],
     device: {
       ...device,
-      identity: { ...device.identity, brand: "samsung" },
+      identity: { ...device.identity, manufacturer: "samsung" },
       region: { time_zone: "Asia/Tokyo" },
       sim: { ...device.sim, operator: "44010" },
     },
   };
   assert.deepEqual(
-    misfits(other, null, [germany]).map((entry) => entry.path),
-    ["build.fingerprint", "region.time_zone", "sim.operator"],
+    misfits(other, { maker: "Google", name: "Pixel 8" }, [germany]).map(
+      (entry) => entry.path,
+    ),
+    ["identity.manufacturer", "region.time_zone", "sim.operator"],
   );
 });
