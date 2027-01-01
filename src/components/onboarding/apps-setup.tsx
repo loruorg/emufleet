@@ -275,7 +275,10 @@ export function useOpenAfterSetup() {
   const { opened, hidden, appId } = useLayerState();
   const status = useCompatStatus();
   const ready = status?.ready ?? null;
-  const isDone = status?.setup.state === "done";
+  const state = status?.setup.state;
+  const isDone = state === "done";
+  // More is on its way for an app, or did not come, and this screen tells it.
+  const hasNews = state === "running" || state === "failed";
   const waits = useCompatApp(appId)?.settingUp === true;
   const waited = useRef<string | null>(null);
   const filled = useCompatApps().length > 0;
@@ -292,16 +295,16 @@ export function useOpenAfterSetup() {
       void openApp(appId);
       return;
     }
-    if (was !== false) return;
-    if (hidden) {
-      closeSetup();
-      toast(t("onboarding.apps.readyToast"));
-    } else if (opened && filled) {
-      // The apps of the library are the next thing to press.
+    if (opened && filled && !hasNews) {
+      // The apps of the library are the next thing to press, also when an
+      // agent has added the first one.
       closeSetup();
       setTab("apps");
+    } else if (hidden && was === false) {
+      closeSetup();
+      toast(t("onboarding.apps.readyToast"));
     }
-  }, [ready, appId, opened, hidden, filled, setTab, t]);
+  }, [ready, appId, opened, hidden, filled, hasNews, setTab, t]);
 
   // Android was ready before, and this app has waited for more.
   useEffect(() => {
