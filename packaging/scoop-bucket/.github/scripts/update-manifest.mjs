@@ -28,7 +28,7 @@ export function renderManifest(downloads) {
   }
   const manifest = {
     version,
-    description: "Android emulator manager",
+    description: "Android apps in windows of their own",
     homepage: "https://emufleet.com/",
     license: "MIT",
     notes: "This copy does not update itself. Run 'scoop update emufleet'.",

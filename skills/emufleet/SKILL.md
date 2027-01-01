@@ -1,13 +1,13 @@
 ---
 name: emufleet
-description: Run and control Android emulators on this computer with EmuFleet. Use it to start an Android device, install and test an APK, tap, type, take screenshots, read logcat, or add an Android emulator MCP server to an AI client.
+description: Run and control Android apps on this computer with EmuFleet. Use it to open and test an APK, tap, type, take screenshots, read the log of an app, send it through a proxy, or add an MCP server for Android apps to an AI client.
 ---
 
 # EmuFleet
 
-EmuFleet is a free desktop app that installs and runs Google's Android emulator
-without Android Studio. Its command line and its MCP server start devices,
-install apps, tap, take screenshots and read logs.
+EmuFleet is a free desktop app that opens Android apps in windows of their own.
+Its command line and its MCP server add and open apps, tap, type, take
+screenshots and read logs.
 
 1. Look for the command: `emufleet --version`. If there is none, install it:
    `brew tap loruorg/tap && brew trust loruorg/tap && brew install --cask loruorg/tap/emufleet`
