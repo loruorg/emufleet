@@ -39,6 +39,14 @@ on() { jq -cn --arg id "$id" "{app_id: \$id} + ${1:-null}"; }
 control() { emufleet call control_computer_app "$(on "$1")"; }
 emufleet call open_computer_app "$(on)"
 
+step "Choose the phone"
+emufleet call list_phone_models '{"maker": "Samsung"}' | jq -e '.models[] | select(.id == "samsung-galaxy-s24")'
+emufleet call create_phone '{"model_id": "samsung-galaxy-s24", "name": "Test", "country": "DE"}'
+second=$(emufleet call add_computer_app "$(jq -cn --arg apk "$apk" '{paths: [$apk], phone_id: "Test"}')" | jq -er .app.id)
+emufleet call update_phone '{"phone_id": "Test", "device": {"battery": {"percent": 15}, "place": {"latitude": 48.14, "longitude": 11.58}}}'
+emufleet call get_phone '{"phone_id": "Test", "groups": ["battery", "place"]}' | jq -e '.device.battery.percent == 15'
+emufleet call remove_computer_app "$(jq -cn --arg id "$second" '{app_id: $id}')"
+
 step "Control an app"
 control '{action: "view_tree"}' | grep -F "$button"
 emufleet call screenshot_computer_app "$(on)" | tee before.json

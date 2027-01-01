@@ -72,6 +72,27 @@ takes that id, or the name or package name when only one app has it.
 `open_computer_app` returns when the app is on the screen, or fails with the
 reason. An app that needs Google Play services does not run.
 
+## Choose the phone
+
+Apps run on phones. A phone is a profile with a model, a SIM, a place and its own
+apps, and each app reads these values as on a real device. One phone is there
+from the start, and an app goes to the phone that was used last.
+
+```sh
+emufleet call list_phone_models '{"maker": "Samsung"}'
+emufleet call create_phone      '{"model_id": "samsung-galaxy-s24", "name": "Test", "country": "DE"}'
+emufleet call add_computer_app  '{"paths": ["/absolute/path/app.apk"], "phone_id": "Test"}'
+emufleet call update_phone      '{"phone_id": "Test", "device": {"battery": {"percent": 15}, "place": {"latitude": 48.14, "longitude": 11.58}}}'
+emufleet call get_phone         '{"phone_id": "Test", "groups": ["battery", "place"]}'
+```
+
+- Place, battery, network and language change an open app at once. The model
+  and the screen wait for its next start. `waiting` in the answer names them.
+- `unseen` in the answer names values that apps cannot read yet.
+- `null` brings the own value of the phone back.
+- The same app on two phones has separate data. `duplicate_computer_app` with a
+  `phone_id` puts it on another phone.
+
 ## Control an app
 
 ```sh
