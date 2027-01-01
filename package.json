@@ -1,7 +1,7 @@
 {
   "name": "emufleet",
   "private": true,
-  "description": "Self-contained cross-platform Android emulator manager",
+  "description": "Runs Android apps on Windows, macOS and Linux without an emulator",
   "author": "Internet Technology Services LLC",
   "license": "MIT",
   "version": "0.4.0",
@@ -31,7 +31,6 @@
     "@radix-ui/react-dialog": "^1.3.6",
     "@radix-ui/react-select": "^2.5.1",
     "@radix-ui/react-slot": "^1.5.4",
-    "@react-three/fiber": "^9.8.2",
     "@tauri-apps/api": "~2.13.0",
     "@tauri-apps/plugin-clipboard-manager": "~2.5.0",
     "@tauri-apps/plugin-dialog": "~2.9.0",
@@ -46,8 +45,7 @@
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.3",
-    "three": "^0.187.0"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
@@ -56,7 +54,6 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "playwright-core": "1.66.1",

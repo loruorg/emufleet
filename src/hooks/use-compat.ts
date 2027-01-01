@@ -23,6 +23,7 @@ import {
   type CompatApp,
   type CompatCommands,
   type CompatFailure,
+  type CompatLicence,
   type CompatOptions,
   type CompatPlan,
   type CompatReport,
@@ -105,6 +106,11 @@ function call<K extends keyof CompatCommands>(
     : [CompatCommands[K]["args"]]
 ): Promise<CompatCommands[K]["answer"]> {
   return invoke<CompatCommands[K]["answer"]>(command, args[0]);
+}
+
+/** Google's license for the Android files. It comes from the internet. */
+export function readCompatLicence(): Promise<CompatLicence> {
+  return call("compat_licence");
 }
 
 /* -------------------------------------------------------------------------

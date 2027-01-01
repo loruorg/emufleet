@@ -3,7 +3,6 @@
 import { useTranslation } from "react-i18next";
 
 import { Logo, Search } from "@/components/icons";
-import { DownloadRing } from "@/components/phone/download-ring";
 import { statusItems, useShell } from "@/components/shell/shell-context";
 import { SurfaceBoundary } from "@/components/shell/surface-boundary";
 import { shortcutLabel } from "@/lib/format";
@@ -11,7 +10,7 @@ import { shortcutLabel } from "@/lib/format";
 /**
  * The top band, where a phone keeps its clock and radios. Here it keeps the
  * mark, the compact readouts surfaces register in `statusItems` (the local
- * API), the download ring, and the search door. The whole band drags the
+ * API), and the search door. The whole band drags the
  * window.
  */
 export function StatusBar() {
@@ -44,7 +43,6 @@ export function StatusBar() {
             {item.render()}
           </SurfaceBoundary>
         ))}
-        <DownloadRing />
       </div>
       <button
         type="button"

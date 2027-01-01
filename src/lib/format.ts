@@ -41,33 +41,6 @@ export function formatPercent(fraction: number): string {
   return `${String(pct).padStart(3, " ")}%`;
 }
 
-/** A whole count with thousands separators, e.g. `18,204`. */
-export function formatCount(value: number): string {
-  if (!Number.isFinite(value)) return NO_VALUE;
-  return Math.round(value).toLocaleString("en-US");
-}
-
-/**
- * A link rate, e.g. `14.4 kbit/s`.
- *
- * Decimal thousands, not binary: a network is measured in bits per second and
- * always advertised in powers of ten, so this is deliberately not
- * {@link formatBytes} with a different suffix. `unshaped` is what an unlimited
- * link says, because `0` there means "not shaped", never "no throughput".
- */
-export function formatBits(bitsPerSecond: number, unshaped: string): string {
-  if (!Number.isFinite(bitsPerSecond) || bitsPerSecond <= 0) return unshaped;
-  if (bitsPerSecond < 1_000) return `${Math.round(bitsPerSecond)} bit/s`;
-  if (bitsPerSecond < 1_000_000)
-    return `${(bitsPerSecond / 1_000).toFixed(1)} kbit/s`;
-  return `${(bitsPerSecond / 1_000_000).toFixed(1)} Mbit/s`;
-}
-
-/** The adb serial for a console port. Never construct this for real hardware. */
-export function serialFor(port: number): string {
-  return `emulator-${port}`;
-}
-
 /** `mm:ss` for a short span, `h:mm:ss` past an hour. */
 export function formatElapsed(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return "0:00";
@@ -78,14 +51,6 @@ export function formatElapsed(ms: number): string {
   const ss = String(s).padStart(2, "0");
   if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${ss}`;
   return `${m}:${ss}`;
-}
-
-/** Milliseconds since an RFC 3339 instant, or `null` when it cannot be read. */
-export function elapsedSince(iso: string | null | undefined): number | null {
-  if (!iso) return null;
-  const started = Date.parse(iso);
-  if (Number.isNaN(started)) return null;
-  return Math.max(0, Date.now() - started);
 }
 
 const MONTHS = [
@@ -114,13 +79,6 @@ function toDate(value: Date | number | string | null | undefined): Date | null {
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
-/** A wall-clock stamp for a log line: `08:41:12.338`. */
-export function formatStamp(value: Date | number | string): string {
-  const date = toDate(value);
-  if (!date) return "--:--:--.---";
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
-}
-
 /** A wall clock without the milliseconds: `14:22:07`. */
 export function formatClock(
   value: Date | number | string | null | undefined,
@@ -140,25 +98,6 @@ export function formatDate(
   const date = toDate(value);
   if (!date) return NO_VALUE;
   return `${pad(date.getDate())} ${MONTHS[date.getMonth()]} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/**
- * The one-line identity of a system image: `API 36 · google_apis · arm64-v8a`.
- * Middle dots, not slashes, because the parts are peers.
- */
-export function formatImageLine(
-  apiLevel: number | string,
-  tag: string,
-  abi: string,
-): string {
-  return `API ${apiLevel} · ${tag} · ${abi}`;
-}
-
-/** Trim a long identifier from the middle so both ends stay readable. */
-export function ellipsizeMiddle(value: string, max = 28): string {
-  if (value.length <= max) return value;
-  const keep = Math.floor((max - 1) / 2);
-  return `${value.slice(0, keep)}…${value.slice(value.length - keep)}`;
 }
 
 /** True on macOS, where the command key is the shortcut modifier. */

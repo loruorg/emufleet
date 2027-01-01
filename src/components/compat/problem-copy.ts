@@ -12,7 +12,6 @@ const KNOWN: ReadonlySet<CompatFailureKind> = new Set([
   "disk_space",
   "not_found",
   "folder_missing",
-  "device_missing",
   "route_missing",
   "browser_missing",
 ]);

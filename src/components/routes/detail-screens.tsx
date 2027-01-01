@@ -9,7 +9,6 @@ import {
   CheckPanel,
   DeleteGroup,
   HistoryGroup,
-  UsersGroup,
 } from "@/components/routes/detail-parts";
 import {
   hostPort,
@@ -31,8 +30,8 @@ import {
 } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
 import { Input } from "@/components/ui/input";
-import { messageOf } from "@/hooks/use-fleet";
 import { NO_VALUE } from "@/lib/format";
+import { messageOf } from "@/lib/message";
 import { showSuccessToast } from "@/lib/toast-utils";
 import type { VpnEntry } from "@/types/egress";
 
@@ -66,7 +65,7 @@ function Missing({ kind }: { kind: "proxy" | "vpn" }) {
 
 /**
  * One proxy: its path with the check, the check history, its fields (a
- * secret shows only as "saved"), the devices that use it, and delete.
+ * secret shows only as "saved"), and delete.
  */
 export function ProxyScreen({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -134,7 +133,6 @@ export function ProxyScreen({ id }: { id: string }) {
         <Row label={t("routes.detail.editRow")} onPress={edit} />
       </Group>
 
-      <UsersGroup route={proxy} kind="proxy" />
       <DeleteGroup route={proxy} label={t("routes.detail.deleteProxy")} />
     </Screen>
   );
@@ -142,7 +140,7 @@ export function ProxyScreen({ id }: { id: string }) {
 
 /**
  * One WireGuard VPN: its path with the check, the history, the tunnel
- * (endpoint, addresses, DNS), its name and tags, devices, and delete.
+ * (endpoint, addresses, DNS), its name and tags, and delete.
  */
 export function VpnScreen({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -188,7 +186,6 @@ export function VpnScreen({ id }: { id: string }) {
       </Group>
 
       <NameTags key={`${vpn.name}|${vpn.tags.join(",")}`} vpn={vpn} />
-      <UsersGroup route={vpn} kind="vpn" />
       <DeleteGroup route={vpn} label={t("routes.detail.deleteVpn")} />
     </Screen>
   );

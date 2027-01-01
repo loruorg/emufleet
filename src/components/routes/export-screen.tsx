@@ -12,7 +12,7 @@ import {
   useEgress,
 } from "@/components/routes/store";
 import { Failed, Segmented } from "@/components/settings/primitives";
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 
 type Format = "txt" | "json";
 type Scope = "selected" | "all";

@@ -80,7 +80,7 @@ function Menu({
   onRename: () => void;
 }) {
   const { t } = useTranslation();
-  const { push, openDevice } = useShell();
+  const { push } = useShell();
   const phase = useAppPhase(app);
   const open = phase === "running" || phase === "opening";
 
@@ -121,15 +121,13 @@ function Menu({
             label={t("compat.menu.open")}
             chevron={false}
             disabled={phase === "closing"}
-            onPress={then(() => launchApp(app, openDevice))}
+            onPress={then(() => launchApp(app))}
           />
         )}
-        {app.options.target.kind === "computer" ? (
-          <FolderField
-            value={app.options.folder}
-            onChange={(folder) => setAppOptions(app.id, { folder })}
-          />
-        ) : null}
+        <FolderField
+          value={app.options.folder}
+          onChange={(folder) => setAppOptions(app.id, { folder })}
+        />
         <Row
           icon={<Clone className="size-5" />}
           label={t("compat.menu.copy")}

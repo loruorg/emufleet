@@ -20,22 +20,14 @@ import { StatusDot } from "@/components/phone/status-dot";
 import { CopyButton, Segmented } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   closeApp,
   reopenApp,
   setAppOptions,
   useCompatApp,
   useCompatLoading,
 } from "@/hooks/use-compat";
-import { useDevices } from "@/hooks/use-devices";
 import { formatBytes } from "@/lib/format";
-import type { CompatApp, CompatOptions, CompatTarget } from "@/types/compat";
+import type { CompatApp, CompatOptions } from "@/types/compat";
 
 /** The stack screen of one app, with its id as `id`. */
 export const APP_SCREEN = "compat.app";
@@ -60,77 +52,61 @@ export function AppScreen({ id }: { id: string }) {
 
 function Details({ app }: { app: CompatApp }) {
   const { t } = useTranslation();
-  const devices = useDevices();
   const { options } = app;
-  const here = options.target.kind === "computer";
   const change = (next: Partial<CompatOptions>) => {
     void changeOptions(app, next);
   };
 
   return (
     <Screen title={app.name} hero={<Hero app={app} />}>
-      {here ? (
-        <Group>
-          <FolderField
-            value={options.folder}
-            onChange={(folder) => setAppOptions(app.id, { folder })}
-          />
-        </Group>
-      ) : null}
-
       <Group>
-        {here ? (
-          <>
-            <Row label={t("compat.options.theme")}>
-              <Segmented
-                fit
-                label={t("compat.options.theme")}
-                value={options.theme}
-                options={THEMES.map((theme) => ({
-                  value: theme,
-                  label: t(`compat.options.themes.${theme}`),
-                }))}
-                onChange={(theme) => change({ theme })}
-                layoutId={`compat-theme-${app.id}`}
-              />
-            </Row>
-            <Toggle
-              label={t("compat.options.sound")}
-              checked={options.sound}
-              onChange={(sound) => change({ sound })}
-            />
-            <Toggle
-              label={t("compat.options.notifications")}
-              checked={options.notifications}
-              onChange={(notifications) => change({ notifications })}
-            />
-            <Toggle
-              label={t("compat.options.microphone")}
-              checked={options.microphone}
-              onChange={(microphone) => change({ microphone })}
-            />
-          </>
-        ) : null}
-        {devices.length > 0 || !here ? (
-          <Target
-            value={options.target}
-            onChange={(target) => change({ target })}
-          />
-        ) : null}
+        <FolderField
+          value={options.folder}
+          onChange={(folder) => setAppOptions(app.id, { folder })}
+        />
       </Group>
 
-      {here ? (
-        <Group>
-          <Toggle
-            label={t("compat.options.adb")}
-            checked={options.adb}
-            onChange={(adb) => change({ adb })}
+      <Group>
+        <Row label={t("compat.options.theme")}>
+          <Segmented
+            fit
+            label={t("compat.options.theme")}
+            value={options.theme}
+            options={THEMES.map((theme) => ({
+              value: theme,
+              label: t(`compat.options.themes.${theme}`),
+            }))}
+            onChange={(theme) => change({ theme })}
+            layoutId={`compat-theme-${app.id}`}
           />
-          {app.adbAddress ? (
-            <Command text={`adb connect ${app.adbAddress}`} />
-          ) : null}
-        </Group>
-      ) : null}
+        </Row>
+        <Toggle
+          label={t("compat.options.sound")}
+          checked={options.sound}
+          onChange={(sound) => change({ sound })}
+        />
+        <Toggle
+          label={t("compat.options.notifications")}
+          checked={options.notifications}
+          onChange={(notifications) => change({ notifications })}
+        />
+        <Toggle
+          label={t("compat.options.microphone")}
+          checked={options.microphone}
+          onChange={(microphone) => change({ microphone })}
+        />
+      </Group>
+
+      <Group>
+        <Toggle
+          label={t("compat.options.adb")}
+          checked={options.adb}
+          onChange={(adb) => change({ adb })}
+        />
+        {app.adbAddress ? (
+          <Command text={`adb connect ${app.adbAddress}`} />
+        ) : null}
+      </Group>
 
       <Group>
         <Fact label={t("compat.facts.version")}>{app.version}</Fact>
@@ -169,7 +145,6 @@ function Details({ app }: { app: CompatApp }) {
 /** The icon, the name and the one action: open it, or close it. */
 function Hero({ app }: { app: CompatApp }) {
   const { t } = useTranslation();
-  const { openDevice } = useShell();
   const phase = useAppPhase(app);
   const open = phase === "running" || phase === "opening";
 
@@ -199,7 +174,7 @@ function Hero({ app }: { app: CompatApp }) {
         disabled={phase === "closing"}
         onClick={() => {
           if (open) void closeApp(app.id);
-          else launchApp(app, openDevice);
+          else launchApp(app);
         }}
       >
         {open || phase === "closing" ? (
@@ -227,79 +202,6 @@ function Toggle({
   return (
     <Row label={label}>
       <Switch checked={checked} onChange={onChange} label={label} />
-    </Row>
-  );
-}
-
-const targetKey = (target: CompatTarget) =>
-  target.kind === "device" ? `device:${target.deviceId}` : target.kind;
-
-function targetOf(key: string): CompatTarget {
-  return key.startsWith("device:")
-    ? { kind: "device", deviceId: key.slice("device:".length) }
-    : { kind: "computer" };
-}
-
-function Target({
-  value,
-  onChange,
-}: {
-  value: CompatTarget;
-  onChange: (next: CompatTarget) => void;
-}) {
-  const { t } = useTranslation();
-  const devices = useDevices();
-  return (
-    <Choice
-      label={t("compat.options.target")}
-      value={targetKey(value)}
-      onChange={(key) => onChange(targetOf(key))}
-      choices={[
-        { key: "computer", label: t("compat.options.computer") },
-        ...devices.map((device) => ({
-          key: `device:${device.id}`,
-          label: device.display_name,
-        })),
-      ]}
-      missing={t("compat.options.goneDevice")}
-    />
-  );
-}
-
-/** A row with a menu of choices at its end. */
-function Choice({
-  label,
-  value,
-  choices,
-  onChange,
-  missing,
-}: {
-  label: string;
-  value: string;
-  choices: { key: string; label: string }[];
-  onChange: (key: string) => void;
-  /** Shown when the chosen thing is not in the list any more. */
-  missing: string;
-}) {
-  const known = choices.some((choice) => choice.key === value);
-  return (
-    <Row label={label}>
-      <Select value={known ? value : ""} onValueChange={onChange}>
-        <SelectTrigger
-          size="sm"
-          aria-label={label}
-          className="bg-raised hover:bg-raised-hover w-auto max-w-[62%] rounded-full pl-3.5"
-        >
-          <SelectValue placeholder={missing} />
-        </SelectTrigger>
-        <SelectContent align="end">
-          {choices.map((choice) => (
-            <SelectItem key={choice.key} value={choice.key}>
-              {choice.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
     </Row>
   );
 }

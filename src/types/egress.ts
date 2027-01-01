@@ -1,20 +1,18 @@
 /**
- * Routes: saved proxies and VPNs, and which device sends its traffic through
- * which one.
+ * Routes: saved proxies and VPNs.
  *
  * Mirrors `src-tauri/src/egress/` field for field (serde camelCase).
  *
- * The emulator speaks one proxy protocol only, HTTP. Every routed device
- * therefore talks to a local gateway on 127.0.0.1, and the gateway carries
- * each connection through the route. A route that fails blocks traffic; it
- * never falls back to a direct connection.
+ * An app with a route talks to a local gateway on 127.0.0.1, and the gateway
+ * carries each connection through the route. A route that fails blocks
+ * traffic. It never falls back to a direct connection.
  *
  * Commands (errors reject with an `EgressError`):
  * - `egress_library` -> EgressLibrary
  * - `egress_save_proxy({ input: ProxyInput })` -> ProxyEntry
  * - `egress_update({ id, name?, tags? })` -> RouteEntry
- * - `egress_delete({ id })` -> void. Rejects with kind `assigned` while a
- *   device uses the route.
+ * - `egress_delete({ id })` -> void. Rejects with kind `assigned` while
+ *   something uses the route, and the message names it.
  * - `egress_import_preview({ text, defaultProtocol? })` -> ImportPreview.
  *   Accepts proxy lines, share links, a JSON export, or one or more
  *   WireGuard `.conf` texts. `defaultProtocol` applies to lines without a
@@ -35,13 +33,12 @@
  * - `egress_core_install` -> CoreStatus (downloads the Xray core)
  *
  * Events:
- * - `egress-changed`: no payload. The library or an assignment changed.
- * - `egress-device`: DeviceRoute, when a device's route state changes.
+ * - `egress-changed`: no payload. The library changed.
+ * - `egress-now`: RouteNow, when the state of a gateway changes.
  * - `egress-core-progress`: CoreProgress, during `egress_core_install`.
  */
 
 export const EGRESS_CHANGED_EVENT = "egress-changed";
-export const EGRESS_DEVICE_EVENT = "egress-device";
 export const EGRESS_CORE_PROGRESS_EVENT = "egress-core-progress";
 
 export type ProxyProtocol =
@@ -73,8 +70,6 @@ export interface RouteCheck {
   country: string | null;
   /** Time for one HTTPS request through the route. */
   latencyMs: number | null;
-  /** True when TCP port 853 (encrypted DNS) answered through the route. */
-  dnsReachable: boolean | null;
   /** A sentence for the interface when `ok` is false. */
   error: string | null;
 }
@@ -116,15 +111,9 @@ export interface VpnEntry extends RouteBase {
 
 export type RouteEntry = ProxyEntry | VpnEntry;
 
-export interface Assignment {
-  deviceId: string;
-  routeId: string;
-}
-
 export interface EgressLibrary {
   proxies: ProxyEntry[];
   vpns: VpnEntry[];
-  assignments: Assignment[];
 }
 
 /**
@@ -173,46 +162,6 @@ export interface ImportResult {
   ids: string[];
 }
 
-/**
- * Which traffic of a device the route carries. Each value that is not the
- * route says why.
- *
- * The gateway carries every TCP connection. DNS goes through the route only
- * when encrypted DNS (port 853) answers through it; otherwise this computer's
- * resolver answers. Other UDP and IPv6 are blocked when the system image
- * allows root; otherwise they leave from this computer directly. Both guards
- * go on when the guest answers on adb, and are complete only when the boot
- * is complete.
- *
- * - dns `direct` / udp `direct`: the device has no route.
- * - dns `unchecked`: the route was never checked.
- * - dns `noEncryptedDns`: the last check did not reach port 853.
- * - dns `notYet` / udp `notYet`: the guard is not on yet.
- * - udp `noRoot`: the image has no `su`.
- */
-export interface RouteCoverage {
-  tcp: "route" | "direct";
-  dns: "route" | "direct" | "unchecked" | "noEncryptedDns" | "notYet";
-  udp: "blocked" | "direct" | "noRoot" | "notYet";
-}
-
-export interface DeviceRoute {
-  deviceId: string;
-  routeId: string | null;
-  /**
-   * - `direct`: no route.
-   * - `pending`: saved, applies when the device starts.
-   * - `active`: the device's traffic goes through the route now.
-   * - `failed`: the route does not answer. Traffic is blocked, not sent
-   *   direct.
-   */
-  state: "direct" | "pending" | "active" | "failed";
-  coverage: RouteCoverage;
-  error: string | null;
-  bytesUp: number;
-  bytesDown: number;
-}
-
 export interface CoreStatus {
   installed: boolean;
   version: string | null;
@@ -226,12 +175,6 @@ export interface CoreProgress {
 }
 
 export interface EgressError {
-  kind:
-    | "invalid"
-    | "notFound"
-    | "assigned"
-    | "unreachable"
-    | "storage"
-    | "core";
+  kind: "invalid" | "notFound" | "assigned" | "storage" | "core";
   message: string;
 }

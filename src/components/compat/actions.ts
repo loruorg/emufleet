@@ -1,6 +1,5 @@
 "use client";
 
-import { chooseApks } from "@/components/inspector/apps/dialogs";
 import { readSetupApp, setSetupApp } from "@/components/onboarding/store";
 import { askConfirm } from "@/components/shell/confirm";
 import { isFailure, nameOfFile } from "@/hooks/compat-model";
@@ -17,6 +16,7 @@ import {
   startCompatSetup,
 } from "@/hooks/use-compat";
 import i18n from "@/i18n";
+import { chooseApks } from "@/lib/dialogs";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import type { CompatApp, CompatOptions } from "@/types/compat";
 
@@ -33,20 +33,11 @@ function messageOf(cause: unknown): string {
 }
 
 /**
- * Open an app where its options say. While the Android files come, the app
+ * Open an app. While the Android files come, the app
  * opens by itself at the end, and a tap says which one. Without a download
  * under way (it was stopped, or failed) the tap starts it again.
  */
-export function launchApp(
-  app: CompatApp,
-  openDevice: (id: string) => void,
-): void {
-  const { target } = app.options;
-  if (target.kind === "device") {
-    openDevice(target.deviceId);
-    void openApp(app.id);
-    return;
-  }
+export function launchApp(app: CompatApp): void {
   const status = readCompatStatus();
   if (app.state === "stopped" && (app.settingUp || status?.ready === false)) {
     setSetupApp(app.id);
@@ -54,18 +45,6 @@ export function launchApp(
     return;
   }
   void openApp(app.id);
-}
-
-/** From now on the app opens on this emulator, beginning with this time. */
-export async function openOnDevice(
-  app: CompatApp,
-  deviceId: string,
-  openDevice: (id: string) => void,
-): Promise<void> {
-  const target = { kind: "device", deviceId } as const;
-  if (await changeOptions(app, { target })) {
-    launchApp({ ...app, options: { ...app.options, target } }, openDevice);
-  }
 }
 
 /** Change options. A refused change is back on screen, with the reason. */

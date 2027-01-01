@@ -103,7 +103,6 @@ const KINDS: ReadonlySet<string> = new Set<CompatFailureKind>([
   "cancelled",
   "not_found",
   "folder_missing",
-  "device_missing",
   "route_missing",
   "browser_missing",
   "other",

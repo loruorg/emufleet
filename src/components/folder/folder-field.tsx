@@ -5,10 +5,10 @@ import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Close, Folder } from "@/components/icons";
-import { chooseHostPath } from "@/components/inspector/apps/dialogs";
 import { Pill, RoundButton } from "@/components/phone/screen";
-import { messageOf } from "@/hooks/use-fleet";
+import { chooseHostPath } from "@/lib/dialogs";
 import { useFolderDrop } from "@/lib/file-drop-claim";
+import { messageOf } from "@/lib/message";
 import { showErrorToast } from "@/lib/toast-utils";
 import { cn } from "@/lib/utils";
 

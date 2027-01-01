@@ -19,14 +19,7 @@
  *    state.
  */
 
-import {
-  animate,
-  type MotionValue,
-  type Transition,
-  useMotionValue,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import type { Transition } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useMotionReduced } from "@/hooks/use-motion-preference";
@@ -73,23 +66,6 @@ export const EASE = {
   linear: [0, 0, 1, 1] as const,
 } as const;
 
-/** The springs. `select` is what the fleet bracket and the rail spine ride. */
-export const SPRING = {
-  select: { type: "spring", bounce: 0, duration: DURATION.layout },
-  pane: { type: "spring", bounce: 0, duration: 0.32 },
-  value: { type: "spring", bounce: 0, duration: DURATION.state },
-} as const satisfies Record<string, Transition>;
-
-/** Shared `layoutId`s, so two surfaces never fight over the same indicator. */
-export const LAYOUT_ID = {
-  /** The bespoke bracket that marks the selected fleet column. */
-  fleetBracket: "emufleet-fleet-bracket",
-  /** The chamfered spine that marks the active rail item. */
-  railSpine: "emufleet-rail-spine",
-  /** The marker on the selected inspector section, if a surface wants one. */
-  inspectorMarker: "emufleet-inspector-marker",
-} as const;
-
 /* -------------------------------------------------------------------------
  * Reduced motion
  * ---------------------------------------------------------------------- */
@@ -123,15 +99,6 @@ export function useTransitionFor(
       ease: [...EASE[ease]] as [number, number, number, number],
     }),
     [name, ease, scale],
-  );
-}
-
-/** A spring by name, already collapsed for reduced motion. */
-export function useSpringFor(name: keyof typeof SPRING): Transition {
-  const scale = useMotionScale();
-  return useMemo(
-    () => (scale === 0 ? { duration: 0.001 } : { ...SPRING[name] }),
-    [name, scale],
   );
 }
 
@@ -243,46 +210,6 @@ export function reveal(options: SafeReveal = {}): RevealVariants {
  * ---------------------------------------------------------------------- */
 
 /**
- * A number that counts to its new value instead of jumping.
- *
- * Returns the already-formatted string, so a caller renders `{text}` directly.
- * Under reduced motion it snaps, which is still correct output.
- *
- * ```tsx
- * const active = useAnimatedNumber(runningCount);
- * <span data-numeric>{active}</span>
- * ```
- */
-export function useAnimatedNumber(
-  value: number,
-  options: { decimals?: number; duration?: number } = {},
-): string {
-  const { decimals = 0, duration = DURATION.state } = options;
-  const scale = useMotionScale();
-  const [text, setText] = useState(() => value.toFixed(decimals));
-  const current = useRef(value);
-
-  useEffect(() => {
-    if (scale === 0) {
-      current.current = value;
-      setText(value.toFixed(decimals));
-      return;
-    }
-    const controls = animate(current.current, value, {
-      duration,
-      ease: [...EASE.out] as [number, number, number, number],
-      onUpdate: (v) => {
-        current.current = v;
-        setText(v.toFixed(decimals));
-      },
-    });
-    return () => controls.stop();
-  }, [value, decimals, duration, scale]);
-
-  return text;
-}
-
-/**
  * A tonal flash when a value changes.
  *
  * Returns `true` for one `DURATION.state` window after every change. Bind it
@@ -311,105 +238,4 @@ export function useChangeFlash(value: unknown, holdMs = 260): boolean {
   }, [value, holdMs]);
 
   return fresh;
-}
-
-/**
- * A ring buffer of samples for a scrolling trace.
- *
- * `arrival` is what makes a reading a NEW reading: pass the object the poll
- * delivered (an event payload, a timestamp, a counter). Without it a device
- * whose value never changes would draw a single tick forever, because the
- * effect would never re-run — which is precisely how a "live" trace ends up
- * being a still picture.
- *
- * Read `samples` oldest-first. The scroll is genuinely the arrival of new
- * readings, never a decorative loop.
- *
- * Each sample carries a monotonic `id`. Key the rendered tick on it, NOT on
- * its array index: once the buffer is full, index and length are both
- * constant, React reuses every node, and the newest tick's entrance never
- * plays again — the trace silently stops stepping in exactly the steady state
- * it is meant to describe.
- */
-/** One reading in a trace. `id` is monotonic, so a tick can key on arrival. */
-export interface TraceSample {
-  id: number;
-  value: number;
-}
-
-export function useTraceBuffer(
-  latest: number | null | undefined,
-  capacity = 24,
-  arrival?: unknown,
-): TraceSample[] {
-  const [samples, setSamples] = useState<TraceSample[]>([]);
-  const nextId = useRef(0);
-
-  useEffect(() => {
-    // `arrival` is read purely so it counts as an input: its identity is the
-    // signal that a new reading landed, even when the value is unchanged.
-    void arrival;
-    if (latest === null || latest === undefined || Number.isNaN(latest)) return;
-    setSamples((prev) => {
-      const next = prev.length >= capacity ? prev.slice(1) : prev.slice();
-      nextId.current += 1;
-      next.push({ id: nextId.current, value: latest });
-      return next;
-    });
-  }, [latest, capacity, arrival]);
-
-  return samples;
-}
-
-/**
- * A spring-smoothed motion value, for anything driven continuously.
- * Under reduced motion the spring is bypassed and the raw value passes through.
- */
-export function useSmoothValue(value: number): MotionValue<number> {
-  const scale = useMotionScale();
-  const raw = useMotionValue(value);
-  const smooth = useSpring(raw, { bounce: 0, duration: DURATION.state });
-
-  useEffect(() => {
-    raw.set(value);
-  }, [value, raw]);
-
-  return scale === 0 ? raw : smooth;
-}
-
-/** A motion value mapped to a `clip-path: inset()` fill. Caps stay stable. */
-export function useClipFill(
-  progress: number,
-  direction: "up" | "down" | "right" | "left" = "up",
-): MotionValue<string> {
-  const value = useSmoothValue(clamp01(progress));
-  return useTransform(value, (p) => {
-    const gone = `${((1 - p) * 100).toFixed(3)}%`;
-    switch (direction) {
-      case "up":
-        return `inset(${gone} 0% 0% 0%)`;
-      case "down":
-        return `inset(0% 0% ${gone} 0%)`;
-      case "right":
-        return `inset(0% ${gone} 0% 0%)`;
-      default:
-        return `inset(0% 0% 0% ${gone})`;
-    }
-  });
-}
-
-/* -------------------------------------------------------------------------
- * Small helpers
- * ---------------------------------------------------------------------- */
-
-/** Clamp to 0…1. */
-export function clamp01(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return value < 0 ? 0 : Math.min(value, 1);
-}
-
-/** Stagger delay for the nth item, already collapsed for reduced motion. */
-export function useStagger(index: number, step = 0.018, cap = 0.36): number {
-  const scale = useMotionScale();
-  return Math.min(index * step, cap) * scale;
 }

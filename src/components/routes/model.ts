@@ -20,8 +20,6 @@ export const ROUTES = {
   import: "routes.import",
   /** `kind`: "proxy" or "vpn"; `ids`: a comma list, or none for all. */
   export: "routes.export",
-  /** `device`: the device to route. */
-  pick: "routes.pick",
 } as const;
 
 /** Protocol names are proper names: the same in every language. */

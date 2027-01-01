@@ -6,17 +6,7 @@ import {
   AppsSetup,
   useOpenAfterSetup,
 } from "@/components/onboarding/apps-setup";
-import {
-  EmulatorSetup,
-  useEmulatorReadyToast,
-} from "@/components/onboarding/emulator-setup";
-import {
-  openSetup,
-  type SetupSubject,
-  useLayerState,
-} from "@/components/onboarding/store";
-import { useSetupRun } from "@/components/phone/setup-run";
-import { useShell } from "@/components/shell/shell-context";
+import { openSetup, useLayerState } from "@/components/onboarding/store";
 import { useCompatStatus } from "@/hooks/use-compat";
 import { useMotionReduced } from "@/hooks/use-motion-preference";
 
@@ -24,38 +14,26 @@ const LEAVE_MS = 260;
 
 /**
  * First run, over the whole window. It opens by itself on a computer where
- * neither apps nor emulators are ready, and sets up apps. A computer that
- * already has emulators goes straight to its tabs.
+ * apps are not ready.
  */
 export function FirstRun() {
-  const { sdk } = useShell();
   const apps = useCompatStatus();
   const layer = useLayerState();
-  const run = useSetupRun();
 
-  const first: SetupSubject | null =
-    !sdk || !apps || sdk.ready || apps.ready
-      ? null
-      : apps.supported
-        ? "apps"
-        : "emulator";
+  const isFirst = apps !== null && !apps.ready && apps.supported;
   const autoOpened = useRef(false);
   useEffect(() => {
-    if (first && !layer.opened && !layer.hidden) {
+    if (isFirst && !layer.opened && !layer.hidden) {
       autoOpened.current = true;
-      openSetup({ for: first });
+      openSetup();
     }
-  }, [first, layer.opened, layer.hidden]);
+  }, [isFirst, layer.opened, layer.hidden]);
 
-  useEmulatorReadyToast(run, layer.opened && layer.subject === "emulator");
   useOpenAfterSetup();
 
   const [mounted, setMounted] = useState(layer.opened);
   const box = useRef<HTMLDivElement>(null);
   const reduced = useMotionReduced();
-  // A layer that leaves keeps the picture it had.
-  const subject = useRef(layer.subject);
-  if (layer.opened) subject.current = layer.subject;
   if (layer.opened && !mounted) setMounted(true);
 
   // Arrive from below; leave downwards into the tabs.
@@ -121,7 +99,7 @@ export function FirstRun() {
         aria-hidden="true"
         className="first-run-ground bg-ground absolute inset-0"
       />
-      {subject.current === "apps" ? <AppsSetup /> : <EmulatorSetup />}
+      <AppsSetup />
     </div>
   );
 }

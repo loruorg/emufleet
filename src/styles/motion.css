@@ -1,28 +1,4 @@
-/* Command feedback uses the same open, parallel cuts as the identity. The
-   lanes stay visible even if animation is paused at any point. */
-@keyframes pending-lane {
-  0%,
-  100% {
-    opacity: 0.38;
-  }
-  35% {
-    opacity: 1;
-  }
-}
-
-.pending-mark path {
-  animation: pending-lane 1200ms linear infinite;
-}
-
-.pending-mark path:nth-child(2) {
-  animation-delay: -800ms;
-}
-
-.pending-mark path:nth-child(3) {
-  animation-delay: -400ms;
-}
-
-:root[data-window-hidden="true"] :is(.pending-mark path, .sweep, .stalled) {
+:root[data-window-hidden="true"] :is(.sweep, .stalled) {
   animation-play-state: paused;
 }
 
@@ -54,18 +30,4 @@
   width: 32%;
   transform: none;
   opacity: 0.6;
-}
-
-:root[data-motion="reduced"] :is(.trace-run, .pending-mark path) {
-  animation: none;
-}
-
-:root[data-motion="reduced"] .clip-fill {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pending-mark path {
-    animation: none;
-  }
 }

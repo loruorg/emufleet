@@ -23,7 +23,6 @@ import { FirstAppNote } from "@/components/compat/first-app-note";
 import { gridColumns, moveInGrid } from "@/components/compat/grid-model";
 import { SetupLine } from "@/components/compat/setup-line";
 import { Pill, Screen } from "@/components/phone/screen";
-import { useShell } from "@/components/shell/shell-context";
 import {
   reloadCompat,
   useCompatApps,
@@ -79,7 +78,6 @@ const ADD = "add";
 
 function AppGrid({ apps }: { apps: CompatApp[] }) {
   const { t } = useTranslation();
-  const { openDevice } = useShell();
   const arrivals = useCompatArrivals();
   const grid = useRef<HTMLUListElement>(null);
   const columns = useColumns(grid, apps);
@@ -89,10 +87,7 @@ function AppGrid({ apps }: { apps: CompatApp[] }) {
   const order = useMemo(() => [...apps.map((app) => app.id), ADD], [apps]);
   const stop = order.includes(current) ? current : order[0];
 
-  const open = useCallback(
-    (app: CompatApp) => launchApp(app, openDevice),
-    [openDevice],
-  );
+  const open = useCallback((app: CompatApp) => launchApp(app), []);
   const menu = useCallback((app: CompatApp) => setMenuFor(app.id), []);
   const choose = useCallback(async () => {
     await addFiles(await chooseApps());

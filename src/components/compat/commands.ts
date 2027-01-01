@@ -21,10 +21,7 @@ export function appCommands(
         keywords: [app.package],
         run: (ctx) => {
           ctx.close();
-          launchApp(app, (id) => {
-            ctx.select(id);
-            ctx.show("fleet", "device", { id });
-          });
+          launchApp(app);
         },
       }),
     ),

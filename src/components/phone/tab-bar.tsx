@@ -2,44 +2,37 @@
 
 import { useTranslation } from "react-i18next";
 
-import { Apps, Connect, Fleet, Plus, Settings } from "@/components/icons";
+import { Apps, Connect, Plus, Settings } from "@/components/icons";
 import { TABS, type TabId, useShell } from "@/components/shell/shell-context";
-import { useDevices } from "@/hooks/use-devices";
 import { cn } from "@/lib/utils";
 
-const TAB_ICON: Record<Exclude<TabId, "create">, typeof Fleet> = {
+const TAB_ICON: Record<Exclude<TabId, "create">, typeof Apps> = {
   apps: Apps,
-  fleet: Fleet,
   connect: Connect,
   settings: Settings,
 };
 
 /**
- * Five places, one bar. Apps come first. Add sits in the middle as the one
- * solid control: a new app or a new emulator. The marker
- * over the active tab moves on a CSS transform transition, so it is always
- * where the tab is even if no frame runs. Counts are in the accessible name,
- * not on a badge: the fleet subtitle and the download ring show them.
+ * One bar for all places. Apps come first, and Add is the one solid control.
+ * The marker over the active tab moves on a CSS transform transition, so it is
+ * always where the tab is even if no frame runs.
  */
 export function TabBar() {
   const { t } = useTranslation();
   const { tab, setTab } = useShell();
-  const devices = useDevices();
-  const running = devices.filter(
-    (device) => device.status === "running",
-  ).length;
   const index = TABS.indexOf(tab);
 
   return (
     <nav
       aria-label={t("phone.tabs.label")}
-      className="tab-bar absolute inset-x-0 bottom-0 z-30 grid grid-cols-5 px-1"
+      style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
+      className="tab-bar absolute inset-x-0 bottom-0 z-30 grid px-1"
     >
       <span
         aria-hidden="true"
         className="tab-marker"
         data-hidden={tab === "create"}
-        style={{ "--tab": index } as React.CSSProperties}
+        style={{ "--tab": index, "--tabs": TABS.length } as React.CSSProperties}
       >
         <span className="bg-ink mx-auto block h-[3px] w-6 rounded-b-full" />
       </span>
@@ -64,7 +57,6 @@ export function TabBar() {
           );
         }
         const Glyph = TAB_ICON[id];
-        const count = id === "fleet" ? running : 0;
         const label = t(`phone.tabs.${id}`);
         return (
           <button
@@ -72,11 +64,6 @@ export function TabBar() {
             type="button"
             onClick={() => setTab(id)}
             aria-current={active ? "page" : undefined}
-            aria-label={
-              count > 0
-                ? t("phone.tabs.fleetCount", { label, count })
-                : undefined
-            }
             className={cn(
               "tab-button relative flex flex-col items-center justify-center gap-1 pt-1",
               active ? "text-ink" : "text-muted hover:text-ink",
