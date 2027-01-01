@@ -12,7 +12,7 @@
 use super::apk;
 use super::engine::Engine;
 use super::files::Folders;
-use super::host::{Change, Done, Host, OnDevice};
+use super::host::{Change, Host};
 use super::model::{App, AppState, Failure, FailureKind, Network, Options, Outcome, Setup, Stage};
 use super::program::{Program, Programs};
 use crate::egress::model::ProxyInput;
@@ -414,10 +414,6 @@ impl Host for Ears {
     if let Change::Setup(setup) = change {
       self.0.lock().expect("ears").push(setup);
     }
-  }
-
-  fn open_on_device(&self, _: OnDevice) -> Done<'_> {
-    Box::pin(async { Err(Failure::other("there is no emulator here")) })
   }
 }
 

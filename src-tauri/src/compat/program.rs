@@ -8,12 +8,10 @@
 //! one is there.
 
 use super::model::{Failure, FailureKind};
-use crate::runtime::proc::{self, user_command};
-use crate::sdk::installer::{
-  self, CancellationToken, downloaded_bytes, is_cancellation, verify_checksum_async,
-};
-use crate::sdk::repository::{Archive, ChecksumKind};
-use crate::sdk::unpack::{swap_into_place, sweep_dir, unique_sibling};
+use crate::disk::swap::{swap_into_place, sweep_dir, unique_sibling};
+use crate::download::transfer::{self, Stopped};
+use crate::download::{CancellationToken, checksum};
+use crate::proc::{self, user_command};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
@@ -34,7 +32,6 @@ const WANTED: [&str; 4] = [NAME, "LICENSE", "NOTICE", "THIRD-PARTY.txt"];
 /// The oldest GNU C library that the program starts with.
 const OLDEST_GLIBC: (u32, u32) = (2, 35);
 const VERSION_LIMIT: Duration = Duration::from_secs(15);
-const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
 /// `program.json`: the pinned release.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -207,19 +204,12 @@ impl Programs {
       .map_err(|error| Failure::io("make a folder for the download", folder, &error))?;
     let kind = if cfg!(windows) { "zip" } else { "tar.gz" };
     let name = format!("bareapk-{version}-{target}");
-    let archive = Archive {
-      url: format!("{RELEASES}/v{version}/{name}.{kind}"),
-      size: pin.size,
-      checksum: pin.sha256.clone(),
-      checksum_type: ChecksumKind::Sha256,
-      host_os: None,
-      host_arch: None,
-    };
+    let url = format!("{RELEASES}/v{version}/{name}.{kind}");
     let partial = folder.join(format!("{name}.{kind}.part"));
-    download(&archive, &name, &partial, cancel, progress).await?;
-    if let Err(error) =
-      verify_checksum_async(&partial, ChecksumKind::Sha256, &archive.checksum).await
-    {
+    transfer::fetch(&url, pin.size, &partial, cancel, progress)
+      .await
+      .map_err(not_downloaded)?;
+    if let Err(error) = checksum::verify(partial.clone(), pin.sha256.clone()).await {
       let _ = fs::remove_file(&partial);
       return Err(Failure::other("The download was damaged. Try again.").detail(error));
     }
@@ -305,35 +295,19 @@ fn version_of(path: &Path) -> Option<String> {
   version
 }
 
-async fn download(
-  archive: &Archive,
-  name: &str,
-  partial: &Path,
-  cancel: &CancellationToken,
-  progress: impl Fn(u64, u64),
-) -> Result<(), Failure> {
-  let key = [name.to_string()];
-  let transfer = installer::download_archive(None, archive, name, partial, cancel);
-  tokio::pin!(transfer);
-  let result = loop {
-    tokio::select! {
-      result = &mut transfer => break result,
-      () = tokio::time::sleep(PROGRESS_EVERY) => progress(downloaded_bytes(&key), archive.size),
-    }
+fn not_downloaded(stopped: Stopped) -> Failure {
+  let error = match stopped {
+    Stopped::Cancelled => return Failure::cancelled("The download was stopped."),
+    Stopped::Failed(error) => error,
   };
-  result.map_err(|error| {
-    if is_cancellation(&error) {
-      return Failure::cancelled("The download was stopped.");
-    }
-    if error.contains("os error 28") || error.contains("os error 112") {
-      return Failure::disk_full().detail(error);
-    }
-    Failure::new(
-      FailureKind::Network,
-      "The download did not work. Check the internet connection and try again.",
-    )
-    .detail(error)
-  })
+  if error.contains("os error 28") || error.contains("os error 112") {
+    return Failure::disk_full().detail(error);
+  }
+  Failure::new(
+    FailureKind::Network,
+    "The download did not work. Check the internet connection and try again.",
+  )
+  .detail(error)
 }
 
 /// Take the wanted files out of the archive, and put them in place together.

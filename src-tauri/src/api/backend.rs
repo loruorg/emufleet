@@ -2,7 +2,7 @@
 //!
 //! The server only knows this trait. The app implements it over the Tauri
 //! commands in [`super::app`]; tests implement it with a fake, so every HTTP
-//! and JSON-RPC path is testable with no SDK, emulator or window.
+//! and JSON-RPC path is testable with no app and no window.
 
 use super::tools::Op;
 use futures_util::future::BoxFuture;
@@ -94,13 +94,10 @@ impl std::fmt::Display for ApiError {
 fn status_for_kind(kind: &str) -> u16 {
   match kind {
     "notFound" | "not_found" => 404,
-    "notRunning" | "running" | "readOnly" | "wrongState" | "wrongDevice" | "busy"
-    | "deviceUnreachable" | "assigned" | "setup_needed" | "missing_abi" | "cancelled"
-    | "folder_missing" | "device_missing" | "route_missing" => 409,
-    "rejected" | "invalid" | "invalidCoordinate" | "invalidOptions" | "invalidSentence"
-    | "not_an_app" => 400,
-    "noSdk" | "unreachable" | "network" => 503,
-    "timeout" => 504,
+    "assigned" | "setup_needed" | "missing_abi" | "cancelled" | "folder_missing"
+    | "route_missing" | "browser_missing" => 409,
+    "invalid" | "not_an_app" => 400,
+    "network" => 503,
     _ => 500,
   }
 }
@@ -138,52 +135,36 @@ mod tests {
 
   #[test]
   fn string_errors_become_failures() {
-    let e = ApiError::from_command("adb went away".to_string());
+    let e = ApiError::from_command("the disk went away".to_string());
     assert_eq!(e.status, 500);
     assert_eq!(e.kind, "failed");
-    assert_eq!(e.message, "adb went away");
+    assert_eq!(e.message, "the disk went away");
   }
 
   #[test]
   fn kinded_errors_keep_their_kind_and_map_status() {
     let e = ApiError::from_command(Kinded {
-      kind: "notRunning",
-      message: "Pixel is not running.",
+      kind: "setup_needed",
+      message: "The Android files are not here.",
     });
     assert_eq!(e.status, 409);
-    assert_eq!(e.kind, "not_running");
-    assert_eq!(e.message, "Pixel is not running.");
+    assert_eq!(e.kind, "setup_needed");
+    assert_eq!(e.message, "The Android files are not here.");
 
-    assert_eq!(
-      ApiError::from_command(Kinded {
-        kind: "notFound",
-        message: ""
-      })
-      .status,
-      404
-    );
-    assert_eq!(
-      ApiError::from_command(Kinded {
-        kind: "timeout",
-        message: ""
-      })
-      .status,
-      504
-    );
-    assert_eq!(
-      ApiError::from_command(Kinded {
-        kind: "io",
-        message: ""
-      })
-      .status,
-      500
-    );
+    for (kind, name, status) in [
+      ("notFound", "not_found", 404),
+      ("network", "network", 503),
+      ("other", "other", 500),
+    ] {
+      let e = ApiError::from_command(Kinded { kind, message: "" });
+      assert_eq!((e.kind.as_str(), e.status), (name, status));
+    }
   }
 
   #[test]
   fn the_error_body_has_kind_and_message() {
-    let body = ApiError::not_found("No device named x.").to_json();
+    let body = ApiError::not_found("No app named x.").to_json();
     assert_eq!(body["error"]["kind"], "not_found");
-    assert_eq!(body["error"]["message"], "No device named x.");
+    assert_eq!(body["error"]["message"], "No app named x.");
   }
 }

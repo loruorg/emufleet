@@ -2,31 +2,17 @@
 //! command that adds it.
 
 use super::{Args, Failure, app, print, print_json};
-use crate::commands::setup::setup_state;
+use crate::compat;
 use crate::config::ConfigStore;
-use crate::device::DeviceStore;
+use crate::disk::space::{format_bytes, free_space_bytes};
 use crate::paths;
-use crate::sdk::{host_ready, installer};
 use serde_json::{Value, json};
 
-const FIX_KVM_ACCESS: &str = "sudo usermod -aG kvm \"$USER\"  # then sign in again. In a CI job, \
-where nobody can: sudo chmod 666 /dev/kvm";
-const FIX_DISK: &str = "Free some space, or set EMUFLEET_DATA_DIR to a folder on a larger disk.";
+/// The Android files and what they need while they are unpacked.
+const SETUP_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// `kvm`: Linux has the KVM device, so only the access to it can be missing.
-/// Pure.
-fn fix_virtualization(kvm: bool) -> &'static str {
-  if cfg!(target_os = "macos") {
-    "EmuFleet needs Apple silicon, or an Intel Mac with Hypervisor support."
-  } else if cfg!(windows) {
-    "Turn on Windows Hypervisor Platform in Windows Features and restart. If it is on, turn on \
-VT-x or AMD-V in the firmware settings."
-  } else if kvm {
-    FIX_KVM_ACCESS
-  } else {
-    "Turn on VT-x or AMD-V in the firmware settings."
-  }
-}
+const FIX_COMPUTER: &str = "Use a newer system.";
+const FIX_DISK: &str = "Free some space, or set EMUFLEET_DATA_DIR to a folder on a larger disk.";
 /// Runs as it is: a shell skips the comment.
 const FIX_SETUP: &str = "emufleet setup --accept-licenses  # first ask the user to accept \
 Google's Android SDK license";
@@ -38,31 +24,35 @@ fn item(id: &str, ok: bool, detail: String, fix: &str) -> Value {
 
 /// What the checks found.
 struct Found {
-  blockers: Vec<String>,
-  kvm: bool,
-  /// The free disk, or why it is not enough.
-  disk: Result<String, String>,
-  needs: Vec<String>,
+  /// Why no app can run here.
+  obstacle: Option<String>,
+  free: Option<u64>,
+  has_files: bool,
   api_enabled: bool,
   api_running: bool,
 }
 
 /// Pure.
 fn report(found: &Found) -> Value {
-  let blockers = &found.blockers;
-  let computer = if blockers.is_empty() {
-    "This computer can run the Android emulator.".to_string()
-  } else {
-    blockers.join(" ")
+  let computer = found
+    .obstacle
+    .clone()
+    .unwrap_or_else(|| "This computer can run Android apps.".to_string());
+  // A computer that is set up needs no more disk for it.
+  let has_space = found.has_files || found.free.is_none_or(|free| free >= SETUP_BYTES);
+  let disk = match found.free {
+    Some(free) if has_space => format!("The disk has {} free.", format_bytes(free)),
+    Some(free) => format!(
+      "The disk has {} free, and setup needs {}.",
+      format_bytes(free),
+      format_bytes(SETUP_BYTES)
+    ),
+    None => "The free disk could not be read.".to_string(),
   };
-  let (Ok(disk) | Err(disk)) = &found.disk;
-  let part = |id: &str, parts: &[&str], there: &str, missing: &str| {
-    let ok = !found
-      .needs
-      .iter()
-      .any(|need| parts.contains(&need.as_str()));
-    let detail = if ok { there } else { missing };
-    item(id, ok, detail.to_string(), FIX_SETUP)
+  let files = if found.has_files {
+    "The Android files are installed."
+  } else {
+    "The Android files are not installed."
   };
   let api = match (found.api_running, found.api_enabled) {
     (true, _) => "The local API and MCP server answer.",
@@ -70,25 +60,9 @@ fn report(found: &Found) -> Value {
     (false, false) => "The local API and MCP server are off.",
   };
   let items = [
-    item(
-      "computer",
-      blockers.is_empty(),
-      computer,
-      fix_virtualization(found.kvm),
-    ),
-    item("disk", found.disk.is_ok(), disk.clone(), FIX_DISK),
-    part(
-      "emulator",
-      &["emulator", "platform_tools"],
-      "The Android emulator is installed.",
-      "The Android emulator is not installed.",
-    ),
-    part(
-      "device",
-      &["device", "system_image"],
-      "There is a device.",
-      "There is no device.",
-    ),
+    item("computer", found.obstacle.is_none(), computer, FIX_COMPUTER),
+    item("disk", has_space, disk, FIX_DISK),
+    item("files", found.has_files, files.to_string(), FIX_SETUP),
     item("api", found.api_running, api.to_string(), FIX_API),
   ];
   let ready = items.iter().all(|item| item["ok"] == true);
@@ -114,41 +88,24 @@ fn text(report: &Value) -> String {
   out
 }
 
-/// A computer that is set up needs no more disk for it.
-fn disk(needs: &[String]) -> Result<String, String> {
-  let free = installer::free_space_bytes(&paths::sdk_dir());
-  if !needs.is_empty() {
-    host_ready::disk_note(free, host_ready::TYPICAL_DOWNLOAD_BYTES, true)?;
-  }
-  Ok(match free {
-    Some(free) => format!("The disk has {} free.", installer::format_bytes(free)),
-    None => "The free disk could not be read.".to_string(),
-  })
-}
-
 pub async fn run(mut args: Args) -> Result<(), Failure> {
   let as_json = args.flag("--json");
   args.done()?;
   let app = app::running().await?;
-  let state = match &app {
-    Some(app) => app.get("/v1/setup").await?.into_result()?,
-    None => serde_json::to_value(setup_state(&DeviceStore::new(paths::devices_dir())))
-      .map_err(|e| e.to_string())?,
+  let has_files = match &app {
+    Some(app) => app.get("/v1/apps").await?.into_result()?["ready"] == true,
+    None => compat::has_files(),
   };
-  let needs: Vec<String> = state["needs"]
-    .as_array()
-    .into_iter()
-    .flatten()
-    .filter_map(|need| need.as_str().map(str::to_string))
-    .collect();
-  let host = tokio::task::spawn_blocking(host_ready::check_offline)
-    .await
-    .map_err(|e| format!("The computer check stopped: {e}"))?;
+  let (obstacle, free) = tokio::task::spawn_blocking(|| {
+    let obstacle = compat::program::obstacle().map(|failure| failure.message);
+    (obstacle, free_space_bytes(&paths::data_root()))
+  })
+  .await
+  .map_err(|e| format!("The computer check stopped: {e}"))?;
   let report = report(&Found {
-    blockers: host.blockers,
-    kvm: cfg!(target_os = "linux") && std::path::Path::new("/dev/kvm").exists(),
-    disk: disk(&needs),
-    needs,
+    obstacle,
+    free,
+    has_files,
     api_enabled: ConfigStore::load().get().api.enabled,
     api_running: app.is_some(),
   });
@@ -170,10 +127,9 @@ mod tests {
 
   fn found() -> Found {
     Found {
-      blockers: Vec::new(),
-      kvm: true,
-      disk: Ok("The disk has 90.0 GB free.".to_string()),
-      needs: Vec::new(),
+      obstacle: None,
+      free: Some(90 << 30),
+      has_files: true,
       api_enabled: true,
       api_running: true,
     }
@@ -195,32 +151,32 @@ mod tests {
   #[test]
   fn each_missing_part_has_the_command_that_adds_it() {
     let report = report(&Found {
-      needs: vec!["emulator".to_string(), "device".to_string()],
+      has_files: false,
       api_enabled: false,
       api_running: false,
       ..found()
     });
     assert_eq!(report["ready"], false);
-    assert_eq!(fixes(&report), [FIX_SETUP, FIX_SETUP, FIX_API]);
-    assert!(text(&report).contains("missing  There is no device.\n"));
+    assert_eq!(fixes(&report), [FIX_SETUP, FIX_API]);
+    assert!(text(&report).contains("missing  The Android files are not installed.\n"));
   }
 
   #[test]
-  fn a_blocker_and_a_full_disk_are_shown_with_their_own_fixes() {
-    let report = report(&Found {
-      blockers: vec!["No virtualization.".to_string()],
-      disk: Err("Too full.".to_string()),
+  fn an_old_computer_and_a_full_disk_are_shown_with_their_own_fixes() {
+    let full = Found {
+      obstacle: Some("Too old.".to_string()),
+      free: Some(1 << 30),
+      has_files: false,
       ..found()
+    };
+    let shown = report(&full);
+    assert_eq!(shown["items"][0]["detail"], "Too old.");
+    assert_eq!(fixes(&shown), [FIX_COMPUTER, FIX_DISK, FIX_SETUP]);
+    // The files are there, so the disk is large enough.
+    let shown = report(&Found {
+      has_files: true,
+      ..full
     });
-    assert_eq!(report["items"][0]["detail"], "No virtualization.");
-    assert_eq!(report["items"][1]["detail"], "Too full.");
-    assert_eq!(fixes(&report), [fix_virtualization(true), FIX_DISK]);
-  }
-
-  #[test]
-  #[cfg(target_os = "linux")]
-  fn a_kvm_device_without_access_is_no_firmware_setting() {
-    assert_eq!(fix_virtualization(true), FIX_KVM_ACCESS);
-    assert!(!fix_virtualization(false).contains("usermod"));
+    assert_eq!(fixes(&shown), [FIX_COMPUTER]);
   }
 }

@@ -2,12 +2,12 @@
 //!
 //! This works before setup, so a person can add an app at once. Only its
 //! icon needs BareAPK. `AndroidManifest.xml` and `resources.arsc` are read
-//! with the parsers of [`crate::apps::label`].
+//! with the parsers of [`super::label`].
 
+use super::label::manifest::{self, Identity, Label};
+use super::label::{label_of, table};
 use super::model::{Failure, FailureKind, Plan};
-use crate::apps::install::Staging;
-use crate::apps::label::manifest::{self, Identity, Label};
-use crate::apps::label::{label_of, table};
+use crate::disk::staging::Staging;
 use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
@@ -285,8 +285,8 @@ pub mod testing {
   use std::path::{Path, PathBuf};
   use zip::write::SimpleFileOptions;
 
-  pub const MANIFEST: &[u8] = include_bytes!("../apps/label/fixtures/reference.axml");
-  pub const TABLE: &[u8] = include_bytes!("../apps/label/fixtures/plain.arsc");
+  pub const MANIFEST: &[u8] = include_bytes!("label/fixtures/reference.axml");
+  pub const TABLE: &[u8] = include_bytes!("label/fixtures/plain.arsc");
 
   pub fn zip(path: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
     let mut out = zip::ZipWriter::new(std::fs::File::create(path).expect("create"));

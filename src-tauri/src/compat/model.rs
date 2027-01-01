@@ -13,21 +13,6 @@ pub enum AppState {
   Closing,
 }
 
-/// Where an app opens.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-  tag = "kind",
-  rename_all = "snake_case",
-  rename_all_fields = "camelCase"
-)]
-pub enum Target {
-  #[default]
-  Computer,
-  Device {
-    device_id: String,
-  },
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
   tag = "kind",
@@ -55,7 +40,6 @@ pub enum Theme {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Options {
-  pub target: Target,
   /// A folder of this computer. The app sees it as `/sdcard/Computer`.
   pub folder: Option<String>,
   pub theme: Theme,
@@ -70,7 +54,6 @@ pub struct Options {
 impl Default for Options {
   fn default() -> Self {
     Self {
-      target: Target::Computer,
       folder: None,
       theme: Theme::System,
       sound: true,
@@ -96,7 +79,6 @@ pub enum FailureKind {
   /// The files of the app are gone.
   NotFound,
   FolderMissing,
-  DeviceMissing,
   RouteMissing,
   /// A person has to install a browser for the web pages of the app.
   BrowserMissing,
@@ -310,16 +292,12 @@ mod tests {
   #[test]
   fn the_shapes_are_those_of_the_interface() {
     let options = Options {
-      target: Target::Device {
-        device_id: "d1".into(),
-      },
       network: Network::Route {
         route_id: "r1".into(),
       },
       ..Options::default()
     };
     let value = json!({
-      "target": { "kind": "device", "deviceId": "d1" },
       "folder": null,
       "theme": "system",
       "sound": true,

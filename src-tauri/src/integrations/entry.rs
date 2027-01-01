@@ -92,7 +92,7 @@ fn http_entry(id: &str, url: &str, token: &str) -> Entry {
       ("name", json!(SERVER_NAME)),
       (
         "description",
-        json!("Android emulators managed by EmuFleet"),
+        json!("Android apps that run on this computer, in EmuFleet"),
       ),
       ("type", json!("streamable_http")),
       ("uri", url),
@@ -134,7 +134,7 @@ fn stdio_entry(id: &str, command: &str, args: &[String]) -> Entry {
         ("name", json!(SERVER_NAME)),
         (
           "description",
-          json!("Android emulators managed by EmuFleet"),
+          json!("Android apps that run on this computer, in EmuFleet"),
         ),
         ("type", json!("stdio")),
         ("cmd", json!(command)),

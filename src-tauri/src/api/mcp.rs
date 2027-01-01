@@ -34,10 +34,10 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 pub(super) const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "EmuFleet runs Android emulators on this computer. Call list_devices \
-first. device_id takes a device id or a display name. A started device boots for up to a few \
-minutes: call wait_for_boot before screenshot, tap, shell or logcat_tail. tap and swipe take \
-points as fractions of the screen, from 0 to 1.";
+const INSTRUCTIONS: &str = "EmuFleet runs Android apps on this computer. Call list_computer_apps \
+first. While ready is false, ask the user to accept Google's Android SDK license, then call \
+set_up_computer_apps. app_id takes an app id or a name. open_computer_app before \
+control_computer_app and screenshot_computer_app.";
 
 /// The client's version when this server speaks it, else the newest one.
 pub fn negotiate(requested: Option<&str>) -> &'static str {
@@ -404,9 +404,12 @@ mod tests {
     let body: Value = response.json().await.expect("json");
     let tools = body["result"]["tools"].as_array().expect("tools");
     assert_eq!(tools.len(), crate::api::tools::TOOLS.len());
-    let shell = tools.iter().find(|t| t["name"] == "shell").expect("shell");
-    assert_eq!(shell["annotations"]["destructiveHint"], true);
-    assert_eq!(shell["inputSchema"]["type"], "object");
+    let control = tools
+      .iter()
+      .find(|t| t["name"] == "control_computer_app")
+      .expect("control");
+    assert_eq!(control["annotations"]["destructiveHint"], true);
+    assert_eq!(control["inputSchema"]["type"], "object");
   }
 
   #[tokio::test]
@@ -436,7 +439,7 @@ mod tests {
       TOOLS.len()
     );
     assert_eq!(list["result"]["cacheScope"], "public");
-    let (_, call) = ask("tools/call", json!({ "name": "list_devices" })).await;
+    let (_, call) = ask("tools/call", json!({ "name": "list_computer_apps" })).await;
     assert_eq!(
       call["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
       "emufleet"
@@ -506,7 +509,7 @@ mod tests {
       request(
         1,
         "tools/call",
-        json!({ "name": "shell", "arguments": { "device_id": "d1" } }),
+        json!({ "name": "control_computer_app", "arguments": { "app_id": "a1" } }),
       ),
     )
     .await;
@@ -516,12 +519,12 @@ mod tests {
       bad_args["result"]["content"][0]["text"]
         .as_str()
         .expect("text")
-        .contains("command")
+        .contains("action")
     );
 
     let (_, _, unavailable) = rpc(
       &server,
-      request(2, "tools/call", json!({ "name": "list_images" })),
+      request(2, "tools/call", json!({ "name": "list_routes" })),
     )
     .await;
     assert_eq!(unavailable["result"]["isError"], true);
@@ -529,7 +532,7 @@ mod tests {
       unavailable["result"]["content"][0]["text"]
         .as_str()
         .expect("text")
-        .contains("SDK")
+        .contains("damaged")
     );
 
     let (_, _, missing) = rpc(
@@ -537,7 +540,7 @@ mod tests {
       request(
         3,
         "tools/call",
-        json!({ "name": "get_device", "arguments": { "device_id": "missing" } }),
+        json!({ "name": "open_computer_app", "arguments": { "app_id": "missing" } }),
       ),
     )
     .await;
@@ -552,7 +555,7 @@ mod tests {
       request(
         1,
         "tools/call",
-        json!({ "name": "list_devices", "arguments": {} }),
+        json!({ "name": "list_computer_apps", "arguments": {} }),
       ),
     )
     .await;
@@ -560,15 +563,15 @@ mod tests {
     let text = listed["result"]["content"][0]["text"]
       .as_str()
       .expect("text");
-    let devices: Value = serde_json::from_str(text).expect("json text");
-    assert_eq!(devices[0]["id"], "d1");
+    let list: Value = serde_json::from_str(text).expect("json text");
+    assert_eq!(list["apps"][0]["id"], "a1");
 
     let (_, _, shot) = rpc(
       &server,
       request(
         2,
         "tools/call",
-        json!({ "name": "screenshot", "arguments": { "device_id": "d1" } }),
+        json!({ "name": "screenshot_computer_app", "arguments": { "app_id": "a1" } }),
       ),
     )
     .await;
@@ -580,7 +583,10 @@ mod tests {
     let tools: Vec<Option<String>> = server.log.recent().into_iter().map(|r| r.tool).collect();
     assert_eq!(
       tools,
-      vec![Some("list_devices".into()), Some("screenshot".into())]
+      vec![
+        Some("list_computer_apps".into()),
+        Some("screenshot_computer_app".into())
+      ]
     );
   }
 

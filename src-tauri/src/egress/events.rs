@@ -1,33 +1,23 @@
-//! The three events of `src/types/egress.ts`, and the app handle the route
-//! work that runs on its own needs. Before [`bind`] runs, which is the case
-//! in tests, every emit is a no-op and the fleet is empty.
+//! The events of `src/types/egress.ts`. Before [`bind`] runs, which is the
+//! case in tests, every emit is a no-op.
 
-use super::model::{CoreProgress, DeviceRoute};
-use crate::device::{Device, DeviceStore};
+use super::model::{CoreProgress, RouteNow};
 use std::sync::OnceLock;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 pub const EGRESS_CHANGED: &str = "egress-changed";
-pub const EGRESS_DEVICE: &str = "egress-device";
+pub const EGRESS_NOW: &str = "egress-now";
 pub const EGRESS_CORE_PROGRESS: &str = "egress-core-progress";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
-/// Send events to `app` from now on, forward every gateway state change,
-/// and start the route timer.
+/// Send events to `app` from now on, and forward every state change of a
+/// gateway.
 pub fn bind(app: AppHandle) {
   let _ = APP.set(app);
-  super::runtime().set_listener(std::sync::Arc::new(|route| device(&route)));
-  super::watch::start();
-}
-
-/// Every device record, for the route timer and the background checks.
-pub fn fleet() -> Vec<Device> {
-  APP
-    .get()
-    .and_then(|app| app.try_state::<DeviceStore>())
-    .map(|store| store.list())
-    .unwrap_or_default()
+  super::runtime().set_listener(std::sync::Arc::new(|route: RouteNow| {
+    emit(EGRESS_NOW, route);
+  }));
 }
 
 fn emit<S: serde::Serialize + Clone>(event: &str, payload: S) {
@@ -38,13 +28,9 @@ fn emit<S: serde::Serialize + Clone>(event: &str, payload: S) {
   }
 }
 
-/// The library or an assignment changed.
+/// The library changed.
 pub fn changed() {
   emit(EGRESS_CHANGED, ());
-}
-
-pub fn device(route: &DeviceRoute) {
-  emit(EGRESS_DEVICE, route.clone());
 }
 
 pub fn core_progress(progress: CoreProgress) {

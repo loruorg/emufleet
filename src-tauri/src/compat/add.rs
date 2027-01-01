@@ -7,7 +7,6 @@ use super::files::{Build, are_all_among, new_entry_id};
 use super::host::Change;
 use super::library::{Entry, Package};
 use super::model::{Added, App, AppState, Failure, FailureKind, Options, Outcome};
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::MutexGuard;
@@ -75,7 +74,6 @@ impl Engine {
       files: names,
       signers: facts.maker.map(|maker| maker.signers),
       prepared: false,
-      on_devices: BTreeMap::new(),
       abis: facts.abis,
       waits_for_open: !set_up,
       needs_browser: false,

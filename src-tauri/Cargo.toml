@@ -1,7 +1,7 @@
 [package]
 name = "emufleet"
 version = "0.4.0"
-description = "Self-contained cross-platform Android emulator manager"
+description = "Runs Android apps on Windows, macOS and Linux without an emulator"
 authors = ["Internet Technology Services LLC"]
 license = "MIT"
 edition = "2024"
@@ -51,14 +51,13 @@ zip = { version = "9.10", default-features = false, features = ["deflate-flate2"
 # The program that runs Android apps comes as a .tar.gz.
 flate2 = "1.1"
 tar = { version = "0.4", default-features = false }
-quick-xml = { version = "0.42", features = ["serialize"] }
-sha1 = "0.11"
+quick-xml = "0.42"
 sha2 = "0.11"
 url = "2.5"
 # Local API and MCP server: HTTP/1 on 127.0.0.1 only.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 getrandom = "0.4.4"
-# Route gateway: one local HTTP proxy per routed device, TLS to HTTPS proxies
+# Route gateway: one local HTTP proxy per app with a route, TLS to HTTPS proxies
 # and for route checks, and share-link decoding.
 hyper = { version = "1.13", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
@@ -66,23 +65,11 @@ http-body-util = "0.1.5"
 bytes = "1.12"
 tokio-native-tls = "0.3.1"
 base64 = "0.23.1"
-# Live frames: decode a screencap PNG to scale it down for a tile.
-png = "0.18"
-# Live frames and touch through the emulator's gRPC service. The client code
-# is generated and kept in src/grpc/proto, so the build needs no protoc.
-tonic = { version = "0.14", default-features = false, features = ["channel", "codegen"] }
-tonic-prost = "0.14"
-prost = "0.14"
 percent-encoding = "2.3"
 # AI client config files, edited in place: comments and key order survive.
 jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
 toml_edit = "0.25"
 yaml-rust2 = { version = "0.13", default-features = false }
-# The folder of an emulator: changes on the computer, the system's trash, and
-# names that a Mac stores decomposed.
-notify = "9.0.1"
-trash = "5.4.2"
-unicode-normalization = "0.1.26"
 # Agent screenshots: scaled, and as JPEG when asked.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # Route engines (src/tunnel): WireGuard in user space over a TCP/IP stack of
@@ -95,14 +82,12 @@ shadowsocks = { version = "1.25", default-features = false, features = ["aead-ci
 # lets the build use the prebuilt objects when NASM is not installed.
 [target.'cfg(windows)'.dependencies]
 aws-lc-rs = { version = "1.20", default-features = false, features = ["prebuilt-nasm"] }
-# The ID of a folder on its disk (src/folder/host.rs).
-winapi-util = "0.1.11"
 # Starts the app from the command line without the pipes of the caller
 # (src/api/standby.rs). The version that the opener plugin uses.
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 
-# The shape and the ground of a device window, and the Wayland permission to
-# bring the window of an app to the front. The version that tauri uses.
+# The Wayland permission to bring the window of an app to the front. The
+# version that tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = { version = "0.19", features = ["v3_24"] }
 

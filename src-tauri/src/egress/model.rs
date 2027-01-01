@@ -65,8 +65,6 @@ pub struct RouteCheck {
   /// ISO 3166-1 alpha-2, upper case.
   pub country: Option<String>,
   pub latency_ms: Option<u64>,
-  /// True when TCP port 853 answered through the route.
-  pub dns_reachable: Option<bool>,
   pub error: Option<String>,
 }
 
@@ -123,17 +121,9 @@ pub enum RouteEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Assignment {
-  pub device_id: String,
-  pub route_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct EgressLibrary {
   pub proxies: Vec<ProxyEntry>,
   pub vpns: Vec<VpnEntry>,
-  pub assignments: Vec<Assignment>,
 }
 
 /// Create (no `id`) or update (with `id`) a proxy, from a link or from fields.
@@ -237,107 +227,22 @@ pub enum ExportFormat {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum TcpCoverage {
-  Route,
-  Direct,
-}
-
-/// Where a guest's DNS goes. Each value that is not `Route` says why: the
-/// host resolver of this computer answers it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum DnsCoverage {
-  /// As encrypted DNS through the route.
-  Route,
-  /// The device has no route.
-  Direct,
-  /// The route was never checked, and encrypted DNS goes on only after a
-  /// check reached port 853.
-  Unchecked,
-  /// The route's last check did not reach port 853.
-  NoEncryptedDns,
-  /// The guard is not on yet: from the start until the boot is complete.
-  NotYet,
-}
-
-/// Where a guest's UDP (other than DNS) and IPv6 go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum UdpCoverage {
-  /// Blocked inside the guest.
-  Blocked,
-  /// The device has no route.
-  Direct,
-  /// Direct: the image has no `su`, so no firewall rule can block it.
-  NoRoot,
-  /// Direct until the guard is on: from the start until the boot is
-  /// complete.
-  NotYet,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RouteCoverage {
-  pub tcp: TcpCoverage,
-  pub dns: DnsCoverage,
-  pub udp: UdpCoverage,
-}
-
-impl RouteCoverage {
-  /// No route: everything leaves this computer directly.
-  pub const DIRECT: Self = Self {
-    tcp: TcpCoverage::Direct,
-    dns: DnsCoverage::Direct,
-    udp: UdpCoverage::Direct,
-  };
-
-  /// TCP through the gateway, before any guard is in place.
-  pub const TCP_ONLY: Self = Self {
-    tcp: TcpCoverage::Route,
-    dns: DnsCoverage::NotYet,
-    udp: UdpCoverage::NotYet,
-  };
-
-  /// True when a guard in the guest is on: a reboot or a snapshot load can
-  /// take it away.
-  pub fn guarded(self) -> bool {
-    self.dns == DnsCoverage::Route || self.udp == UdpCoverage::Blocked
-  }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub enum RouteState {
-  Direct,
-  Pending,
   Active,
   Failed,
 }
 
+/// What the route of one gateway does now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeviceRoute {
-  pub device_id: String,
-  pub route_id: Option<String>,
+pub struct RouteNow {
+  /// The name that [`super::runtime::Runtime::attach`] got.
+  pub user: String,
+  pub route_id: String,
   pub state: RouteState,
-  pub coverage: RouteCoverage,
   pub error: Option<String>,
   pub bytes_up: u64,
   pub bytes_down: u64,
-}
-
-impl DeviceRoute {
-  pub fn direct(device_id: &str) -> Self {
-    Self {
-      device_id: device_id.to_string(),
-      route_id: None,
-      state: RouteState::Direct,
-      coverage: RouteCoverage::DIRECT,
-      error: None,
-      bytes_up: 0,
-      bytes_down: 0,
-    }
-  }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -361,7 +266,6 @@ pub enum EgressErrorKind {
   Invalid,
   NotFound,
   Assigned,
-  Unreachable,
   Storage,
   Core,
 }
@@ -458,19 +362,6 @@ mod tests {
     assert_eq!(value["kind"], "proxy");
     assert_eq!(value["protocol"], "socks5");
 
-    let route = serde_json::to_value(DeviceRoute::direct("d")).expect("json");
-    assert_eq!(
-      route,
-      json!({
-        "deviceId": "d",
-        "routeId": null,
-        "state": "direct",
-        "coverage": { "tcp": "direct", "dns": "direct", "udp": "direct" },
-        "error": null,
-        "bytesUp": 0,
-        "bytesDown": 0,
-      })
-    );
     let error = serde_json::to_value(EgressError::not_found()).expect("json");
     assert_eq!(error["kind"], "notFound");
     assert_eq!(

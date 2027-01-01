@@ -1,21 +1,19 @@
 //! Agent tools for Android apps that run as programs of this computer.
 //!
-//! Their names end in `computer_app`, because `list_apps` and its neighbors
-//! are about the packages on an emulator. Each one calls what the Apps tab
-//! calls, and `control_computer_app` passes the actions of BareAPK on.
+//! Each one calls what the Apps tab calls, and `control_computer_app` passes
+//! the actions of BareAPK on.
 
 use super::app::to_json;
 use super::backend::{ApiError, Outcome};
 use super::image;
 use super::tools::{
-  Effect, ParseError, Tool, args, invalid, object, require_absolute, require_text,
+  Effect, NoArgs, ParseError, Tool, args, invalid, object, require_absolute, require_text,
 };
 use crate::compat::engine;
-use crate::compat::model::{Added, App, AppState, Network, Options, Target, Theme};
+use crate::compat::model::{Added, App, AppState, Network, Options, Theme};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use tauri::AppHandle;
 
 pub const NAMES: &[&str] = &[
   "list_computer_apps",
@@ -46,10 +44,6 @@ pub enum CompatOp {
   Close(AppArgs),
   Remove(AppArgs),
 }
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NoArgs {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,8 +104,6 @@ pub struct UpdateArgs {
   pub name: Option<String>,
   #[serde(default, deserialize_with = "present")]
   pub folder: Option<Option<String>>,
-  #[serde(default, deserialize_with = "present")]
-  pub device_id: Option<Option<String>>,
   #[serde(default)]
   pub theme: Option<Theme>,
   #[serde(default)]
@@ -134,16 +126,10 @@ fn present<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<String>>
 }
 
 impl UpdateArgs {
-  /// The options after this change. The device is an id already.
+  /// The options after this change.
   fn apply(self, mut options: Options) -> Options {
     if let Some(folder) = self.folder {
       options.folder = folder;
-    }
-    if let Some(device) = self.device_id {
-      options.target = match device {
-        Some(device_id) => Target::Device { device_id },
-        None => Target::Computer,
-      };
     }
     options.theme = self.theme.unwrap_or(options.theme);
     options.sound = self.sound.unwrap_or(options.sound);
@@ -250,7 +236,7 @@ pub fn tools() -> Vec<Tool> {
     Tool {
       name: "list_computer_apps",
       title: "List apps on this computer",
-      description: "List the Android apps that run as programs of this computer, without an emulator: id, name, package, version, state, options and the last failure. ready is false until set_up_computer_apps has run. list_apps lists the packages on an emulator instead.",
+      description: "List the Android apps that run as programs of this computer: id, name, package, version, state, options and the last failure. ready is false until set_up_computer_apps has run.",
       effect: Effect::ReadOnly,
       idempotent: true,
       input_schema: object(json!({}), &[]),
@@ -334,7 +320,6 @@ pub fn tools() -> Vec<Tool> {
           "app_id": app_id(),
           "name": { "type": "string", "description": "A name to show. An empty one brings the app's own name back." },
           "folder": { "type": ["string", "null"], "description": "Absolute path of a folder of this computer. The app sees it as /sdcard/Computer. null shares none." },
-          "device_id": { "type": ["string", "null"], "description": "Open the app on this emulator, by its id from list_devices or its name. null opens it on this computer." },
           "theme": { "type": "string", "enum": ["system", "light", "dark"] },
           "sound": { "type": "boolean" },
           "notifications": { "type": "boolean", "description": "Show the app's notifications as notifications of this computer." },
@@ -421,7 +406,7 @@ fn plain(app: App) -> Value {
   value
 }
 
-pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> {
+pub async fn run(op: CompatOp) -> Result<Outcome, ApiError> {
   let engine = engine();
   match op {
     CompatOp::List => {
@@ -475,10 +460,6 @@ pub async fn run(handle: &AppHandle, op: CompatOp) -> Result<Outcome, ApiError> 
     CompatOp::Screenshot(a) => screenshot(a).await,
     CompatOp::Update(a) => {
       let app = app(&a.app_id).await?;
-      let mut a = *a;
-      if let Some(Some(key)) = &a.device_id {
-        a.device_id = Some(Some(super::app::device(handle, key)?.id));
-      }
       if let Some(name) = &a.name {
         engine
           .rename(&app.id, name)
@@ -531,7 +512,7 @@ async fn screenshot(a: PictureArgs) -> Result<Outcome, ApiError> {
   };
   let quality = a.quality.unwrap_or(image::DEFAULT_QUALITY);
   let fitted = image::fit(&png, a.max_width, a.format, quality).map_err(ApiError::failed)?;
-  let size = crate::capture::screenshot::png_size(&png);
+  let size = crate::compat::picture::png_size(&png);
   Ok(Outcome::Image {
     base64: fitted.base64,
     mime: fitted.mime,

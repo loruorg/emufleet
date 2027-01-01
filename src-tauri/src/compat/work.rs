@@ -14,10 +14,10 @@ use super::abi;
 use super::calls::Platform;
 use super::engine::{Engine, lock};
 use super::library::{Found, Package};
-use super::model::{Failure, FailureKind, Setup, Stage, Target};
+use super::model::{Failure, FailureKind, Setup, Stage};
 use super::program::{self, Programs};
 use super::setup::Steps;
-use crate::sdk::installer::CancellationToken;
+use crate::download::CancellationToken;
 use std::net::UdpSocket;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -191,8 +191,7 @@ impl Engine {
 
   /// The work brings what this entry needs, and it is not there yet.
   pub(super) fn is_setting_up(&self, found: &Found) -> bool {
-    let is_elsewhere = matches!(found.entry.options.target, Target::Device { .. });
-    if is_elsewhere || !matches!(self.setup.state(), Setup::Running { .. }) {
+    if !matches!(self.setup.state(), Setup::Running { .. }) {
       return false;
     }
     let platform = lock(&self.setup.platform).clone();
