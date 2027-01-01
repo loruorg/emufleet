@@ -38,7 +38,10 @@ static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
 /// Paths that change in an open app.
 pub static LIVE: LazyLock<Vec<String>> = LazyLock::new(|| {
   let paths = SCHEMA["x-live"].as_array().into_iter().flatten();
-  paths.filter_map(Value::as_str).map(str::to_string).collect()
+  paths
+    .filter_map(Value::as_str)
+    .map(str::to_string)
+    .collect()
 });
 
 /// A value that is not as it must be.
@@ -84,7 +87,8 @@ fn check_object(
   for (name, value) in object {
     let at = below(path, name);
     let known = schema["properties"].get(name);
-    let Some(field) = known.or_else(|| schema.get("additionalProperties").filter(|s| s.is_object()))
+    let Some(field) =
+      known.or_else(|| schema.get("additionalProperties").filter(|s| s.is_object()))
     else {
       return Err(Fault::new(&at, "is not a value of a phone."));
     };
@@ -192,7 +196,10 @@ fn check_text(schema: &Value, text: &str, path: &str) -> Result<(), Fault> {
     let names: Vec<&str> = choices.iter().filter_map(Value::as_str).collect();
     return Err(Fault::new(
       path,
-      format!("is {text:?}. It must be one of these: {}.", names.join(", ")),
+      format!(
+        "is {text:?}. It must be one of these: {}.",
+        names.join(", ")
+      ),
     ));
   }
   if let Some(pattern) = schema["pattern"].as_str()
@@ -386,10 +393,7 @@ mod tests {
   fn a_wrong_value_is_named_with_its_path_and_limits() {
     let over = fault(json!({ "battery": { "percent": 140 } }));
     assert_eq!(over.path, "battery.percent");
-    assert_eq!(
-      over.message,
-      "battery.percent is 140. It must be 0 to 100."
-    );
+    assert_eq!(over.message, "battery.percent is 140. It must be 0 to 100.");
     let kind = fault(json!({ "battery": { "percent": "full" } }));
     assert_eq!(kind.message, "battery.percent must be a whole number.");
     assert_eq!(
@@ -424,7 +428,10 @@ mod tests {
       &mut changes,
       &object(json!({ "battery": { "percent": 5, "cycles": 9 }, "files": [] })),
     );
-    apply(&mut changes, &object(json!({ "battery": { "percent": 6 } })));
+    apply(
+      &mut changes,
+      &object(json!({ "battery": { "percent": 6 } })),
+    );
     assert_eq!(get(&changes, "battery.percent"), Some(&json!(6)));
     assert_eq!(get(&changes, "battery.cycles"), Some(&json!(9)));
     let back = json!({ "battery": { "percent": null, "cycles": null }, "files": null });

@@ -331,7 +331,8 @@ impl Engine {
   /// open app waits for the next start.
   pub(super) async fn bring(&self, id: &str) {
     let _one_change = self.bringing.lock().await;
-    let (Some((attempt, session)), Some(driver)) = (self.live.any_session(id), self.running_driver())
+    let (Some((attempt, session)), Some(driver)) =
+      (self.live.any_session(id), self.running_driver())
     else {
       return;
     };
@@ -414,7 +415,9 @@ impl Engine {
       abi::runs_on(abis, &types)
     };
     let Some(target) = phones.iter().find(|known| known.id == phone) else {
-      return Err(Failure::not_found("This phone is not in EmuFleet any more."));
+      return Err(Failure::not_found(
+        "This phone is not in EmuFleet any more.",
+      ));
     };
     if runs_on(target) {
       return Ok(());
@@ -447,9 +450,7 @@ impl Engine {
       Some(phone) => phone.to_string(),
       None => {
         let copy = self.duplicate_phone(&found.entry.phone, false).await;
-        copy
-          .map_err(|failure| Failure::other(failure.message))?
-          .id
+        copy.map_err(|failure| Failure::other(failure.message))?.id
       }
     };
     self.put_on(id, &phone).await

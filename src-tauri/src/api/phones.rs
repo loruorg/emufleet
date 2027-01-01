@@ -380,7 +380,9 @@ fn with_groups(phone: Phone, groups: Option<&[String]>) -> Result<Value, ApiErro
   let mut device = phone.device;
   if let Some(groups) = groups {
     if let Some(unknown) = groups.iter().find(|group| !device.contains_key(*group)) {
-      return Err(ApiError::invalid(format!("A phone has no group {unknown:?}.")));
+      return Err(ApiError::invalid(format!(
+        "A phone has no group {unknown:?}."
+      )));
     }
     device.retain(|group, _| groups.contains(group));
   }

@@ -513,11 +513,7 @@ pub fn device(phone: &Object) -> Object {
 }
 
 /// Give an open app what has changed on its phone. `null` takes a value back.
-pub async fn set_device(
-  driver: &Driver,
-  session: &str,
-  change: &Object,
-) -> Result<(), Failure> {
+pub async fn set_device(driver: &Driver, session: &str, change: &Object) -> Result<(), Failure> {
   let change = device(change);
   if change.is_empty() {
     return Ok(());

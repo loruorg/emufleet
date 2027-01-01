@@ -168,7 +168,10 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
   check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
 
   // A second copy beside the first, with data of its own.
-  let copy = engine.duplicate(&app.id, None).await.map_err(said("duplicate"))?;
+  let copy = engine
+    .duplicate(&app.id, None)
+    .await
+    .map_err(said("duplicate"))?;
   engine.open(&copy.id).await.map_err(said("open the copy"))?;
   let empty = shell(engine, &copy, &format!("cat {MARK}")).await?;
   check(
@@ -655,7 +658,10 @@ async fn a_full_disk_is_named_and_leaves_nothing_behind() {
   let root = folder("EMUFLEET_TEST_OUT").join("compat");
   let programs = Programs::Managed(root.join("program"));
   let engine = Engine::new(Folders::new(root.clone()), programs);
-  let full = engine.add(vec![browser()], false, None).await.expect_err("full");
+  let full = engine
+    .add(vec![browser()], false, None)
+    .await
+    .expect_err("full");
   println!("a full disk: {full} {:?}", full.detail);
   assert_eq!(full.kind, FailureKind::DiskSpace);
   assert_eq!(engine.apps().await.expect("apps"), []);
@@ -719,7 +725,10 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
   println!("the first build: {wrote:?}");
   assert!(wrote.expect("shell").contains("emufleet-build-one"));
 
-  let updated = engine.add(vec![two.clone()], false, None).await.expect("update");
+  let updated = engine
+    .add(vec![two.clone()], false, None)
+    .await
+    .expect("update");
   assert_eq!(updated.outcome, Outcome::Updated);
   assert_eq!(updated.app.state, AppState::Running);
   assert!(updated.app.needs_restart);
@@ -742,7 +751,10 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
   picture(&engine, &app, &out.join("again.png"))
     .await
     .expect("picture");
-  let same = engine.add(vec![two], false, None).await.expect("the same again");
+  let same = engine
+    .add(vec![two], false, None)
+    .await
+    .expect("the same again");
   assert_eq!(same.outcome, Outcome::Exists);
 
   engine.close(&app.id).await.expect("close");

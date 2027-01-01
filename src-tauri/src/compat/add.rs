@@ -26,9 +26,11 @@ impl Engine {
   ) -> Result<Added, Failure> {
     // The caller can go away. A copy that has begun is finished.
     let engine = self.clone();
-    tauri::async_runtime::spawn(async move { engine.take_in(paths, set_up, phone.as_deref()).await })
-      .await
-      .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
+    tauri::async_runtime::spawn(
+      async move { engine.take_in(paths, set_up, phone.as_deref()).await },
+    )
+    .await
+    .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
   }
 
   pub(super) async fn take_in(
@@ -99,11 +101,7 @@ impl Engine {
       abis: facts.abis,
       waits_for_open: !set_up,
       needs_browser: false,
-      copies: if is_new {
-        vec![entry]
-      } else {
-        Vec::new()
-      },
+      copies: if is_new { vec![entry] } else { Vec::new() },
     };
     let wants_setup = set_up && self.lacks_something(next.machine_code()).await;
     let put = self.save(move |library| library.put(next, wants_setup));

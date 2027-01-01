@@ -159,7 +159,11 @@ fn network(all: &mut Derive<'_>, seed: &str) {
 /// Check what the schema cannot say: values that do not fit each other, and
 /// check digits.
 pub fn check_fit(device: &Object) -> Result<(), Fault> {
-  let text = |path: &str| get(device, path).and_then(Value::as_str).unwrap_or_default();
+  let text = |path: &str| {
+    get(device, path)
+      .and_then(Value::as_str)
+      .unwrap_or_default()
+  };
   let imeis = get(device, "sim.imei")
     .and_then(Value::as_array)
     .into_iter()
@@ -172,7 +176,9 @@ pub fn check_fit(device: &Object) -> Result<(), Fault> {
       ));
     }
   }
-  if has(device, "sim.iccid") && text("sim.iccid").len() == 19 && !made::has_check_digit(text("sim.iccid"))
+  if has(device, "sim.iccid")
+    && text("sim.iccid").len() == 19
+    && !made::has_check_digit(text("sim.iccid"))
   {
     return Err(Fault::new("sim.iccid", "has a wrong last digit."));
   }
@@ -188,7 +194,11 @@ pub fn check_fit(device: &Object) -> Result<(), Fault> {
       "cannot be mobile: the phone has no SIM card that works.",
     ));
   }
-  let number = |path: &str| get(device, path).and_then(Value::as_u64).unwrap_or_default();
+  let number = |path: &str| {
+    get(device, path)
+      .and_then(Value::as_u64)
+      .unwrap_or_default()
+  };
   for (part, whole) in [
     ("memory.available_bytes", "memory.total_bytes"),
     ("memory.storage_free_bytes", "memory.storage_total_bytes"),
@@ -202,7 +212,10 @@ pub fn check_fit(device: &Object) -> Result<(), Fault> {
     .and_then(Value::as_array)
     .into_iter()
     .flatten();
-  if !rates.filter_map(Value::as_f64).any(|known| Some(known) == rate) {
+  if !rates
+    .filter_map(Value::as_f64)
+    .any(|known| Some(known) == rate)
+  {
     return Err(Fault::new(
       "screen.refresh_rate",
       "must be one of screen.refresh_rates.",

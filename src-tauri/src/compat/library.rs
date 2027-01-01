@@ -380,7 +380,10 @@ impl Library {
   /// The entry of a package on a phone.
   pub fn on_phone(&self, package: &str, phone: &str) -> Option<Entry> {
     let package = self.package(package)?;
-    package.copies.into_iter().find(|entry| entry.phone == phone)
+    package
+      .copies
+      .into_iter()
+      .find(|entry| entry.phone == phone)
   }
 
   /// Every entry on a phone, the oldest first.
@@ -698,7 +701,9 @@ fn old_networks(path: &Path) -> BTreeMap<String, OldNetwork> {
   let file = file.and_then(|bytes| serde_json::from_slice::<File>(&bytes).ok());
   let packages = file.into_iter().flat_map(|file| file.packages);
   let entries = packages.flat_map(|package| package.copies);
-  entries.map(|entry| (entry.id, entry.options.network)).collect()
+  entries
+    .map(|entry| (entry.id, entry.options.network))
+    .collect()
 }
 
 fn with_entries(package: &Package) -> Vec<Found> {
@@ -800,9 +805,7 @@ mod tests {
   fn an_old_list_moves_to_phones_and_keeps_its_routes() {
     let folder = tempfile::tempdir().expect("folder");
     let path = folder.path().join(FILE_NAME);
-    let entry = |id: &str, at: u32, network: serde_json::Value| {
-      serde_json::json!({ "id": id, "addedAt": at, "options": { "network": network, "sound": false } })
-    };
+    let entry = |id: &str, at: u32, network: serde_json::Value| serde_json::json!({ "id": id, "addedAt": at, "options": { "network": network, "sound": false } });
     let route = serde_json::json!({ "kind": "route", "routeId": "r1" });
     let here = serde_json::json!({ "kind": "computer" });
     let of = |name: &str, copies: Vec<serde_json::Value>| {
@@ -827,7 +830,10 @@ mod tests {
       .expect("move in");
     let phone = |id: &str| library.find(id).expect("entry").entry.phone;
     // One phone for all, one for the second copy, one behind the proxy.
-    assert_eq!((phone("a1"), phone("b1")), ("phone 1".into(), "phone 1".into()));
+    assert_eq!(
+      (phone("a1"), phone("b1")),
+      ("phone 1".into(), "phone 1".into())
+    );
     assert_eq!(phone("a2"), "phone 2");
     assert_eq!(phone("b2"), "phone 3");
     let routed = OldNetwork::Route {

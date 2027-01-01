@@ -29,11 +29,15 @@ fn make(phones: &Phones, model: &str, country: &str) -> Record {
 }
 
 fn text<'a>(device: &'a Object, path: &str) -> &'a str {
-  get(device, path).and_then(Value::as_str).unwrap_or_else(|| panic!("{path}"))
+  get(device, path)
+    .and_then(Value::as_str)
+    .unwrap_or_else(|| panic!("{path}"))
 }
 
 fn number(device: &Object, path: &str) -> f64 {
-  get(device, path).and_then(Value::as_f64).unwrap_or_else(|| panic!("{path}"))
+  get(device, path)
+    .and_then(Value::as_f64)
+    .unwrap_or_else(|| panic!("{path}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +141,10 @@ fn the_facts_of_each_model_fit_together() {
   for model in Model::all() {
     let id = &model.id;
     assert!(ids.insert(id), "{id} twice");
-    assert!(id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+    assert!(
+      id.chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    );
     assert!(!model.sources.is_empty() && model.sources.iter().all(|s| s.starts_with("https://")));
     let device = &model.device;
     let build = &device["build"];
@@ -155,7 +162,10 @@ fn the_facts_of_each_model_fit_together() {
     );
     assert_eq!(fingerprint, wanted, "{id}");
     let patch = build["security_patch"].as_str().expect("patch");
-    assert!(("2023-08-01".."2025-12-31").contains(&patch), "{id}: {patch}");
+    assert!(
+      ("2023-08-01".."2025-12-31").contains(&patch),
+      "{id}: {patch}"
+    );
     let kernel = build["kernel_release"].as_str().expect("kernel");
     assert!(kernel.starts_with(['4', '5', '6']), "{id}: {kernel}");
 
@@ -165,11 +175,20 @@ fn the_facts_of_each_model_fit_together() {
     let inches = side / number(&screen, "x_dpi");
     assert!((inches - model.diagonal).abs() < 0.05, "{id}: {inches}");
     let front = &model.front;
-    assert!(front.screen.width < front.width && front.screen.height < front.height, "{id}");
+    assert!(
+      front.screen.width < front.width && front.screen.height < front.height,
+      "{id}"
+    );
     if let Some(camera) = &front.camera {
       let half = camera.height / 2.0;
-      assert!(camera.y - half >= front.screen.y - 0.1, "{id}: the camera is not on the glass");
-      assert!(camera.y + half < front.screen.y + front.screen.height / 8.0, "{id}");
+      assert!(
+        camera.y - half >= front.screen.y - 0.1,
+        "{id}: the camera is not on the glass"
+      );
+      assert!(
+        camera.y + half < front.screen.y + front.screen.height / 8.0,
+        "{id}"
+      );
       assert!((0.0..front.width).contains(&camera.x), "{id}");
     }
 
@@ -180,7 +199,10 @@ fn the_facts_of_each_model_fit_together() {
     }
     let sensors = device["sensors"].as_array().expect("sensors");
     let has = |kind: &str| sensors.iter().any(|sensor| sensor["type"] == kind);
-    assert!(has("android.sensor.accelerometer") && has("android.sensor.light"), "{id}");
+    assert!(
+      has("android.sensor.accelerometer") && has("android.sensor.light"),
+      "{id}"
+    );
     assert_eq!(
       has("android.sensor.gyroscope"),
       device["features"]["android.hardware.sensor.gyroscope"] == true,
@@ -195,7 +217,10 @@ fn the_facts_of_each_model_fit_together() {
     }
     assert!(!model.prefixes().is_empty(), "{id}");
     for variant in &model.variants {
-      assert!(model.ram_bytes(*variant) > variant.ram * 900_000_000, "{id}");
+      assert!(
+        model.ram_bytes(*variant) > variant.ram * 900_000_000,
+        "{id}"
+      );
     }
   }
   assert!(ids.len() >= 12, "{} models", ids.len());
@@ -204,8 +229,17 @@ fn the_facts_of_each_model_fit_together() {
 #[test]
 fn no_model_names_another_program() {
   for model in Model::all() {
-    let text = Value::Object(model.device.clone()).to_string().to_lowercase();
-    for word in ["bareapk", "emufleet", "goldfish", "ranchu", "emulator", "sdk_gphone"] {
+    let text = Value::Object(model.device.clone())
+      .to_string()
+      .to_lowercase();
+    for word in [
+      "bareapk",
+      "emufleet",
+      "goldfish",
+      "ranchu",
+      "emulator",
+      "sdk_gphone",
+    ] {
       assert!(!text.contains(word), "{}: {word}", model.id);
     }
   }
@@ -274,7 +308,13 @@ fn identifiers_have_the_form_of_their_maker_and_country() {
     assert!(text(&device, "region.locale").ends_with(country));
     for path in ["network.wifi.mac_address", "bluetooth.address"] {
       let address = text(&device, path);
-      assert!(facts.prefixes().iter().any(|prefix| address.starts_with(prefix)), "{address}");
+      assert!(
+        facts
+          .prefixes()
+          .iter()
+          .any(|prefix| address.starts_with(prefix)),
+        "{address}"
+      );
     }
     let number = text(&device, "sim.number");
     assert!(number.starts_with('+'), "{number}");
@@ -286,14 +326,20 @@ fn new_identifiers_leave_nothing_of_the_old_ones() {
   let (_folder, phones) = open();
   let phone = make(&phones, "google-pixel-8", "DE");
   let mine = json!({ "identity": { "serial": "MINE" }, "battery": { "percent": 7 } });
-  let before = phones.change(&phone.id, &object(mine)).expect("change").device();
+  let before = phones
+    .change(&phone.id, &object(mine))
+    .expect("change")
+    .device();
   let after = phones.renew(&phone.id).expect("renew");
   let device = after.device();
   let old: HashSet<String> = identifiers(&before).into_iter().collect();
   assert!(identifiers(&device).iter().all(|new| !old.contains(new)));
   // What is no identifier stays as the person wants it, in the same country.
   assert_eq!(device["battery"]["percent"], 7);
-  assert_eq!((after.country.as_str(), text(&device, "sim.operator")), ("DE", text(&before, "sim.operator")));
+  assert_eq!(
+    (after.country.as_str(), text(&device, "sim.operator")),
+    ("DE", text(&before, "sim.operator"))
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -328,7 +374,10 @@ fn a_change_survives_a_restart_and_null_brings_the_own_value_back() {
   let back = again.change(&phone.id, &object(back)).expect("back");
   assert_eq!(back.device(), own);
   again.rename(&phone.id, "").expect("name");
-  assert_eq!(again.find(&phone.id).expect("phone").title(), "Google Pixel 8");
+  assert_eq!(
+    again.find(&phone.id).expect("phone").title(),
+    "Google Pixel 8"
+  );
 }
 
 #[test]
@@ -355,14 +404,19 @@ fn the_network_and_the_sim_agree() {
   let id = make(&phones, "google-pixel-8", "DE").id;
   let change = |value: Value| phones.change(&id, &object(value));
 
-  let device = change(json!({ "network": { "kind": "mobile" } })).expect("mobile").device();
+  let device = change(json!({ "network": { "kind": "mobile" } }))
+    .expect("mobile")
+    .device();
   assert_eq!(device["network"]["is_metered"], true);
   let address = device["network"]["addresses"][0].as_str().expect("address");
   assert!(address.starts_with("10."), "{address}");
 
   // Without a card there is no mobile network.
   let absent = change(json!({ "sim": { "state": "absent" } })).expect_err("no card");
-  assert_eq!((absent.kind, absent.path.as_deref()), (FailureKind::Invalid, Some("network.kind")));
+  assert_eq!(
+    (absent.kind, absent.path.as_deref()),
+    (FailureKind::Invalid, Some("network.kind"))
+  );
   let device = change(json!({ "sim": { "state": "absent" }, "network": { "kind": null } }));
   let device = device.expect("absent").device();
   assert!(!values::has(&device, "sim.imsi") && values::has(&device, "sim.imei"));
@@ -380,11 +434,26 @@ fn a_wrong_value_changes_nothing_and_is_named() {
   let (_folder, phones) = open();
   let phone = make(&phones, "google-pixel-8", "DE");
   for (value, path) in [
-    (json!({ "battery": { "percent": 101, "cycles": 3 } }), "battery.percent"),
-    (json!({ "sim": { "imei": ["490154203237519"] } }), "sim.imei[0]"),
-    (json!({ "memory": { "storage_free_bytes": 900_000_000_000_u64 } }), "memory.storage_free_bytes"),
-    (json!({ "screen": { "refresh_rate": 75 } }), "screen.refresh_rate"),
-    (json!({ "web": { "browser_version": "1" } }), "web.browser_version"),
+    (
+      json!({ "battery": { "percent": 101, "cycles": 3 } }),
+      "battery.percent",
+    ),
+    (
+      json!({ "sim": { "imei": ["490154203237519"] } }),
+      "sim.imei[0]",
+    ),
+    (
+      json!({ "memory": { "storage_free_bytes": 900_000_000_000_u64 } }),
+      "memory.storage_free_bytes",
+    ),
+    (
+      json!({ "screen": { "refresh_rate": 75 } }),
+      "screen.refresh_rate",
+    ),
+    (
+      json!({ "web": { "browser_version": "1" } }),
+      "web.browser_version",
+    ),
   ] {
     let failure = phones.change(&phone.id, &object(value)).expect_err(path);
     assert_eq!(failure.path.as_deref(), Some(path));
@@ -401,7 +470,9 @@ fn another_country_brings_all_that_belongs_to_it() {
   let (_folder, phones) = open();
   let phone = make(&phones, "google-pixel-8", "DE");
   let before = phone.device();
-  let moved = phones.set_country(&phone.id, "JP", Some("44010"), false).expect("country");
+  let moved = phones
+    .set_country(&phone.id, "JP", Some("44010"), false)
+    .expect("country");
   let device = moved.device();
   assert_eq!(moved.country, "JP");
   assert_eq!(text(&device, "region.time_zone"), "Asia/Tokyo");
@@ -410,13 +481,25 @@ fn another_country_brings_all_that_belongs_to_it() {
   assert_eq!(text(&device, "network.mobile.cell.mcc"), "440");
   assert!((number(&device, "place.latitude") - 35.65).abs() < 0.1);
   // It is the same phone.
-  for path in ["identity.serial", "identity.android_id", "sim.imei", "network.wifi.mac_address"] {
+  for path in [
+    "identity.serial",
+    "identity.android_id",
+    "sim.imei",
+    "network.wifi.mac_address",
+  ] {
     assert_eq!(get(&device, path), get(&before, path), "{path}");
   }
-  let stays = phones.set_country(&phone.id, "PL", None, true).expect("country").device();
+  let stays = phones
+    .set_country(&phone.id, "PL", None, true)
+    .expect("country")
+    .device();
   assert_eq!(get(&stays, "place"), get(&device, "place"));
   assert_eq!(text(&stays, "sim.country"), "pl");
-  assert!(phones.set_country(&phone.id, "PL", Some("44010"), false).is_err());
+  assert!(
+    phones
+      .set_country(&phone.id, "PL", Some("44010"), false)
+      .is_err()
+  );
   assert!(phones.set_country(&phone.id, "XX", None, false).is_err());
 }
 
@@ -450,7 +533,11 @@ fn a_copy_has_the_changes_and_identifiers_of_its_own() {
   assert_eq!(copy.device()["battery"]["percent"], 9);
   let first = phones.find(&phone.id).expect("first").device();
   let old: HashSet<String> = identifiers(&first).into_iter().collect();
-  assert!(identifiers(&copy.device()).iter().all(|new| !old.contains(new)));
+  assert!(
+    identifiers(&copy.device())
+      .iter()
+      .all(|new| !old.contains(new))
+  );
 }
 
 #[test]
@@ -468,7 +555,11 @@ fn there_is_a_phone_from_the_start_and_the_file_survives_damage() {
 
   std::fs::write(folder.path().join(FILE_NAME), "{ broken").expect("write");
   let again = Phones::open(folder.path());
-  assert!(again.warning().is_some_and(|text| text.contains("recovered")));
+  assert!(
+    again
+      .warning()
+      .is_some_and(|text| text.contains("recovered"))
+  );
   assert!(again.find(&first.id).is_ok());
 }
 

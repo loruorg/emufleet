@@ -288,12 +288,21 @@ mod tests {
     let (place, movement) = step(&walks, number, 10.0).expect("step");
     let latitude = place["latitude"].as_f64().expect("latitude");
     assert!((50.000_1..50.000_2).contains(&latitude), "{latitude}");
-    assert_eq!((&place["speed"], &place["bearing"]), (&json!(1.5), &json!(0.0)));
-    assert_eq!((&place["altitude"], &place["is_on"]), (&json!(7.0), &json!(true)));
+    assert_eq!(
+      (&place["speed"], &place["bearing"]),
+      (&json!(1.5), &json!(0.0))
+    );
+    assert_eq!(
+      (&place["altitude"], &place["is_on"]),
+      (&json!(7.0), &json!(true))
+    );
     assert!((70.0..80.0).contains(&movement.total) && movement.file.is_none());
     let (place, movement) = step(&walks, number, 100.0).expect("end");
     assert_eq!(movement.state, MovementState::Finished);
-    assert_eq!((&place["latitude"], &place["speed"]), (&json!(50.001), &json!(0.0)));
+    assert_eq!(
+      (&place["latitude"], &place["speed"]),
+      (&json!(50.001), &json!(0.0))
+    );
     assert!(step(&walks, number, 1.0).is_none());
   }
 

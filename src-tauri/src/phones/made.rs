@@ -158,9 +158,7 @@ impl Near {
 /// A place near a point, as a phone at rest finds it.
 pub fn place(latitude: f64, longitude: f64, altitude: Option<f64>, seed: &str) -> Value {
   let mut rng = Rng::new(seed, "place");
-  let mut near = |degrees: f64| {
-    round_degrees(degrees + (rng.share() - 0.5) * 2.0 * AROUND_CITY)
-  };
+  let mut near = |degrees: f64| round_degrees(degrees + (rng.share() - 0.5) * 2.0 * AROUND_CITY);
   let (latitude, longitude) = (near(latitude), near(longitude));
   let tenth = |number: f64| (number * 10.0).round() / 10.0;
   json!({
@@ -348,9 +346,9 @@ pub fn check_digit(body: &str) -> u32 {
 
 /// True when the last digit is the check digit of the others.
 pub fn has_check_digit(number: &str) -> bool {
-  number.split_at_checked(number.len().saturating_sub(1)).is_some_and(|(body, last)| {
-    last.parse() == Ok(check_digit(body))
-  })
+  number
+    .split_at_checked(number.len().saturating_sub(1))
+    .is_some_and(|(body, last)| last.parse() == Ok(check_digit(body)))
 }
 
 fn address(model: &Model, seed: &str, purpose: &str) -> String {

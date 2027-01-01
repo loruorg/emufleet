@@ -208,7 +208,10 @@ impl Record {
   /// Go to the place where the traffic leaves. What a person changed stays.
   fn follow(&mut self, exit: &Exit) -> Result<(), Failure> {
     let country = known_country(&exit.country)?;
-    let zone = exit.time_zone.as_deref().and_then(|name| country.zone(name));
+    let zone = exit
+      .time_zone
+      .as_deref()
+      .and_then(|name| country.zone(name));
     let operator = if self.country == country.code {
       self.home()?.operator
     } else {
@@ -494,6 +497,12 @@ impl Phones {
   /// The phones that use a route, by name.
   pub fn users_of(&self, route_id: &str) -> Vec<String> {
     let uses = |phone: &&Record| matches!(&phone.route, Route::Route { route_id: known } if known == route_id);
-    self.lock().phones.iter().filter(uses).map(Record::title).collect()
+    self
+      .lock()
+      .phones
+      .iter()
+      .filter(uses)
+      .map(Record::title)
+      .collect()
   }
 }

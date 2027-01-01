@@ -27,10 +27,10 @@ mod compat;
 mod config;
 mod image;
 pub mod mcp;
+mod phones;
 #[cfg(test)]
 mod reference;
 pub mod rest;
-mod phones;
 mod routes;
 pub mod server;
 pub mod standby;

@@ -8,9 +8,7 @@ use super::apk::testing;
 use super::engine::Engine;
 use super::files::Folders;
 use super::host::{Change, Host};
-use super::model::{
-  App, AppState, Failure, FailureKind, Options, Outcome, Setup, Stage, Theme,
-};
+use super::model::{App, AppState, Failure, FailureKind, Options, Outcome, Setup, Stage, Theme};
 use super::program::{Program, Programs};
 use crate::phones::{self, model::Route};
 use serde_json::{Value, json};
@@ -141,7 +139,9 @@ impl Fake {
     }
     let good = |result: Value| say(&json!({ "id": id, "result": result }));
     let bad = |kind: &str, message: &str| {
-      say(&json!({ "id": id, "error": { "kind": kind, "message": message, "abi": "armeabi-v7a" } }));
+      say(
+        &json!({ "id": id, "error": { "kind": kind, "message": message, "abi": "armeabi-v7a" } }),
+      );
     };
     let event = |app: &str, event: Value| say(&json!({ "app": app, "event": event }));
     match method {
@@ -410,7 +410,11 @@ impl Bench {
   }
 
   async fn added(&self) -> App {
-    let added = self.engine.add(vec![self.apk()], false, None).await.expect("add");
+    let added = self
+      .engine
+      .add(vec![self.apk()], false, None)
+      .await
+      .expect("add");
     assert_eq!(added.outcome, Outcome::Added);
     added.app
   }
@@ -723,7 +727,11 @@ async fn an_app_that_leaves_by_itself_is_no_failure() {
 async fn when_the_driver_dies_no_app_runs_and_the_next_open_works() {
   let bench = Bench::new();
   let first = bench.added().await;
-  let second = bench.engine.duplicate(&first.id, None).await.expect("duplicate");
+  let second = bench
+    .engine
+    .duplicate(&first.id, None)
+    .await
+    .expect("duplicate");
   assert_ne!(second.phone_id, first.phone_id);
   tokio::try_join!(bench.engine.open(&first.id), bench.engine.open(&second.id)).expect("open");
   assert_eq!(bench.engine.open_count(), 2);
@@ -990,9 +998,16 @@ async fn a_file_that_is_no_app_and_a_missing_one_are_told_apart() {
   let bench = Bench::new();
   let text = bench.folder.path().join("letter.apk");
   std::fs::write(&text, "Dear all").expect("write");
-  let refused = bench.engine.add(vec![text], false, None).await.expect_err("text");
+  let refused = bench
+    .engine
+    .add(vec![text], false, None)
+    .await
+    .expect_err("text");
   assert_eq!(refused.kind, FailureKind::NotAnApp);
-  let gone = bench.engine.add(vec!["/gone.apk".into()], false, None).await;
+  let gone = bench
+    .engine
+    .add(vec!["/gone.apk".into()], false, None)
+    .await;
   assert_eq!(gone.expect_err("gone").kind, FailureKind::NotFound);
   assert_eq!(bench.engine.apps().await.expect("apps"), []);
 }
@@ -1001,7 +1016,11 @@ async fn a_file_that_is_no_app_and_a_missing_one_are_told_apart() {
 async fn removing_an_entry_takes_its_data_and_the_last_one_takes_the_app() {
   let bench = Bench::new();
   let first = bench.added().await;
-  let second = bench.engine.duplicate(&first.id, None).await.expect("duplicate");
+  let second = bench
+    .engine
+    .duplicate(&first.id, None)
+    .await
+    .expect("duplicate");
   for app in [&first, &second] {
     std::fs::create_dir_all(bench.profile(app)).expect("profile");
     std::fs::write(bench.profile(app).join("notes"), "text").expect("data");
@@ -1575,7 +1594,11 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 async fn another_build_of_the_same_version_replaces_the_files_and_keeps_the_data() {
   let bench = Bench::new();
   let first = bench.added().await;
-  let second = bench.engine.duplicate(&first.id, None).await.expect("duplicate");
+  let second = bench
+    .engine
+    .duplicate(&first.id, None)
+    .await
+    .expect("duplicate");
   let messages = [&first, &second].map(|app| bench.save_something(app));
   bench.engine.open(&first.id).await.expect("open");
   let old = bench.started_apk();
@@ -1702,7 +1725,10 @@ async fn a_build_that_cannot_be_saved_leaves_the_old_one() {
   // A folder in place of the list: the write cannot work.
   std::fs::remove_file(&list).expect("remove");
   std::fs::create_dir_all(list.join("in")).expect("block");
-  let failed = bench.engine.add(vec![bench.rebuilt("two")], false, None).await;
+  let failed = bench
+    .engine
+    .add(vec![bench.rebuilt("two")], false, None)
+    .await;
   assert!(failed.is_err());
   assert_eq!(bench.builds(&app).len(), 1);
   std::fs::remove_dir_all(&list).expect("unblock");
@@ -1983,7 +2009,11 @@ async fn a_setup_prepares_the_apps_from_before_but_not_those_of_an_agent() {
   std::fs::write(&list, contents.to_string()).expect("list");
   let bench = bench.again();
   let agent = bench.native('a', &[]);
-  bench.engine.add(vec![agent], false, None).await.expect("add");
+  bench
+    .engine
+    .add(vec![agent], false, None)
+    .await
+    .expect("add");
   bench.engine.start_setup(true, None).expect("setup");
   assert_eq!(bench.setup_ends().await, Setup::Done);
   bench
@@ -2413,23 +2443,42 @@ async fn an_app_starts_with_its_phone_and_hears_what_changes() {
   assert!(device.get("contacts").is_none());
 
   // A live value reaches the open app, with what follows from it.
-  let now = bench.change_phone(&phone, json!({ "battery": { "percent": 20 } })).await;
-  assert_eq!((now.device["battery"]["percent"].clone(), now.waiting), (json!(20), Vec::new()));
+  let now = bench
+    .change_phone(&phone, json!({ "battery": { "percent": 20 } }))
+    .await;
+  assert_eq!(
+    (now.device["battery"]["percent"].clone(), now.waiting),
+    (json!(20), Vec::new())
+  );
   let news = bench.device_news().pop().expect("news");
   assert_eq!(news["battery"]["percent"], 20);
-  assert!(news["battery"]["voltage_mv"].is_number() && news.as_object().expect("object").len() == 1);
+  assert!(
+    news["battery"]["voltage_mv"].is_number() && news.as_object().expect("object").len() == 1
+  );
   assert!(!bench.engine.app(&app.id).expect("app").needs_restart);
 
   // The model waits for the next start of the app.
   let sent = bench.device_news().len();
-  let now = bench.change_phone(&phone, json!({ "identity": { "model": "Mine" } })).await;
+  let now = bench
+    .change_phone(&phone, json!({ "identity": { "model": "Mine" } }))
+    .await;
   assert_eq!(now.waiting, ["identity.model"]);
   assert_eq!(bench.device_news().len(), sent);
   assert!(bench.engine.app(&app.id).expect("app").needs_restart);
   bench.engine.close(&app.id).await.expect("close");
-  assert!(bench.engine.phone(&phone).expect("phone").waiting.is_empty());
+  assert!(
+    bench
+      .engine
+      .phone(&phone)
+      .expect("phone")
+      .waiting
+      .is_empty()
+  );
   bench.engine.open(&app.id).await.expect("open");
-  assert_eq!(bench.seen("start")[1]["device"]["identity"]["model"], "Mine");
+  assert_eq!(
+    bench.seen("start")[1]["device"]["identity"]["model"],
+    "Mine"
+  );
 }
 
 #[tokio::test]
@@ -2452,7 +2501,10 @@ async fn a_phone_that_moves_takes_its_open_apps_along() {
     points: vec![[52.5, 13.4], [52.6, 13.4]],
     meters_per_second: 10.0,
   };
-  let phone = bench.engine.move_phone(&app.phone_id, track, 1.0, false).await;
+  let phone = bench
+    .engine
+    .move_phone(&app.phone_id, track, 1.0, false)
+    .await;
   assert!(phone.expect("move").movement.is_some());
   bench
     .wait_for("the app stays", |b| b.device_news().len() >= 2)
@@ -2462,11 +2514,20 @@ async fn a_phone_that_moves_takes_its_open_apps_along() {
     .iter()
     .filter_map(|news| news["place"]["latitude"].as_f64())
     .collect();
-  assert!(places[0] >= 52.5 && places.last() > places.first(), "{places:?}");
+  assert!(
+    places[0] >= 52.5 && places.last() > places.first(),
+    "{places:?}"
+  );
   let stop = phones::model::MovementAction::Stop;
-  let phone = bench.engine.control_movement(&app.phone_id, stop, None).await;
+  let phone = bench
+    .engine
+    .control_movement(&app.phone_id, stop, None)
+    .await;
   let phone = phone.expect("stop");
-  assert_eq!((phone.movement, phone.device["place"]["speed"].clone()), (None, json!(0.0)));
+  assert_eq!(
+    (phone.movement, phone.device["place"]["speed"].clone()),
+    (None, json!(0.0))
+  );
   // The place is on the disk.
   let latitude = phone.device["place"]["latitude"].clone();
   let bench = bench.again();
@@ -2483,22 +2544,47 @@ async fn an_app_is_once_on_each_phone_and_goes_with_it() {
     ..phones::store::Wanted::default()
   };
   let other = bench.engine.create_phone(wanted).await.expect("phone").id;
-  let on_other = bench.engine.add(vec![bench.apk()], false, Some(other.clone())).await;
+  let on_other = bench
+    .engine
+    .add(vec![bench.apk()], false, Some(other.clone()))
+    .await;
   let on_other = on_other.expect("add");
-  assert_eq!((on_other.outcome, on_other.app.phone_id.as_str()), (Outcome::Added, other.as_str()));
+  assert_eq!(
+    (on_other.outcome, on_other.app.phone_id.as_str()),
+    (Outcome::Added, other.as_str())
+  );
   assert_ne!(on_other.app.id, app.id);
-  let again = bench.engine.duplicate(&app.id, Some(&other)).await.expect("there");
+  let again = bench
+    .engine
+    .duplicate(&app.id, Some(&other))
+    .await
+    .expect("there");
   assert_eq!(again.id, on_other.app.id);
 
   // A newer phone does not run an app of 32 bits, and the failure says where
   // it runs.
   let old = bench.native('a', &["armeabi-v7a"]);
-  let refused = bench.engine.add(vec![old.clone()], false, Some(other.clone())).await;
+  let refused = bench
+    .engine
+    .add(vec![old.clone()], false, Some(other.clone()))
+    .await;
   let refused = refused.expect_err("32 bits");
-  assert_eq!((refused.kind, refused.phone_ids), (FailureKind::WrongProcessor, vec![app.phone_id.clone()]));
-  let here = bench.engine.add(vec![old], false, Some(app.phone_id.clone())).await;
+  assert_eq!(
+    (refused.kind, refused.phone_ids),
+    (FailureKind::WrongProcessor, vec![app.phone_id.clone()])
+  );
+  let here = bench
+    .engine
+    .add(vec![old], false, Some(app.phone_id.clone()))
+    .await;
   let here = here.expect("add").app;
-  assert!(bench.engine.duplicate(&here.id, Some(&other)).await.is_err());
+  assert!(
+    bench
+      .engine
+      .duplicate(&here.id, Some(&other))
+      .await
+      .is_err()
+  );
 
   let messages = bench.save_something(&on_other.app);
   bench.engine.remove_phone(&other).await.expect("remove");
@@ -2507,7 +2593,11 @@ async fn an_app_is_once_on_each_phone_and_goes_with_it() {
   assert_eq!(bench.engine.all_phones().await.expect("phones").len(), 1);
 
   // The last phone has a successor.
-  bench.engine.remove_phone(&app.phone_id).await.expect("remove");
+  bench
+    .engine
+    .remove_phone(&app.phone_id)
+    .await
+    .expect("remove");
   let left = bench.engine.all_phones().await.expect("phones");
   assert!(left.len() == 1 && left[0].id != app.phone_id);
   assert!(bench.engine.apps().await.expect("apps").is_empty());
@@ -2517,7 +2607,11 @@ async fn an_app_is_once_on_each_phone_and_goes_with_it() {
 async fn a_second_phone_can_have_the_same_apps_without_their_data() {
   let bench = Bench::new();
   let app = bench.added().await;
-  let copy = bench.engine.duplicate_phone(&app.phone_id, true).await.expect("copy");
+  let copy = bench
+    .engine
+    .duplicate_phone(&app.phone_id, true)
+    .await
+    .expect("copy");
   let apps = bench.engine.apps().await.expect("apps");
   let phones: Vec<&str> = apps.iter().map(|app| app.phone_id.as_str()).collect();
   assert_eq!(phones, [app.phone_id.as_str(), copy.id.as_str()]);

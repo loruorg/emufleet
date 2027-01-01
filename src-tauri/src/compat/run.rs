@@ -425,8 +425,7 @@ impl Engine {
   }
 
   async fn change_running(&self, id: &str, before: &Options, options: &Options) {
-    let (Some((_, session)), Some(driver)) = (self.live.session(id), self.running_driver())
-    else {
+    let (Some((_, session)), Some(driver)) = (self.live.session(id), self.running_driver()) else {
       return;
     };
     if options.theme != before.theme && options.theme != Theme::System {

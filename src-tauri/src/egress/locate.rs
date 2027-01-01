@@ -79,7 +79,10 @@ mod tests {
       let exit = parse(&answer).expect("exit");
       assert_eq!(exit.country, "AL");
       assert_eq!(exit.time_zone.as_deref(), Some("Europe/Tirane"));
-      assert_eq!((exit.latitude, exit.longitude), (Some(41.3253), Some(19.8184)));
+      assert_eq!(
+        (exit.latitude, exit.longitude),
+        (Some(41.3253), Some(19.8184))
+      );
     }
     let bare = parse(r#"{"country_code":"DE","latitude":"nil"}"#).expect("exit");
     assert_eq!((bare.time_zone, bare.latitude), (None, None));
