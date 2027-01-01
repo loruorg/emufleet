@@ -326,6 +326,11 @@ export function compatHandlers(
       ["folder-missing", "folder_missing", "The folder is not there."],
       ["device-missing", "device_missing", "The emulator is not there."],
       ["route-missing", "route_missing", "The proxy is not there."],
+      [
+        "browser-missing",
+        "browser_missing",
+        "Its web pages need Google Chrome, Chromium, Microsoft Edge or Brave. Install one of them, then open the app again.",
+      ],
     ] as const
   ).find(([name]) => has(name));
   let refuses =

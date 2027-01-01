@@ -121,6 +121,14 @@ impl Platform {
       .as_ref()
       .filter(|browser| !browser.installed && browser.reason.as_deref() != Some("unsupported"))
   }
+
+  /// The browser that setup got works, but there is a newer one.
+  pub fn has_old_browser(&self) -> bool {
+    self
+      .browser
+      .as_ref()
+      .is_some_and(|browser| browser.reason.as_deref() == Some("outdated"))
+  }
 }
 
 /// The browser that shows the web pages of apps: one of the computer, or the
@@ -259,9 +267,17 @@ pub fn no_browser(reason: &str) -> Failure {
       "The browser for web pages could not be downloaded from Google. Check the internet connection and try again.",
     )
   } else {
-    Failure::other("The browser for web pages could not be set up. Try again.")
+    install_browser()
   };
   failure.detail(reason)
+}
+
+/// Only a person can get a browser for this computer.
+pub fn install_browser() -> Failure {
+  Failure::new(
+    FailureKind::BrowserMissing,
+    "Its web pages need Google Chrome, Chromium, Microsoft Edge or Brave. Install one of them, then open the app again.",
+  )
 }
 
 /// The program is not there any more.

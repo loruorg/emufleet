@@ -52,6 +52,8 @@ export type CompatFailureKind =
   | "device_missing"
   /** The proxy or VPN of the app is gone or does not work. */
   | "route_missing"
+  /** The user has to install a browser for the web pages of the app. */
+  | "browser_missing"
   | "other";
 
 export interface CompatFailure {

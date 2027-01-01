@@ -186,6 +186,7 @@ function Problem({ problem }: { problem: CompatProblem }) {
         );
       case "unsupported":
         return app ? [emulator("solid"), again("soft")] : again("solid");
+      case "browser_missing":
       case "crashed":
         return app ? [again("solid"), emulator("soft")] : again("solid");
       case "not_found":

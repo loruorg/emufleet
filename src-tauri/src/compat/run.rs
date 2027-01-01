@@ -286,9 +286,8 @@ impl Engine {
             engine.install(&driver, &session, number, files).await;
           });
         }
-        Event::Needs { what, message } if what == BROWSER => {
-          let (engine, found) = (self.clone(), found.clone());
-          tauri::async_runtime::spawn(engine.bring_browser(found, message));
+        Event::Needs { what, .. } if what == BROWSER => {
+          tauri::async_runtime::spawn(self.clone().bring_browser(found.clone()));
         }
         Event::Needs { what, message } => {
           log::info!("{} needs {what}: {message}", found.package.package);

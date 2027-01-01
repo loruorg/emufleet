@@ -98,6 +98,8 @@ pub enum FailureKind {
   FolderMissing,
   DeviceMissing,
   RouteMissing,
+  /// A person has to install a browser for the web pages of the app.
+  BrowserMissing,
   Other,
 }
 

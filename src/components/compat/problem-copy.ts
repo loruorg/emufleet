@@ -14,12 +14,14 @@ const KNOWN: ReadonlySet<CompatFailureKind> = new Set([
   "folder_missing",
   "device_missing",
   "route_missing",
+  "browser_missing",
 ]);
 
 /** Kinds with more than one cause: the backend's sentence names it. */
 const EXPLAINED: ReadonlySet<CompatFailureKind> = new Set([
   "network",
   "disk_space",
+  "browser_missing",
 ]);
 
 /** What went wrong, in one plain sentence. */

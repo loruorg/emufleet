@@ -117,6 +117,7 @@
       "folder_missing": "The folder of {{name}} is not there",
       "device_missing": "The emulator of {{name}} is not there any more",
       "route_missing": "The proxy or VPN of {{name}} does not work",
+      "browser_missing": "{{name}} needs a browser",
       "note": {
         "setup_needed": "It needs the Android files first",
         "missing_abi": "It needs another download",
@@ -127,7 +128,8 @@
         "not_found": "Its files are gone",
         "folder_missing": "Its folder is not there",
         "device_missing": "Its emulator is not there any more",
-        "route_missing": "Its proxy or VPN does not work"
+        "route_missing": "Its proxy or VPN does not work",
+        "browser_missing": "It needs a browser"
       },
       "notOpened": "{{name}} did not open",
       "notAdded": "{{name}} was not added",

@@ -107,6 +107,7 @@ impl Engine {
       }
       engine.finish_removals().await;
       engine.update_program().await;
+      engine.renew_browser().await;
       // The work does both at its end.
       if engine.library.wish().is_none() {
         engine.fill_in().await;

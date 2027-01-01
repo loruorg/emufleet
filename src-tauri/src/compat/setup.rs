@@ -1,6 +1,7 @@
 //! Setup: the program, and the Android files that BareAPK gets from Google.
 
 use super::abi;
+use super::browser;
 use super::calls::{self, Platform, SetupEvent};
 use super::driver::Driver;
 use super::engine::{Engine, blocking, lock};
@@ -167,6 +168,8 @@ impl Engine {
         browser.and_then(|browser| browser.download_size),
         browser.and_then(|browser| browser.terms.clone()),
       )
+    } else if browser::is_for_installed_ones() {
+      (None, None)
     } else {
       let browser = &pins().browser;
       (Some(browser.download), Some(browser.terms.clone()))
@@ -281,7 +284,9 @@ impl Engine {
       }
       let mut abi = self.next_abi(&there, &asked);
       if platform.installed {
-        if abi.is_none() && !self.lacks_browser(&platform) {
+        let wants_browser = self.lacks_browser(&platform);
+        let is_old = platform.has_old_browser() && is_first;
+        if abi.is_none() && !wants_browser && !is_old {
           return Ok(());
         }
         // Each download has the browser with it.

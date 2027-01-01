@@ -93,11 +93,13 @@ impl Fake {
     })
   }
 
-  /// `no browser` is a computer without one, and `no build` one that Google
-  /// makes none for.
+  /// `no browser` is a computer without one, `no build` one that Google makes
+  /// none for, and `old browser` one with that of an earlier setup.
   fn browser(&self) -> Value {
-    let is_missing = self.plan("no browser") && !self.data.join("browser").exists();
+    let has_new = self.data.join("browser").exists();
+    let is_missing = self.plan("no browser") && !has_new;
     let reason = match (is_missing, self.plan("no build")) {
+      (false, _) if self.plan("old browser") && !has_new => json!("outdated"),
       (false, _) => Value::Null,
       (true, true) => json!("unsupported"),
       (true, false) => json!("missing"),
@@ -2419,7 +2421,7 @@ async fn an_app_stays_closed_when_a_person_stops_the_download_of_its_browser() {
 }
 
 #[tokio::test]
-async fn a_computer_that_no_browser_is_made_for_is_told() {
+async fn a_person_is_asked_to_install_a_browser_when_setup_cannot_get_one() {
   let bench = Bench::new();
   bench.plan("no browser, no build");
   let app = bench.added().await;
@@ -2430,12 +2432,34 @@ async fn a_computer_that_no_browser_is_made_for_is_told() {
     heard.iter().any(|change| {
       matches!(change, Change::Problem(problem)
         if problem.app_id.as_deref() == Some(app.id.as_str())
-          && problem.failure.kind == FailureKind::Unsupported
-          && problem.failure.message == "It needs a browser.")
+          && problem.failure.kind == FailureKind::BrowserMissing)
     })
   };
   bench.wait_for("nobody is told", told).await;
   assert!(bench.downloads().is_empty());
-  let app = bench.engine.app(&app.id).expect("app");
-  assert_eq!(app.state, AppState::Running);
+  let now = bench.engine.app(&app.id).expect("app");
+  let kind = now.failure.map(|failure| failure.kind);
+  assert_eq!(
+    (now.state, kind),
+    (AppState::Stopped, Some(FailureKind::BrowserMissing))
+  );
+
+  // They have installed one.
+  bench.plan("");
+  bench.engine.open(&app.id).await.expect("open again");
+  let now = bench.engine.app(&app.id).expect("app");
+  assert_eq!((now.state, now.failure), (AppState::Running, None));
+}
+
+#[tokio::test]
+async fn an_old_browser_of_ours_is_renewed_at_the_next_start() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let files = bench.data().join("platforms").join("android-34");
+  std::fs::create_dir_all(files).expect("platforms");
+  bench.plan("old browser, browser fails");
+  let bench = bench.again();
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert_eq!(bench.downloads(), [None], "one try for each start");
+  bench.engine.open(&app.id).await.expect("the old one works");
 }
