@@ -9,6 +9,7 @@
     "tabs": {
       "label": "Sections",
       "apps": "Apps",
+      "phones": "Phones",
       "create": "Add",
       "closeCreate": "Close Add",
       "connect": "Connect",

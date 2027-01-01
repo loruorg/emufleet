@@ -8,6 +8,7 @@
 
 import { compatHandlers } from "@/dev/compat";
 import { connectHandlers } from "@/dev/connect";
+import { phoneHandlers } from "@/dev/phones";
 import { routeHandlers } from "@/dev/routes";
 
 export type Scene =
@@ -48,6 +49,7 @@ export function createBackend(scene: Scene, params: URLSearchParams): Backend {
 
   const handlers: Record<string, (args: Args) => unknown> = {
     ...compatHandlers(backend, params),
+    ...phoneHandlers(backend, params),
     ...connectHandlers(),
     ...routeHandlers(),
     data_folder: () => DATA_FOLDER,

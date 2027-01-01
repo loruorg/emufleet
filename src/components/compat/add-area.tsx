@@ -7,6 +7,7 @@ import { addFiles, chooseApps } from "@/components/compat/actions";
 import { EmptyIcon } from "@/components/compat/app-icon";
 import { FirstAppNote } from "@/components/compat/first-app-note";
 import { Plus } from "@/components/icons";
+import { usePhones, useShownPhone } from "@/hooks/use-phones";
 import { messageOf } from "@/lib/message";
 import { showErrorToast } from "@/lib/toast-utils";
 
@@ -18,6 +19,8 @@ const FREE_APPS = "https://f-droid.org";
  */
 export function AddArea({ onAdd }: { onAdd?: () => void }) {
   const { t } = useTranslation();
+  const phone = useShownPhone();
+  const hasMore = usePhones().length > 1;
 
   const choose = async () => {
     const paths = await chooseApps();
@@ -40,7 +43,9 @@ export function AddArea({ onAdd }: { onAdd?: () => void }) {
           {t("compat.add.title")}
         </span>
         <span className="text-muted mt-1.5 max-w-[30ch] text-sm text-pretty">
-          {t("compat.add.body")}
+          {phone && hasMore
+            ? t("compat.add.bodyPhone", { name: phone.name })
+            : t("compat.add.body")}
         </span>
       </button>
       <p className="text-muted px-3 pt-3 text-center text-xs">

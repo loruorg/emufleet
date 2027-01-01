@@ -2,12 +2,13 @@
 
 import { useTranslation } from "react-i18next";
 
-import { Apps, Connect, Plus, Settings } from "@/components/icons";
+import { Apps, Connect, PhonesMark, Plus, Settings } from "@/components/icons";
 import { TABS, type TabId, useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/utils";
 
 const TAB_ICON: Record<Exclude<TabId, "create">, typeof Apps> = {
   apps: Apps,
+  phones: PhonesMark,
   connect: Connect,
   settings: Settings,
 };

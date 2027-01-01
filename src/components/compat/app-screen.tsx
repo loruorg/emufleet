@@ -11,12 +11,16 @@ import {
 import { AppIcon } from "@/components/compat/app-icon";
 import { useAppPhase } from "@/components/compat/app-tile";
 import { problemNote } from "@/components/compat/problem-copy";
+import { ReopenBar } from "@/components/compat/reopen-bar";
 import { useLast } from "@/components/compat/use-last";
 import { FolderField } from "@/components/folder/folder-field";
 import { Play, Stop } from "@/components/icons";
+import { Toggle } from "@/components/phone/controls";
 import { useLayer } from "@/components/phone/layer";
-import { Group, Pill, Row, Screen, Switch } from "@/components/phone/screen";
+import { Group, Pill, Row, Screen } from "@/components/phone/screen";
 import { StatusDot } from "@/components/phone/status-dot";
+import { PhoneRow } from "@/components/phones/home-head";
+import { PHONE_SCREENS } from "@/components/phones/screens";
 import { CopyButton, Segmented } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
 import {
@@ -26,6 +30,7 @@ import {
   useCompatApp,
   useCompatLoading,
 } from "@/hooks/use-compat";
+import { usePhone } from "@/hooks/use-phones";
 import { formatBytes } from "@/lib/format";
 import type { CompatApp, CompatOptions } from "@/types/compat";
 
@@ -52,6 +57,8 @@ export function AppScreen({ id }: { id: string }) {
 
 function Details({ app }: { app: CompatApp }) {
   const { t } = useTranslation();
+  const { push } = useShell();
+  const phone = usePhone(app.phoneId);
   const { options } = app;
   const change = (next: Partial<CompatOptions>) => {
     void changeOptions(app, next);
@@ -60,6 +67,13 @@ function Details({ app }: { app: CompatApp }) {
   return (
     <Screen title={app.name} hero={<Hero app={app} />}>
       <Group>
+        {phone ? (
+          <PhoneRow
+            phone={phone}
+            description={t("compat.options.phone")}
+            onPress={() => push(PHONE_SCREENS.phone, { id: phone.id })}
+          />
+        ) : null}
         <FolderField
           value={options.folder}
           onChange={(folder) => setAppOptions(app.id, { folder })}
@@ -137,7 +151,12 @@ function Details({ app }: { app: CompatApp }) {
         </Pill>
       </div>
 
-      {app.needsRestart ? <ReopenBar app={app} /> : null}
+      {app.needsRestart ? (
+        <ReopenBar
+          text={t("compat.options.waits")}
+          onReopen={() => void reopenApp(app.id)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -190,22 +209,6 @@ function Hero({ app }: { app: CompatApp }) {
   );
 }
 
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <Row label={label}>
-      <Switch checked={checked} onChange={onChange} label={label} />
-    </Row>
-  );
-}
-
 /** A line for a terminal, to copy. */
 function Command({ text }: { text: string }) {
   const { t } = useTranslation();
@@ -226,27 +229,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <span className="font-data text-muted min-w-0 text-right text-xs wrap-anywhere select-text">
         {children}
       </span>
-    </div>
-  );
-}
-
-/** Pinned over the tab bar, so a change never moves the rows under a finger. */
-function ReopenBar({ app }: { app: CompatApp }) {
-  const { t } = useTranslation();
-  return (
-    <div
-      role="status"
-      className="reopen-bar sticky z-10 px-4 pt-3 pb-3"
-      style={{ bottom: "-1.5rem" }}
-    >
-      <div className="bg-float lip cast flex items-center gap-3 rounded-full py-2 pr-2 pl-5">
-        <span className="text-ink min-w-0 flex-1 text-sm text-pretty">
-          {t("compat.options.waits")}
-        </span>
-        <Pill tone="solid" size="sm" onClick={() => void reopenApp(app.id)}>
-          {t("compat.options.reopen")}
-        </Pill>
-      </div>
     </div>
   );
 }

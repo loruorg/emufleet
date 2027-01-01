@@ -4,6 +4,7 @@ import { CompatSurface } from "@/components/compat";
 import { ConnectSurface } from "@/components/connect";
 import { EggsSurface } from "@/components/eggs";
 import { IntegrationsSurface } from "@/components/integrations";
+import { PhonesSurface } from "@/components/phones";
 import { RoutesSurface } from "@/components/routes";
 import { SettingsSurface } from "@/components/settings";
 
@@ -24,6 +25,7 @@ export function Surfaces() {
   return (
     <>
       <CompatSurface />
+      <PhonesSurface />
       <ConnectSurface />
       <IntegrationsSurface />
       <RoutesSurface />

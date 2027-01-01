@@ -7,6 +7,7 @@ import "@/styles/motion.css";
 import "@/styles/control-motion.css";
 import "@/styles/phone.css";
 import "@/styles/compat.css";
+import "@/styles/phones.css";
 import "@/styles/primitives.css";
 import "@/styles/settings.css";
 import "@/styles/routes.css";

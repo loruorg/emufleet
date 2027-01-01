@@ -15,10 +15,11 @@ import {
   setAppOptions,
   startCompatSetup,
 } from "@/hooks/use-compat";
+import { readShownPhone } from "@/hooks/use-phones";
 import i18n from "@/i18n";
 import { chooseApks } from "@/lib/dialogs";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
-import type { CompatApp, CompatOptions } from "@/types/compat";
+import type { CompatApp, CompatFailure, CompatOptions } from "@/types/compat";
 
 /**
  * What a tap, a drop, a menu row and a palette command do. Each ends in the
@@ -33,9 +34,9 @@ function messageOf(cause: unknown): string {
 }
 
 /**
- * Open an app. While the Android files come, the app
- * opens by itself at the end, and a tap says which one. Without a download
- * under way (it was stopped, or failed) the tap starts it again.
+ * Open an app. While the Android files come, the app opens by itself at the
+ * end, and a tap says which one. Without a download under way (it was stopped,
+ * or failed) the tap starts it again.
  */
 export function launchApp(app: CompatApp): void {
   const status = readCompatStatus();
@@ -84,11 +85,15 @@ export async function chooseApps(): Promise<string[]> {
 }
 
 /**
- * Add the files of one drop or one file dialog. Each app gets a place and is
- * set up at once, with no other press. The first app that waits for the
+ * Add the files of one drop or one file dialog to a phone, without one to the
+ * phone that is shown. Each app gets a place and is set up at once, with no
+ * other press. The first app that waits for the
  * Android files opens when they are here; of several, none does.
  */
-export async function addFiles(paths: string[]): Promise<void> {
+export async function addFiles(
+  paths: string[],
+  phoneId: string | null = readShownPhone()?.id ?? null,
+): Promise<void> {
   if (paths.length === 0) return;
   const plan = await planApps(paths).catch((cause) => {
     showErrorToast(i18n.t("compat.add.unread"), messageOf(cause));
@@ -98,7 +103,7 @@ export async function addFiles(paths: string[]): Promise<void> {
   const refused = [...plan.ignored];
   await Promise.all(
     plan.apps.map(async (files) => {
-      const answer = await addApps(files);
+      const answer = await addApps(files, phoneId);
       if (!isFailure(answer)) {
         if (plan.apps.length === 1 && answer.app.settingUp && !readSetupApp()) {
           setSetupApp(answer.app.id);
@@ -120,6 +125,7 @@ export async function addFiles(paths: string[]): Promise<void> {
         name: nameOfFile(files[0]),
         failure: answer,
         paths: files,
+        phoneId,
       });
     }),
   );
@@ -168,13 +174,32 @@ export async function changeName(app: CompatApp, name: string): Promise<void> {
   }
 }
 
-export async function makeCopy(app: CompatApp): Promise<void> {
+/**
+ * Put an app on another phone too, or with null on a new one. It comes without
+ * its data. Resolves true when it is there.
+ */
+export async function putOnPhone(
+  app: CompatApp,
+  phoneId: string | null,
+): Promise<boolean> {
   try {
-    await copyApp(app.id);
+    await copyApp(app.id, phoneId);
+    return true;
   } catch (cause) {
-    showErrorToast(
-      i18n.t("compat.copy.failed", { name: app.name }),
-      messageOf(cause),
-    );
+    const failure = cause as CompatFailure;
+    if (failure.kind === "wrong_processor")
+      reportProblem({
+        appId: app.id,
+        name: app.name,
+        failure,
+        paths: [],
+        phoneId,
+      });
+    else
+      showErrorToast(
+        i18n.t("compat.put.failed", { name: app.name }),
+        failure.message,
+      );
+    return false;
   }
 }

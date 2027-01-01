@@ -12,7 +12,7 @@ import type { ShellValue } from "@/components/shell/shell-context";
  * own a button for it.
  */
 
-export type CommandGroup = "apps" | "view" | "system";
+export type CommandGroup = "apps" | "phones" | "view" | "system";
 
 export interface CommandContext extends Pick<ShellValue, "setPane" | "show"> {
   /** Dismiss the palette. Call it before a long await, not after. */

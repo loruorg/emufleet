@@ -197,6 +197,11 @@ body {
   transition: background-color var(--dur-feedback) var(--ease-out);
 }
 
+/* The group cuts what is outside of it, so the ring of a row is inside. */
+.inset-group .group-row:focus-visible {
+  outline-offset: -3px;
+}
+
 .group-row[data-pressable]:hover {
   background: var(--hover);
 }

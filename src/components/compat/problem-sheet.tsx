@@ -10,13 +10,14 @@ import {
   changeOptions,
   chooseApps,
   launchApp,
+  putOnPhone,
 } from "@/components/compat/actions";
 import { AppIcon } from "@/components/compat/app-icon";
-import { APP_SCREEN } from "@/components/compat/app-screen";
 import { problemBody, problemTitle } from "@/components/compat/problem-copy";
 import { useLast } from "@/components/compat/use-last";
 import { setSetupApp } from "@/components/onboarding/store";
 import { Pill } from "@/components/phone/screen";
+import { PHONE_SCREENS } from "@/components/phones/screens";
 import { useShell } from "@/components/shell/shell-context";
 import {
   Dialog,
@@ -36,6 +37,7 @@ import {
   useCompatProblem,
   useCompatStatus,
 } from "@/hooks/use-compat";
+import { choosePhone, usePhone, usePhones } from "@/hooks/use-phones";
 import { chooseHostPath } from "@/lib/dialogs";
 import { messageOf } from "@/lib/message";
 import { showErrorToast } from "@/lib/toast-utils";
@@ -64,6 +66,8 @@ function Problem({ problem }: { problem: CompatProblem }) {
   const { t } = useTranslation();
   const { show } = useShell();
   const app = useCompatApp(problem.appId);
+  const phones = usePhones();
+  const target = usePhone(problem.phoneId ?? app?.phoneId ?? null);
   const { failure } = problem;
   const name = app?.name ?? problem.name;
   const body = problemBody(failure);
@@ -74,8 +78,8 @@ function Problem({ problem }: { problem: CompatProblem }) {
     if (app) launchApp(app);
     else void addFiles(problem.paths);
   };
-  const again = (
-    <Pill tone="solid" size="lg" className="w-full" onClick={retry}>
+  const again = (tone: "solid" | "soft") => (
+    <Pill key="again" tone={tone} size="lg" className="w-full" onClick={retry}>
       {t("compat.problem.again")}
     </Pill>
   );
@@ -116,7 +120,7 @@ function Problem({ problem }: { problem: CompatProblem }) {
         return [
           fix("route", "solid", t("compat.problem.chooseRoute"), () => {
             done();
-            if (app) show("apps", APP_SCREEN, { id: app.id });
+            if (app) show("apps", PHONE_SCREENS.internet, { id: app.phoneId });
           }),
         ];
       case "setup_needed":
@@ -142,6 +146,36 @@ function Problem({ problem }: { problem: CompatProblem }) {
             label={t("compat.problem.download")}
           />
         );
+      case "wrong_processor":
+        return [
+          ...phones
+            .filter((phone) => failure.phoneIds.includes(phone.id))
+            .slice(0, 3)
+            .map((phone, index) =>
+              fix(
+                phone.id,
+                index === 0 ? "solid" : "soft",
+                t("compat.problem.putOn", { name: phone.name }),
+                () => {
+                  done();
+                  choosePhone(phone.id);
+                  if (app) void putOnPhone(app, phone.id);
+                  else void addFiles(problem.paths, phone.id);
+                },
+              ),
+            ),
+          fix(
+            "phone",
+            failure.phoneIds.length > 0 ? "soft" : "solid",
+            t("phones.new.action"),
+            () => {
+              done();
+              show("phones", PHONE_SCREENS.new);
+            },
+          ),
+        ];
+      case "unsupported":
+        return again("soft");
       case "not_found":
         return [
           <Pill
@@ -174,7 +208,7 @@ function Problem({ problem }: { problem: CompatProblem }) {
           ) : null,
         ];
       default:
-        return again;
+        return again("solid");
     }
   };
 
@@ -186,7 +220,9 @@ function Problem({ problem }: { problem: CompatProblem }) {
         ) : null}
         <span>
           <DialogTitle className="break-words">
-            {problemTitle(t, name, failure, app === null)}
+            {failure.kind === "wrong_processor" && target
+              ? t("compat.problem.notFor", { name, phone: target.name })
+              : problemTitle(t, name, failure, app === null)}
           </DialogTitle>
           <DialogDescription
             className={body ? "mt-1.5 break-words" : "sr-only"}

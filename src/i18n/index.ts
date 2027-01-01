@@ -16,6 +16,7 @@ import enIntegrations from "./locales/en/integrations.json";
 import enMotion from "./locales/en/motion.json";
 import enOnboarding from "./locales/en/onboarding.json";
 import enPhone from "./locales/en/phone.json";
+import enPhones from "./locales/en/phones.json";
 import enRoutes from "./locales/en/routes.json";
 import enSettings from "./locales/en/settings.json";
 import enShell from "./locales/en/shell.json";
@@ -88,6 +89,7 @@ const enResources = [
   enMotion,
   enOnboarding,
   enPhone,
+  enPhones,
   enRoutes,
   enSettings,
   enShell,

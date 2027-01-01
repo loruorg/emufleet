@@ -27,7 +27,12 @@ import { cn } from "@/lib/utils";
 const ROW = 48;
 
 /** The order groups take when nothing is typed. A query orders by best match. */
-const GROUP_ORDER: readonly CommandGroup[] = ["apps", "view", "system"];
+const GROUP_ORDER: readonly CommandGroup[] = [
+  "apps",
+  "phones",
+  "view",
+  "system",
+];
 
 interface Ranked {
   entry: CommandEntry;

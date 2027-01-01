@@ -3,11 +3,12 @@
  * Capture the app's screens from `next dev` with the dev harness (fixture
  * backend in `src/dev/`), in headless Chromium.
  *
- *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433]
+ *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433] [--url http://127.0.0.1:3000]
  *
  * Starts `next dev` on a free port, saves one PNG per scene and theme to
  * `<out-dir>`, then stops the server and the browser. The window is
- * 430 x 880 at 2x. `--size` gives it another one, for a small screen.
+ * 430 x 880 at 2x. `--size` gives it another one, for a small screen. With
+ * `--url` it uses a server that runs already.
  */
 
 import { spawn } from "node:child_process";
@@ -26,6 +27,28 @@ const MAIN = { width: 430, height: 880 };
 
 /** How many scenes load at the same time. */
 const PAGES = 4;
+
+/** Open a phone from the Phones tab, then the rows with these names. */
+const phone = (name, ...rows) => async (page) => {
+  await tab("Phones")(page);
+  await page.locator(`[data-phone-id]:has-text("${name}")`).first().click();
+  for (const row of rows) {
+    await page.waitForTimeout(450);
+    await page
+      .locator(".stack-layer:last-child")
+      .getByRole("button", { name: new RegExp(`^${row}`, "i") })
+      .first()
+      .click();
+  }
+};
+
+/** Press the map at a part of its width and height. */
+const pressMap = async (page, x, y) => {
+  const box = await page.getByRole("application").boundingBox();
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+};
+
+const SMALL = { width: 360, height: 640 };
 
 /** Press a tab in the tab bar by its accessible name. */
 const tab = (name) => async (page) => {
@@ -80,6 +103,294 @@ const openApp = (name) => async (page) => {
  * `act` drives the page, `wait` lets motion settle before the shot.
  */
 const SCENES = [
+  { name: "phones", query: "scene=apps", act: tab("Phones"), wait: 900 },
+  {
+    name: "phones-one",
+    query: "phones=one",
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-many",
+    query: "phones=many",
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-long",
+    query: "phones=long&compat=long",
+    viewport: SMALL,
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-unread",
+    query: "phones=unread",
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-switch",
+    query: "scene=apps",
+    act: press("Change the phone$"),
+    wait: 900,
+  },
+  {
+    name: "phones-sheet",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page
+        .locator('[data-phone-id="phone-2"]')
+        .click({ button: "right" });
+    },
+    wait: 900,
+  },
+  {
+    name: "phones-new",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page.getByRole("button", { name: "New phone" }).first().click();
+    },
+    wait: 900,
+  },
+  {
+    name: "phones-new-search",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page.getByRole("button", { name: "New phone" }).first().click();
+      await page.getByRole("textbox", { name: "Search models" }).fill("s24");
+    },
+    wait: 900,
+  },
+  {
+    // Two presses: the model, and the phone is there with its empty home.
+    name: "phones-made",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page.getByRole("button", { name: "New phone" }).first().click();
+      await page.getByRole("button", { name: /^Xperia 1 V/ }).click();
+      await page.getByText("From your other phones").waitFor();
+    },
+    wait: 900,
+  },
+  {
+    name: "phones-bare",
+    query: "phones=bare",
+    viewport: SMALL,
+    wait: 1200,
+  },
+  { name: "phone", query: "scene=apps", act: phone("Pixel 8"), wait: 900 },
+  {
+    name: "phone-full",
+    query: "phones=full,mobile",
+    act: async (page) => {
+      await phone("Pixel 8")(page);
+      await page.waitForTimeout(500);
+      await page
+        .getByRole("button", { name: /^Remove/ })
+        .scrollIntoViewIfNeeded();
+    },
+    wait: 600,
+  },
+  {
+    name: "phone-long",
+    query: "phones=long&compat=long",
+    viewport: SMALL,
+    act: phone("The phone that"),
+    wait: 900,
+  },
+  {
+    name: "phone-place",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Place"),
+    wait: 1600,
+  },
+  {
+    name: "phone-place-search",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "Place")(page);
+      await page.waitForTimeout(900);
+      await page.getByRole("combobox", { name: /^City/ }).fill("san");
+    },
+    wait: 900,
+  },
+  {
+    name: "phone-place-abroad",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "Place")(page);
+      await page.waitForTimeout(900);
+      await page.getByRole("combobox", { name: /^City/ }).fill("kyoto");
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Enter");
+    },
+    wait: 1800,
+  },
+  {
+    name: "phone-place-way",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "Place", "Move to another place")(page);
+      await page.waitForTimeout(600);
+      await pressMap(page, 0.75, 0.3);
+    },
+    wait: 2600,
+  },
+  {
+    name: "phone-place-moving",
+    query: "phones=moving",
+    act: async (page) => {
+      await phone("Pixel 8", "Place")(page);
+      await page.waitForTimeout(900);
+      await press("^Show all of")(page);
+    },
+    wait: 1600,
+  },
+  {
+    name: "phone-battery",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Battery"),
+    wait: 900,
+  },
+  {
+    name: "phone-internet",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Internet"),
+    wait: 900,
+  },
+  {
+    name: "phone-internet-mobile",
+    query: "phones=mobile,routed",
+    act: phone("Pixel 8", "Internet"),
+    wait: 900,
+  },
+  {
+    name: "phone-region",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Country and language"),
+    wait: 900,
+  },
+  {
+    name: "phone-country",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Country and language", "Country"),
+    wait: 900,
+  },
+  {
+    name: "phone-zone",
+    query: "scene=apps",
+    act: phone("Tokyo", "Country and language", "Time zone"),
+    wait: 900,
+  },
+  {
+    name: "phone-files",
+    query: "phones=full",
+    act: phone("Pixel 8", "Photos and files"),
+    wait: 900,
+  },
+  {
+    name: "phone-file-edit",
+    query: "phones=full",
+    act: phone("Pixel 8", "Photos and files", "version"),
+    wait: 900,
+  },
+  {
+    name: "phone-messages",
+    query: "phones=full",
+    act: phone("Pixel 8", "Messages"),
+    wait: 900,
+  },
+  {
+    name: "phone-contact-add",
+    query: "phones=unseen",
+    act: phone("Pixel 8", "Contacts", "Add a contact"),
+    wait: 900,
+  },
+  {
+    name: "phone-apps",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Other apps"),
+    wait: 900,
+  },
+  {
+    name: "phone-values",
+    query: "phones=changed",
+    act: phone("Pixel 8", "What apps see"),
+    wait: 900,
+  },
+  {
+    name: "phone-values-changed",
+    query: "phones=changed",
+    act: async (page) => {
+      await phone("Pixel 8", "What apps see")(page);
+      await page.getByRole("radio", { name: /changed$/ }).click();
+    },
+    wait: 900,
+  },
+  {
+    name: "phone-values-system",
+    query: "phones=changed",
+    act: phone("Pixel 8", "What apps see", "System"),
+    wait: 900,
+  },
+  {
+    name: "phone-values-sensor",
+    query: "phones=unseen",
+    act: phone("Pixel 8", "What apps see", "Sensors", "LSM6DSV Acc"),
+    wait: 900,
+  },
+  {
+    name: "phone-value-edit",
+    query: "phones=changed",
+    act: phone("Pixel 8", "What apps see", "Phone", "Model"),
+    wait: 900,
+  },
+  {
+    // The value waits for the next start of the two open apps.
+    name: "phone-waits",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "What apps see", "Phone", "Model")(page);
+      await page.waitForTimeout(400);
+      await page.getByRole("textbox", { name: "Model" }).fill("Pixel 9");
+      await page.keyboard.press("Enter");
+    },
+    wait: 1200,
+  },
+  {
+    name: "phone-refused",
+    query: "phones=refuses",
+    act: async (page) => {
+      await phone("Pixel 8", "Battery")(page);
+      await page.getByRole("switch", { name: "Battery saver" }).click();
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-put",
+    query: "scene=apps",
+    act: async (page) => {
+      await appSheet("Weather")(page);
+      await press("^Put on another phone")(page);
+    },
+    wait: 900,
+  },
+  {
+    name: "apps-wrong-processor",
+    query: "scene=apps",
+    act: async (page) => {
+      await appSheet("Maps")(page);
+      await press("^Put on another phone")(page);
+      await page.waitForTimeout(300);
+      await press("^Work")(page);
+    },
+    wait: 1600,
+  },
   { name: "apps", query: "scene=apps", wait: 1600 },
   {
     name: "apps-small",
@@ -315,12 +626,14 @@ function parseArgs(argv) {
     themes: ["dark", "light"],
     wait: 0,
     main: MAIN,
+    url: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--only") args.only = argv[++i].split(",");
     else if (arg === "--theme") args.themes = [argv[++i]];
     else if (arg === "--wait") args.wait = Number(argv[++i]);
+    else if (arg === "--url") args.url = argv[++i];
     else if (arg === "--size") {
       const [width, height] = argv[++i].split("x").map(Number);
       args.main = { width, height };
@@ -328,7 +641,7 @@ function parseArgs(argv) {
   }
   if (!args.out) {
     console.error(
-      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433]",
+      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433] [--url http://127.0.0.1:3000]",
     );
     process.exit(2);
   }
@@ -440,10 +753,12 @@ async function main() {
     (scene) => !args.only || args.only.includes(scene.name),
   );
 
-  const port = await freePort();
-  console.log(`starting next dev on ${port}`);
-  const { child, url } = await startDev(port);
-  const stop = () => stopDev(child);
+  const { child, url } = args.url
+    ? { child: null, url: args.url }
+    : await startDev(await freePort());
+  const stop = () => {
+    if (child) stopDev(child);
+  };
   process.on("SIGINT", () => {
     stop();
     process.exit(130);

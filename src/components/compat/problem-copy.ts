@@ -6,6 +6,7 @@ import type { CompatFailure, CompatFailureKind } from "@/types/compat";
 const KNOWN: ReadonlySet<CompatFailureKind> = new Set([
   "setup_needed",
   "missing_abi",
+  "wrong_processor",
   "unsupported",
   "crashed",
   "network",
@@ -21,6 +22,8 @@ const EXPLAINED: ReadonlySet<CompatFailureKind> = new Set([
   "network",
   "disk_space",
   "browser_missing",
+  "unsupported",
+  "wrong_processor",
 ]);
 
 /** What went wrong, in one plain sentence. */
