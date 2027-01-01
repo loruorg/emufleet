@@ -48,6 +48,9 @@ The session begins with the app as it is on the screen. It can find views, tap,
 type, scroll, go back, turn the screen, read the page source, use the clipboard
 and take pictures.
 
+When a test stops a game made with Unity, such as with `mobile: terminateApp`,
+the session ends too.
+
 ## Several apps at once
 
 Duplicate an app to test it with two accounts. Each copy has its own data and
