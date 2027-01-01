@@ -129,8 +129,8 @@ until ls -d "$EMUFLEET_DATA_DIR"/compat/browsers/chrome-*; do
   sleep 2
 done
 until_apps '.setup.state == "done" and ([.apps[] | select(.state == "running")] | length == 1)' 90
-call control_computer_app "$(on '{action: "wait_for", arguments: {selector: "desc=New sphere", timeout_ms: 60000}}')"
-call control_computer_app "$(on '{action: "tap", arguments: {selector: "desc=Help and settings"}}')"
+call control_computer_app "$(on '{action: "wait_for", arguments: {selector: "text=New sphere", timeout_ms: 60000}}')"
+call control_computer_app "$(on '{action: "tap", arguments: {selector: "text=Help and settings"}}')"
 call screenshot_computer_app "$(on)" | jq -er .path
 screen web-app
 call close_computer_app "$(on)"
