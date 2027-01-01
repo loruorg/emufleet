@@ -427,10 +427,11 @@ The Phones tab is a grid of fronts, all in one scale, so a small phone is small 
 ### Controls of a phone
 
 - The control shows the value and is the value. The battery is a slider in the form of a battery. The map has the pin. A name is a field in its row.
-- Values that fit together stay together. Another country brings its language, time zone, SIM and place. A pin in another country gets one line with one button that brings the rest. A connection can be followed.
+- Values that fit together stay together. Another country brings its language, time zone, SIM and place. A pin in another country gets one line with one button that brings the rest. A phone behind a proxy or VPN follows it, until the person chooses a country.
 - What reaches open apps at once says nothing. What waits for the next start shows the bar with Reopen over the tab bar.
 - A value that does not fit gets one sentence under it, never a block. A value that the backend refuses keeps its sheet open with the reason.
 - What apps do not see yet says so once, in muted: under the title for a whole screen, under the value for one.
+- A switch is there only where it does something.
 
 ### Map
 
