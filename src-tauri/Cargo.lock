@@ -1378,7 +1378,6 @@ dependencies = [
  "toml_edit",
  "url",
  "uuid",
- "windows",
  "yaml-rust2",
  "zip",
 ]
