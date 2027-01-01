@@ -860,7 +860,10 @@ async fn an_app_sees_the_phone_of_each_maker_and_its_changes() {
       "screen": { "brightness": 200 },
     });
     let change = change.as_object().expect("object").clone();
-    let phone = engine.change_phone(&phone.id, change).await.expect("change");
+    let phone = engine
+      .change_phone(&phone.id, change)
+      .await
+      .expect("change");
     assert!(phone.waiting.is_empty(), "{model}: {:?}", phone.waiting);
     wrong.extend(list("after a change", misses(&engine, &app).await));
     engine.close(&app.id).await.expect("close");
