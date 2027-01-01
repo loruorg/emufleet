@@ -181,10 +181,34 @@ jobs:
             ${{ github.workspace }}/try/data/compat/*.log
           retention-days: 3
 
+  # One build for all systems: only the runner for Linux has the Android SDK that it needs.
+  reader-app:
+    name: app that reads its phone
+    if: github.repository == 'loruorg/emufleet'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          mkdir reader
+          src-tauri/tests/apps/reader/build.sh "$JAVA_HOME_17_X64" "$ANDROID_HOME" reader/reader.apk
+
+      - name: Hand it over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reader
+          path: reader/reader.apk
+          retention-days: 1
+
   # An app asks its phone for each value, and the answers are compared with the phone (src-tauri/src/compat/real/reader.rs).
   reader:
     name: phone on ${{ matrix.target }}
-    if: github.repository == 'loruorg/emufleet'
+    needs: reader-app
     strategy:
       fail-fast: false
       matrix:
@@ -225,10 +249,11 @@ jobs:
           "$RUNNER_TEMP/program/bareapk" --data "$RUNNER_TEMP/data" setup --json --accept-license | tail -n 3
           ls "$RUNNER_TEMP/data/platforms"
 
-      - name: Build the app that reads
-        run: |
-          mkdir -p "$RUNNER_TEMP/reader"
-          src-tauri/tests/apps/reader/build.sh "${JAVA_HOME_17_X64:-${JAVA_HOME_17_arm64:-$JAVA_HOME}}" "$ANDROID_HOME" "$RUNNER_TEMP/reader/reader.apk"
+      - name: Get the app that reads
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reader
+          path: ${{ runner.temp }}/reader
 
       - name: Build the test
         working-directory: src-tauri

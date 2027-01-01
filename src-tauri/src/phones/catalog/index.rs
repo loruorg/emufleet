@@ -52,4 +52,10 @@ const FILES: &[(&str, &str)] = &[
   ("motorola-moto-g84-5g", include_str!("motorola-moto-g84-5g.json")),
   ("motorola-moto-g34-5g", include_str!("motorola-moto-g34-5g.json")),
   ("nothing-phone-1", include_str!("nothing-phone-1.json")),
+  ("oneplus-10t", include_str!("oneplus-10t.json")),
+  ("oppo-find-x7", include_str!("oppo-find-x7.json")),
+  ("vivo-iqoo-12", include_str!("vivo-iqoo-12.json")),
+  ("realme-gt-neo-3t", include_str!("realme-gt-neo-3t.json")),
+  ("realme-11-pro-5g", include_str!("realme-11-pro-5g.json")),
+  ("realme-c65-5g", include_str!("realme-c65-5g.json")),
 ];
