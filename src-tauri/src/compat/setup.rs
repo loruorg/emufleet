@@ -429,7 +429,9 @@ impl Engine {
       }
       return;
     }
-    if self.programs.find().is_none() || !self.folders.has_android_files() {
+    // Without the files nobody has set the apps up yet. With them, a program
+    // that is gone comes back too.
+    if !self.folders.has_android_files() {
       return;
     }
     let never = CancellationToken::new();
