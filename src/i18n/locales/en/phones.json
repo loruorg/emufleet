@@ -345,7 +345,7 @@
         "security_patch": "Security update",
         "build-time": "Built at",
         "base_os": "Base system",
-        "fingerprint": "Fingerprint",
+        "fingerprint": "Full build name",
         "first_api_level": "First Android version (API)",
         "kernel_release": "Kernel",
         "kernel_version": "Kernel build",
