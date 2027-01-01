@@ -22,6 +22,7 @@ impl Backend for AppBackend {
     Box::pin(async move {
       match op {
         Op::Compat(op) => super::compat::run(op).await,
+        Op::Phones(op) => super::phones::run(op).await,
         Op::Routes(op) => super::routes::run(op).await,
         Op::ApiOff => {
           super::turn_off(&self.app);

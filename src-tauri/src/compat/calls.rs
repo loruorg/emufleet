@@ -4,6 +4,7 @@
 use super::apk::Maker;
 use super::driver::{CallError, Driver};
 use super::model::{Failure, FailureKind, Theme};
+use crate::phones::values::{self, Object};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::de::DeserializeOwned;
@@ -22,7 +23,7 @@ const QUICK: Duration = Duration::from_secs(30);
 const ACTION: Duration = Duration::from_secs(90);
 
 /// The options of a start.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Start {
   pub apk: PathBuf,
   pub splits: Vec<PathBuf>,
@@ -36,6 +37,9 @@ pub struct Start {
   pub sound: bool,
   pub microphone: bool,
   pub offline: bool,
+  /// The phone that the app sees, see [`device`].
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub device: Option<Object>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub proxy: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -436,6 +440,89 @@ pub async fn set_network(
 ) -> Result<(), Failure> {
   let arguments = json!({ "online": online, "proxy": proxy });
   act(driver, session, "set_network", arguments)
+    .await
+    .map(drop)
+}
+
+/// The first version that shows a phone to an app.
+const SHOWS_PHONES: [u64; 3] = [0, 1, 10];
+/// What that version takes and does not show yet.
+const LATER: [&str; 10] = [
+  "sensors",
+  "cameras",
+  "codecs",
+  "audio",
+  "bluetooth",
+  "features",
+  "apps",
+  "clock",
+  "graphics.vulkan",
+  "graphics.egl_extensions",
+];
+/// The groups of a phone.
+const ALL: [&str; 22] = [
+  "identity",
+  "build",
+  "processor",
+  "memory",
+  "graphics",
+  "screen",
+  "battery",
+  "place",
+  "network",
+  "sim",
+  "sensors",
+  "cameras",
+  "codecs",
+  "audio",
+  "bluetooth",
+  "features",
+  "apps",
+  "settings",
+  "region",
+  "clock",
+  "web",
+  "files",
+];
+
+/// True when `start` and `set_device` of this version take a phone.
+pub fn takes_phones(version: &str) -> bool {
+  let numbers: Vec<u64> = version
+    .split(['.', '-'])
+    .map_while(|part| part.parse().ok())
+    .collect();
+  numbers.as_slice() >= &SHOWS_PHONES[..]
+}
+
+/// The paths of a phone that apps cannot see with this version.
+pub fn unseen(version: &str) -> Vec<String> {
+  let groups: &[&str] = if takes_phones(version) { &LATER } else { &ALL };
+  let all = groups.iter().chain(&values::SAVED);
+  all.map(|path| (*path).to_string()).collect()
+}
+
+/// A phone as `start` takes it: without what BareAPK keeps in another way, and
+/// without texts that are empty because the phone has no such value.
+pub fn device(phone: &Object) -> Object {
+  let mut device = phone.clone();
+  device.retain(|group, _| !values::SAVED.contains(&group.as_str()));
+  if values::get(&device, "sim.number").is_some_and(|number| number == "") {
+    values::set(&mut device, "sim.number", Value::Null);
+  }
+  device
+}
+
+/// Give an open app what has changed on its phone. `null` takes a value back.
+pub async fn set_device(
+  driver: &Driver,
+  session: &str,
+  change: &Object,
+) -> Result<(), Failure> {
+  let change = device(change);
+  if change.is_empty() {
+    return Ok(());
+  }
+  act(driver, session, "set_device", json!({ "device": change }))
     .await
     .map(drop)
 }

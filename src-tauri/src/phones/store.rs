@@ -477,6 +477,20 @@ impl Phones {
     self.edit(id, set_start).map(drop)
   }
 
+  /// The phone has moved a step. It counts at once, and [`Phones::flush`]
+  /// writes it: a walk of an hour is no reason to write 3600 times.
+  pub fn note_place(&self, id: &str, place: &Value) {
+    let mut contents = self.lock();
+    if let Some(phone) = contents.phones.iter_mut().find(|phone| phone.id == id) {
+      phone.changes.insert("place".into(), place.clone());
+    }
+  }
+
+  /// Write what [`Phones::note_place`] has changed.
+  pub fn flush(&self) -> Result<(), Failure> {
+    self.update(|_| Ok(()))
+  }
+
   /// The phones that use a route, by name.
   pub fn users_of(&self, route_id: &str) -> Vec<String> {
     let uses = |phone: &&Record| matches!(&phone.route, Route::Route { route_id: known } if known == route_id);

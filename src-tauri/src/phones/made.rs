@@ -135,12 +135,31 @@ pub fn regional(model: &Model, home: Home<'_>, seed: &str) -> Object {
   region
 }
 
+/// A degree with 6 digits after the point, which is about 10 cm.
+pub fn round_degrees(degrees: f64) -> f64 {
+  (degrees * 1e6).round() / 1e6
+}
+
+/// How exactly a phone knows where it is.
+#[derive(Debug)]
+pub struct Near(Rng);
+
+impl Near {
+  pub fn new(seed: &str) -> Self {
+    Self(Rng::new(seed, "near"))
+  }
+
+  /// Meters. It changes a little from fix to fix.
+  pub fn accuracy(&mut self) -> f64 {
+    (30.0 + 40.0 * self.0.share()).round() / 10.0
+  }
+}
+
 /// A place near a point, as a phone at rest finds it.
 pub fn place(latitude: f64, longitude: f64, altitude: Option<f64>, seed: &str) -> Value {
   let mut rng = Rng::new(seed, "place");
   let mut near = |degrees: f64| {
-    let moved = degrees + (rng.share() - 0.5) * 2.0 * AROUND_CITY;
-    (moved * 1e6).round() / 1e6
+    round_degrees(degrees + (rng.share() - 0.5) * 2.0 * AROUND_CITY)
   };
   let (latitude, longitude) = (near(latitude), near(longitude));
   let tenth = |number: f64| (number * 10.0).round() / 10.0;

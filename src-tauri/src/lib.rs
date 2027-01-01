@@ -7,11 +7,12 @@ mod disk;
 mod download;
 mod eggs;
 mod egress;
-pub mod geo;
+mod geo;
 mod integrations;
 mod main_window;
 mod old_emulators;
 mod paths;
+mod phones;
 mod proc;
 mod quit;
 mod store;
@@ -86,14 +87,9 @@ pub fn run() {
     .manage(updater::UpdaterState::default())
     .setup(|app| {
       // The stores loaded before the logger existed.
-      let warnings = [
-        app
-          .state::<ConfigStore>()
-          .load_warning()
-          .map(str::to_string),
-        compat::engine().warning(),
-      ];
-      for warning in warnings.into_iter().flatten() {
+      let config = app.state::<ConfigStore>();
+      let config = config.load_warning().map(str::to_string);
+      for warning in config.into_iter().chain(compat::engine().warnings()) {
         log::error!("{warning}");
       }
       main_window::keep_on_display(app.handle());
@@ -137,6 +133,23 @@ pub fn run() {
       commands::compat_rename,
       commands::compat_set_options,
       commands::compat_screenshot,
+      // The phones that they run on.
+      commands::phones,
+      commands::phone_models,
+      commands::phone_countries,
+      commands::phone_create,
+      commands::phone_rename,
+      commands::phone_change,
+      commands::phone_reset,
+      commands::phone_set_country,
+      commands::phone_new_identifiers,
+      commands::phone_duplicate,
+      commands::phone_remove,
+      commands::phone_set_route,
+      commands::phone_follow_route,
+      commands::phone_move,
+      commands::phone_movement,
+      commands::phone_track,
       // Saved places.
       commands::list_places,
       commands::save_place,

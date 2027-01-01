@@ -11,7 +11,8 @@
 //! - [`dial`]: HTTP CONNECT, SOCKS4/4a and SOCKS5 dialers.
 //! - [`gateway`]: the HTTP proxy of an app on 127.0.0.1. It fails closed.
 //! - [`runtime`]: which app has which gateway, one dialer per route.
-//! - [`check`]: exit address and latency of a route.
+//! - [`check`]: exit address and latency of a route. [`locate`]: the country
+//!   and the area of its exit. [`https`]: the request of both.
 //! - [`service`]: what the commands and the API call.
 
 pub mod check;
@@ -19,7 +20,9 @@ pub mod dial;
 pub mod events;
 pub mod formats;
 pub mod gateway;
+pub mod https;
 pub mod library;
+pub mod locate;
 pub mod model;
 pub mod runtime;
 pub mod service;

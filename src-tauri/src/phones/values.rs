@@ -150,7 +150,7 @@ fn check_value(schema: &Value, value: &Value, path: &str, takes_null: bool) -> R
   };
   let given = type_of(value);
   let fits = |kind: &&str| *kind == given || *kind == "number" && given == "integer";
-  if !wanted.iter().any(|kind| fits(kind)) {
+  if !wanted.iter().any(fits) {
     let words: Vec<&str> = wanted.iter().map(|kind| words_for(kind)).collect();
     return Err(Fault::new(path, format!("must be {}.", words.join(" or "))));
   }
@@ -292,6 +292,27 @@ pub fn set(object: &mut Object, path: &str, value: Value) {
       let below = object.entry(first).or_insert_with(|| json!({}));
       if let Value::Object(below) = below {
         set(below, rest, value);
+      }
+    }
+  }
+}
+
+/// Make the value at a path the same as in another object.
+pub fn copy(from: &Object, to: &mut Object, path: &str) {
+  match get(from, path) {
+    Some(value) => set(to, path, value.clone()),
+    None => remove(to, path),
+  }
+}
+
+fn remove(object: &mut Object, path: &str) {
+  match path.split_once('.') {
+    None => {
+      object.remove(path);
+    }
+    Some((first, rest)) => {
+      if let Some(Value::Object(below)) = object.get_mut(first) {
+        remove(below, rest);
       }
     }
   }

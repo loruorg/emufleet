@@ -31,6 +31,22 @@ const AREAS: &[(&str, &[&str])] = &[
     ],
   ),
   (
+    "Phones",
+    &[
+      "list_phones",
+      "get_phone",
+      "list_phone_models",
+      "list_phone_countries",
+      "create_phone",
+      "update_phone",
+      "reset_phone",
+      "renew_phone_identifiers",
+      "move_phone",
+      "duplicate_phone",
+      "remove_phone",
+    ],
+  ),
+  (
     "Routes",
     &[
       "list_routes",
@@ -48,7 +64,7 @@ const ENUM_SHOWN: usize = 8;
 const INTRO: &str = "\
 # Tool reference
 
-EmuFleet has 15 tools. An MCP client calls one with `tools/call`, and a script
+EmuFleet has 26 tools. An MCP client calls one with `tools/call`, and a script
 calls the same one with `POST /v1/tools/{name}` and the arguments as JSON:
 
 ```sh

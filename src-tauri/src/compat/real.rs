@@ -13,10 +13,11 @@ use super::apk;
 use super::engine::Engine;
 use super::files::Folders;
 use super::host::{Change, Host};
-use super::model::{App, AppState, Failure, FailureKind, Network, Options, Outcome, Setup, Stage};
+use super::model::{App, AppState, Failure, FailureKind, Outcome, Setup, Stage};
 use super::program::{Program, Programs};
 use crate::egress::model::ProxyInput;
 use crate::egress::{service, testing};
+use crate::phones::model::Route;
 use futures_util::StreamExt;
 use futures_util::future::{join_all, try_join_all};
 use serde_json::{Value, json};
@@ -97,17 +98,19 @@ async fn shell(engine: &Engine, app: &App, command: &str) -> Result<String, Stri
 /// A person drops an app. Its first start is prepared while the test goes on.
 async fn add_offline(engine: &Arc<Engine>, file: &Path) -> Result<App, String> {
   let added = engine
-    .add(vec![file.to_path_buf()], true)
+    .add(vec![file.to_path_buf()], true, None)
     .await
     .map_err(said("add"))?;
-  let options = Options {
-    network: Network::Off,
-    ..added.app.options
-  };
-  engine
-    .set_options(&added.app.id, options)
-    .await
-    .map_err(said("options"))
+  connect(engine, &added.app, json!("none")).await;
+  engine.app(&added.app.id).map_err(said("app"))
+}
+
+/// Connect the phone of an app with a kind of network. Null: with its own.
+async fn connect(engine: &Arc<Engine>, app: &App, kind: Value) {
+  let change = json!({ "network": { "kind": kind } });
+  let change = change.as_object().expect("object").clone();
+  let changed = engine.change_phone(&app.phone_id, change).await;
+  changed.expect("the network of the phone");
 }
 
 async fn picture(engine: &Engine, app: &App, to: &Path) -> Result<(), String> {
@@ -165,7 +168,7 @@ async fn live_with(engine: &Arc<Engine>, out: &Path, file: &Path) -> Result<Stri
   check(kept.contains("kept"), &format!("the data is gone: {kept}"))?;
 
   // A second copy beside the first, with data of its own.
-  let copy = engine.duplicate(&app.id).await.map_err(said("duplicate"))?;
+  let copy = engine.duplicate(&app.id, None).await.map_err(said("duplicate"))?;
   engine.open(&copy.id).await.map_err(said("open the copy"))?;
   let empty = shell(engine, &copy, &format!("cat {MARK}")).await?;
   check(
@@ -361,7 +364,7 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
   let (engine, out) = engine("bad");
   let text = out.join("letter.apk");
   std::fs::write(&text, "Dear all").expect("write");
-  let refused = engine.add(vec![text], false).await.expect_err("text");
+  let refused = engine.add(vec![text], false, None).await.expect_err("text");
   println!("no APK: {refused}");
   assert_eq!(refused.kind, FailureKind::NotAnApp);
 
@@ -380,7 +383,7 @@ async fn bad_files_archives_and_crashes_are_told_in_plain_words() {
     .await
     .expect("picture");
   let same = engine
-    .add(vec![archive], false)
+    .add(vec![archive], false, None)
     .await
     .expect("the archive again");
   assert_eq!(same.outcome, Outcome::Exists);
@@ -495,9 +498,9 @@ async fn dropped_apps_are_set_up_through_a_stop_and_a_quit() {
   let (_, stopped) = ears.downloaded().expect("download");
   println!("a person has stopped it at {} MB", stopped >> 20);
 
-  // It has code for x86_64 only.
+  // It has code for 32 bits only.
   ears.0.lock().expect("ears").clear();
-  let second = drop_offline(&engine, "pipes").await;
+  let second = drop_offline(&engine, "lobstersapp").await;
   assert!(second.setting_up && engine.app(&first.id).expect("app").setting_up);
   download_to(&ears, 90 << 20).await;
   let (again, quit) = ears.downloaded().expect("download");
@@ -523,7 +526,7 @@ async fn dropped_apps_are_set_up_through_a_stop_and_a_quit() {
   assert!(again + (8 << 20) >= quit, "the download began again");
   let status = next.status().await;
   println!("after: {status:?}");
-  assert!(status.ready && status.abis.iter().any(|abi| abi == "x86_64"));
+  assert!(status.ready && status.abis.iter().any(|abi| abi == "armeabi-v7a"));
 
   let deadline = Instant::now() + Duration::from_secs(400);
   while !next.library.packages().iter().all(|app| app.prepared) {
@@ -573,15 +576,14 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
     let seen = origin.seen.lock().expect("seen");
     seen.iter().any(|request| request.path == path)
   };
-  let route = |id: &str| Network::Route {
-    route_id: id.to_string(),
-  };
-  let network = async |id: &str, network: Network| {
-    let options = Options {
-      network,
-      ..engine.app(id).expect("app").options
+  let set_route = async |app: &App, id: &str| {
+    let route = Route::Route {
+      route_id: id.to_string(),
     };
-    engine.set_options(id, options).await.expect("options")
+    let set = engine.set_phone_route(&app.phone_id, route, false).await;
+    set.expect("route");
+    connect(&engine, app, Value::Null).await;
+    assert!(!engine.app(&app.id).expect("app").needs_restart);
   };
   let visit = async |id: &str, path: &str| {
     let url = format!("http://hello.test:{port}{path}");
@@ -600,9 +602,13 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
   let page = format!("hello.test:{port}");
   // It starts on the route, or offline and gets the route while it runs. Its
   // pages have to follow both ways.
-  for (round, start) in [route(&good), Network::Off].into_iter().enumerate() {
+  for round in 0..2 {
     let path = |name: &str| format!("/{round}-{name}");
-    network(&app.id, start).await;
+    if round == 0 {
+      set_route(&app, &good).await;
+    } else {
+      connect(&engine, &app, json!("none")).await;
+    }
     engine.open(&app.id).await.expect("open");
     if round == 1 {
       visit(&app.id, &path("early")).await;
@@ -610,7 +616,7 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
         !has(&path("early")),
         "an app that is offline reached a server"
       );
-      assert!(!network(&app.id, route(&good)).await.needs_restart);
+      set_route(&app, &good).await;
     }
     visit(&app.id, &path("first")).await;
     assert!(
@@ -620,19 +626,19 @@ async fn a_route_carries_an_app_and_nothing_goes_around_it() {
     // An address would mean that the name was looked up around the route.
     assert!(proxy.targets().contains(&page), "{:?}", proxy.targets());
 
-    assert!(!network(&app.id, Network::Off).await.needs_restart);
+    connect(&engine, &app, json!("none")).await;
     visit(&app.id, &path("offline")).await;
     assert!(
       !has(&path("offline")),
       "an app that is offline reached a server"
     );
-    assert!(!network(&app.id, route(&dead)).await.needs_restart);
+    set_route(&app, &dead).await;
     visit(&app.id, &path("dead")).await;
     assert!(
       !has(&path("dead")),
       "a dead route became a direct connection"
     );
-    assert!(!network(&app.id, route(&good)).await.needs_restart);
+    set_route(&app, &good).await;
     visit(&app.id, &path("again")).await;
     assert!(has(&path("again")), "the route did not come back");
     engine.close(&app.id).await.expect("close");
@@ -649,7 +655,7 @@ async fn a_full_disk_is_named_and_leaves_nothing_behind() {
   let root = folder("EMUFLEET_TEST_OUT").join("compat");
   let programs = Programs::Managed(root.join("program"));
   let engine = Engine::new(Folders::new(root.clone()), programs);
-  let full = engine.add(vec![browser()], false).await.expect_err("full");
+  let full = engine.add(vec![browser()], false, None).await.expect_err("full");
   println!("a full disk: {full} {:?}", full.detail);
   assert_eq!(full.kind, FailureKind::DiskSpace);
   assert_eq!(engine.apps().await.expect("apps"), []);
@@ -675,7 +681,7 @@ async fn somebody_else_cannot_update_a_real_app() {
   engine.open(&app.id).await.expect("open");
   engine.close(&app.id).await.expect("close");
   let refused = engine
-    .add(vec![forged.clone()], false)
+    .add(vec![forged.clone()], false, None)
     .await
     .expect_err("it would get the data of the real app");
   println!("the forged update: {refused}");
@@ -687,7 +693,7 @@ async fn somebody_else_cannot_update_a_real_app() {
   // Without the real one it is an app like any other.
   engine.remove(&app.id).await.expect("remove");
   let added = engine
-    .add(vec![forged], false)
+    .add(vec![forged], false, None)
     .await
     .expect("add the forged one");
   assert_eq!(added.outcome, Outcome::Added);
@@ -713,7 +719,7 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
   println!("the first build: {wrote:?}");
   assert!(wrote.expect("shell").contains("emufleet-build-one"));
 
-  let updated = engine.add(vec![two.clone()], false).await.expect("update");
+  let updated = engine.add(vec![two.clone()], false, None).await.expect("update");
   assert_eq!(updated.outcome, Outcome::Updated);
   assert_eq!(updated.app.state, AppState::Running);
   assert!(updated.app.needs_restart);
@@ -736,7 +742,7 @@ async fn another_build_of_the_same_version_replaces_a_real_app() {
   picture(&engine, &app, &out.join("again.png"))
     .await
     .expect("picture");
-  let same = engine.add(vec![two], false).await.expect("the same again");
+  let same = engine.add(vec![two], false, None).await.expect("the same again");
   assert_eq!(same.outcome, Outcome::Exists);
 
   engine.close(&app.id).await.expect("close");

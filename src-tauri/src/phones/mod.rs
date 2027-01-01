@@ -6,6 +6,7 @@
 //! - [`made`]: identifiers and the state of a phone, from a random seed.
 //! - [`derive`]: values that follow from others, and values that must fit.
 //! - [`values`]: one JSON object with all values, its checks and its paths.
+//! - [`movement`]: a place that follows a track.
 //! - [`store`]: which phones there are, in one file.
 //! - [`model`]: what crosses IPC, field for field `src/types/phones.ts`.
 //!
@@ -16,6 +17,7 @@ pub mod countries;
 pub mod derive;
 pub mod made;
 pub mod model;
+pub mod movement;
 pub mod rng;
 pub mod store;
 pub mod values;

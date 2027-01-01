@@ -4,17 +4,16 @@
 //! that the request came from (`ip=`) and its country (`loc=`). The time for
 //! the whole request is the latency.
 
+use super::https;
 use super::model::RouteCheck;
-use super::upstream::{DialError, Dialer, Target};
+use super::upstream::Dialer;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// The longest time for a check.
 pub const BUDGET: Duration = Duration::from_secs(15);
 const TRACE_HOST: &str = "www.cloudflare.com";
 const TRACE_PATH: &str = "/cdn-cgi/trace";
-const MAX_TRACE_BYTES: usize = 64 * 1024;
 
 /// Check a route through its dialer. Never fails: a failure is a check with
 /// `ok: false` and a sentence.
@@ -62,44 +61,8 @@ struct Trace {
 
 async fn trace(dialer: &dyn Dialer) -> Result<Trace, String> {
   let started = Instant::now();
-  let target = Target::Domain(TRACE_HOST.to_string(), 443);
-  let stream = dialer
-    .dial(&target)
-    .await
-    .map_err(|e: DialError| e.message)?;
-  let tls = super::dial::tls_connector().map_err(|e| e.message)?;
-  let mut stream = tls
-    .connect(TRACE_HOST, stream)
-    .await
-    .map_err(|e| format!("The TLS handshake with {TRACE_HOST} through the route failed: {e}."))?;
-  let request = format!(
-    "GET {TRACE_PATH} HTTP/1.1\r\nHost: {TRACE_HOST}\r\nUser-Agent: EmuFleet\r\nAccept: text/plain\r\nConnection: close\r\n\r\n"
-  );
-  let failed =
-    |e: std::io::Error| format!("The request to {TRACE_HOST} through the route failed: {e}.");
-  stream.write_all(request.as_bytes()).await.map_err(failed)?;
-  let mut body = Vec::new();
-  let mut chunk = [0u8; 4096];
-  loop {
-    let read = stream.read(&mut chunk).await.map_err(failed)?;
-    if read == 0 || body.len() > MAX_TRACE_BYTES {
-      break;
-    }
-    body.extend_from_slice(&chunk[..read]);
-  }
+  let text = https::get(dialer, TRACE_HOST, TRACE_PATH).await?;
   let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-  let text = String::from_utf8_lossy(&body);
-  let status = text
-    .lines()
-    .next()
-    .and_then(|line| line.split_whitespace().nth(1))
-    .and_then(|code| code.parse::<u16>().ok());
-  if status != Some(200) {
-    return Err(format!(
-      "{TRACE_HOST} answered through the route with HTTP {}.",
-      status.map_or_else(|| "nothing".to_string(), |s| s.to_string())
-    ));
-  }
   let mut found = parse_trace(&text);
   found.latency_ms = latency_ms;
   Ok(found)
@@ -124,7 +87,7 @@ fn parse_trace(text: &str) -> Trace {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::egress::upstream::{DialErrorKind, DialFuture};
+  use crate::egress::upstream::{DialError, DialErrorKind, DialFuture, Target};
 
   #[test]
   fn the_trace_gives_the_exit_address_and_country() {

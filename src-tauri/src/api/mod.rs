@@ -30,6 +30,7 @@ pub mod mcp;
 #[cfg(test)]
 mod reference;
 pub mod rest;
+mod phones;
 mod routes;
 pub mod server;
 pub mod standby;

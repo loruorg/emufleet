@@ -10,9 +10,12 @@ use super::library::{Entry, Found, Library, Package};
 use super::live::Table;
 use super::model::{App, AppState, Failure, Options, Plan};
 use super::picture::png_data_url;
+use super::phone;
 use super::prepare::Preparer;
 use super::program::{self, Programs};
 use super::setup::Job;
+use crate::phones::Phones;
+use crate::phones::movement::Walks;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -25,6 +28,11 @@ const WRITE_LIMIT: Duration = Duration::from_secs(2);
 pub struct Engine {
   pub(super) folders: Folders,
   pub(super) library: Arc<Library>,
+  pub(super) phones: Arc<Phones>,
+  /// The phones that move.
+  pub(super) walks: Walks,
+  /// Held while an open app gets what is new on its phone.
+  pub(super) bringing: tokio::sync::Mutex<()>,
   pub(super) programs: Programs,
   pub(super) live: Table,
   pub(super) setup: Job,
@@ -85,8 +93,13 @@ impl Engine {
     if library.is_lost() {
       adopt(&library, &folders);
     }
+    let phones = Phones::open(folders.root());
+    phone::settle(&library, &phones);
     Arc::new(Self {
       library,
+      phones: Arc::new(phones),
+      walks: Walks::default(),
+      bringing: tokio::sync::Mutex::default(),
       folders,
       programs,
       live: Table::default(),
@@ -133,11 +146,6 @@ impl Engine {
     self.host.get()
   }
 
-  /// What was wrong with the library when it was read.
-  pub fn warning(&self) -> Option<String> {
-    self.library.warning().map(str::to_string)
-  }
-
   // -------------------------------------------------------------------------
   // What the interface sees
   // -------------------------------------------------------------------------
@@ -148,6 +156,7 @@ impl Engine {
     let runs_with = self.live.runs_with(&entry.id);
     App {
       id: entry.id.clone(),
+      phone_id: entry.phone.clone(),
       name: found.name().to_string(),
       package: package.package.clone(),
       version: package.version.clone(),
@@ -156,8 +165,11 @@ impl Engine {
       added_at: entry.added_at,
       last_opened_at: entry.last_opened_at,
       needs_restart: state == AppState::Running
-        && runs_with
-          .is_some_and(|with| with.options != entry.options || with.build != package.build()),
+        && runs_with.is_some_and(|with| {
+          with.options != entry.options
+            || with.build != package.build()
+            || self.is_behind(entry, &with)
+        }),
       state,
       setting_up: self.is_setting_up(found),
       options: entry.options.clone(),
@@ -234,7 +246,7 @@ impl Engine {
   /// says so.
   pub async fn apps(self: &Arc<Self>) -> Result<Vec<App>, Failure> {
     if self.library.is_lost() && !self.knows_of_loss.swap(true, Ordering::SeqCst) {
-      let detail = self.warning().unwrap_or_default();
+      let detail = self.library.warning().unwrap_or_default();
       return Err(
         Failure::other(
           "The list of apps was damaged. EmuFleet has made a new one from the apps on the disk. \
@@ -390,6 +402,7 @@ impl Engine {
   pub fn shut_down(&self) {
     self.quitting.store(true, Ordering::SeqCst);
     self.preparer.stop();
+    self.end_walks();
     let Some(driver) = lock(&self.driver).take() else {
       self.write_last();
       return;
@@ -466,7 +479,7 @@ fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> 
   }
   let copies = ids.into_iter().enumerate().map(|(index, id)| Entry {
     name: (index > 0).then(|| format!("{} {}", facts.label, index + 1)),
-    ..Entry::new(id, Options::default())
+    ..Entry::new(id, "", Options::default())
   });
   Ok(Package {
     copies: copies.collect(),

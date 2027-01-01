@@ -143,7 +143,7 @@ static ALL: LazyLock<Vec<Model>> = LazyLock::new(|| {
 include!("catalog/index.rs");
 
 impl Model {
-  /// In the order of a picker.
+  #[cfg(test)]
   pub fn all() -> &'static [Self] {
     &ALL
   }
@@ -210,5 +210,6 @@ impl Model {
   }
 }
 
-/// The model of a phone that nobody chose.
-const FIRST: &str = "google-pixel-8";
+/// The model of a phone that nobody chose. Its processor also runs apps that
+/// were made for 32 bits, which the newest ones do not.
+const FIRST: &str = "google-pixel-6";

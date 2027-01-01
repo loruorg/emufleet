@@ -3,6 +3,7 @@
 
 use sha2::{Digest, Sha256};
 
+#[derive(Debug)]
 pub struct Rng {
   state: u64,
 }

@@ -29,11 +29,9 @@
 
 use super::{
   Coordinate, GeoError, GeoErrorKind, distance_metres, initial_bearing_degrees, interpolate,
-  mps_to_knots,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
 /// The sampling grid, in seconds of route time. One second, because that is
 /// what Android asks its GNSS HAL for.
@@ -136,22 +134,6 @@ pub struct Route {
   pub warnings: Vec<String>,
 }
 
-/// The bounding box of a route, for a map that wants to frame it.
-///
-/// Naive minima and maxima. A route that crosses the ±180° meridian therefore
-/// reports a box spanning almost the whole planet — correct as an extent, wrong
-/// as a frame. Callers that care must split such a route themselves; playback
-/// does not care, because [`interpolate`] works on the great circle and never
-/// consults this.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Bounds {
-  pub north: f64,
-  pub south: f64,
-  pub east: f64,
-  pub west: f64,
-}
-
 impl Route {
   /// Reject a route that cannot be played, naming the reason.
   pub fn validate(&self) -> Result<(), GeoError> {
@@ -189,24 +171,6 @@ impl Route {
     Ok(())
   }
 
-  /// The bounding box, or `None` for an empty route.
-  pub fn bounds(&self) -> Option<Bounds> {
-    let first = self.points.first()?;
-    let mut bounds = Bounds {
-      north: first.latitude,
-      south: first.latitude,
-      east: first.longitude,
-      west: first.longitude,
-    };
-    for point in &self.points {
-      bounds.north = bounds.north.max(point.latitude);
-      bounds.south = bounds.south.min(point.latitude);
-      bounds.east = bounds.east.max(point.longitude);
-      bounds.west = bounds.west.min(point.longitude);
-    }
-    Some(bounds)
-  }
-
   /// True when every point carries a timestamp and they never run backwards, so
   /// the document's own timing can be used instead of an assumed speed.
   pub fn is_timed(&self) -> bool {
@@ -234,14 +198,8 @@ impl Route {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackOptions {
-  /// Wall-clock multiplier. 1.0 is real time. See [`MIN_SPEED_MULTIPLIER`].
-  pub speed_multiplier: f64,
-  /// Start again from the first sample instead of finishing.
-  pub looping: bool,
   /// Ground speed for legs with no usable timestamps, in metres per second.
   pub default_speed_mps: f64,
-  /// Satellite count reported with every fix, 1–12.
-  pub satellites: u8,
   /// Use the document's own timestamps when it has a complete, non-decreasing
   /// set. Turning this off replays a timed track at `default_speed_mps`, which
   /// is what you want for a track recorded on foot that you now want to drive.
@@ -251,10 +209,7 @@ pub struct PlaybackOptions {
 impl Default for PlaybackOptions {
   fn default() -> Self {
     Self {
-      speed_multiplier: 1.0,
-      looping: false,
       default_speed_mps: DEFAULT_SPEED_MPS,
-      satellites: super::DEFAULT_SATELLITES,
       use_document_time: true,
     }
   }
@@ -262,17 +217,6 @@ impl Default for PlaybackOptions {
 
 impl PlaybackOptions {
   pub fn validate(&self) -> Result<(), GeoError> {
-    if !self.speed_multiplier.is_finite()
-      || !(MIN_SPEED_MULTIPLIER..=MAX_SPEED_MULTIPLIER).contains(&self.speed_multiplier)
-    {
-      return Err(GeoError::new(
-        GeoErrorKind::InvalidOptions,
-        format!(
-          "the playback speed must be between {MIN_SPEED_MULTIPLIER}x and {MAX_SPEED_MULTIPLIER}x; {}x was asked for",
-          self.speed_multiplier
-        ),
-      ));
-    }
     if !self.default_speed_mps.is_finite() || !(0.1..=1000.0).contains(&self.default_speed_mps) {
       return Err(GeoError::new(
         GeoErrorKind::InvalidOptions,
@@ -282,32 +226,8 @@ impl PlaybackOptions {
         ),
       ));
     }
-    if !(1..=12).contains(&self.satellites) {
-      return Err(GeoError::new(
-        GeoErrorKind::InvalidOptions,
-        format!(
-          "a phone tracks 1 to 12 satellites; {} was asked for",
-          self.satellites
-        ),
-      ));
-    }
     Ok(())
   }
-}
-
-/// How long one sample lasts in wall time, at a given multiplier.
-///
-/// One function rather than one on [`PlaybackOptions`] and another on the live
-/// control, because they must never be able to drift apart: the options set the
-/// initial value and `set_speed` changes it afterwards, and both have to
-/// produce the same interval for the same number.
-pub fn tick_for(multiplier: f64) -> Duration {
-  let multiplier = if multiplier.is_finite() {
-    multiplier.clamp(MIN_SPEED_MULTIPLIER, MAX_SPEED_MULTIPLIER)
-  } else {
-    1.0
-  };
-  Duration::from_secs_f64(SAMPLE_INTERVAL_SECONDS / multiplier)
 }
 
 /// One position on the one-second grid.
@@ -323,8 +243,6 @@ pub struct RouteSample {
   /// Heading in degrees clockwise from true north.
   pub bearing_degrees: f64,
   pub speed_mps: f64,
-  /// The same speed in knots.
-  pub speed_knots: f64,
 }
 
 /// A planned route: the sample grid plus what it adds up to.
@@ -387,7 +305,6 @@ pub fn plan(route: &Route, options: &PlaybackOptions) -> Result<Plan, GeoError> 
         altitude: point.altitude,
         bearing_degrees: 0.0,
         speed_mps: 0.0,
-        speed_knots: 0.0,
       }],
       total_seconds: 0.0,
       distance_metres: 0.0,
@@ -410,7 +327,6 @@ pub fn plan(route: &Route, options: &PlaybackOptions) -> Result<Plan, GeoError> 
         altitude: point.altitude,
         bearing_degrees: legs.first().map_or(0.0, |leg| leg.bearing),
         speed_mps: 0.0,
-        speed_knots: 0.0,
       }],
       total_seconds: 0.0,
       distance_metres,
@@ -558,7 +474,6 @@ fn sample_at(leg: &Leg, offset: f64) -> RouteSample {
     altitude: position.altitude,
     bearing_degrees,
     speed_mps,
-    speed_knots: mps_to_knots(speed_mps),
   }
 }
 
@@ -700,7 +615,6 @@ mod tests {
     for sample in plan.samples.iter().take(50) {
       close(sample.bearing_degrees, 0.0, 1e-6);
       close(sample.speed_mps, 10.0, 1e-9);
-      close(sample.speed_knots, 19.438_444_924_4, 1e-6);
     }
   }
 
@@ -754,7 +668,6 @@ mod tests {
     let options = PlaybackOptions {
       use_document_time: false,
       default_speed_mps: 10.0,
-      ..PlaybackOptions::default()
     };
     let plan = plan(&route, &options).expect("plan");
     assert!(!plan.timed);
@@ -888,93 +801,12 @@ mod tests {
     );
   }
 
-  #[test]
-  fn bounds_cover_every_point() {
-    let route = route_of(vec![point(1.0, 2.0), point(-3.0, 4.0), point(5.0, -6.0)]);
-    let bounds = route.bounds().expect("bounds");
-    assert_eq!(bounds.north, 5.0);
-    assert_eq!(bounds.south, -3.0);
-    assert_eq!(bounds.east, 4.0);
-    assert_eq!(bounds.west, -6.0);
-  }
-
   // -- options --------------------------------------------------------------
-
-  #[test]
-  fn the_speed_multiplier_is_held_inside_its_range() {
-    for bad in [0.0, 0.05, 10.1, 1000.0, f64::NAN, f64::INFINITY] {
-      let options = PlaybackOptions {
-        speed_multiplier: bad,
-        ..PlaybackOptions::default()
-      };
-      let error = options.validate().expect_err("out of range");
-      assert_eq!(error.kind, GeoErrorKind::InvalidOptions);
-      assert!(
-        error.message.contains("playback speed"),
-        "{}",
-        error.message
-      );
-    }
-    for good in [MIN_SPEED_MULTIPLIER, 1.0, MAX_SPEED_MULTIPLIER] {
-      assert!(
-        PlaybackOptions {
-          speed_multiplier: good,
-          ..PlaybackOptions::default()
-        }
-        .validate()
-        .is_ok()
-      );
-    }
-  }
-
-  #[test]
-  fn the_satellite_count_has_a_range() {
-    for bad in [0u8, 13, 255] {
-      assert!(
-        PlaybackOptions {
-          satellites: bad,
-          ..PlaybackOptions::default()
-        }
-        .validate()
-        .is_err()
-      );
-    }
-  }
-
-  #[test]
-  fn the_tick_is_one_second_divided_by_the_multiplier() {
-    assert_eq!(tick_for(1.0), Duration::from_secs(1));
-    assert_eq!(tick_for(4.0), Duration::from_millis(250));
-    assert_eq!(tick_for(0.5), Duration::from_secs(2));
-    // Out of range or not a number falls back to a real interval rather than
-    // to zero, which would be a busy loop.
-    assert_eq!(tick_for(f64::NAN), Duration::from_secs(1));
-    assert_eq!(tick_for(0.0), Duration::from_secs(10));
-    assert_eq!(tick_for(1000.0), Duration::from_millis(100));
-  }
 
   #[test]
   fn duration_formatting_reads_like_a_duration() {
     assert_eq!(format_duration(5.0), "5s");
     assert_eq!(format_duration(65.0), "1m 05s");
     assert_eq!(format_duration(3852.0), "1h 04m 12s");
-  }
-
-  #[test]
-  fn playback_options_round_trip_through_the_wire_names() {
-    let options = PlaybackOptions {
-      speed_multiplier: 2.5,
-      looping: true,
-      default_speed_mps: 8.0,
-      satellites: 7,
-      use_document_time: false,
-    };
-    let json = serde_json::to_string(&options).expect("serialize");
-    assert_eq!(
-      json,
-      "{\"speedMultiplier\":2.5,\"looping\":true,\"defaultSpeedMps\":8.0,\"satellites\":7,\"useDocumentTime\":false}"
-    );
-    let back: PlaybackOptions = serde_json::from_str(&json).expect("deserialize");
-    assert_eq!(back, options);
   }
 }

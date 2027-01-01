@@ -1,4 +1,4 @@
-//! Add an app, give it a second entry, and remove an entry.
+//! Add an app to a phone, and remove it.
 
 use super::apk::{self, Facts, file_name};
 use super::calls;
@@ -6,21 +6,27 @@ use super::engine::{Engine, blocking};
 use super::files::{Build, are_all_among, new_entry_id};
 use super::host::Change;
 use super::library::{Entry, Package};
-use super::model::{Added, App, AppState, Failure, FailureKind, Options, Outcome};
+use super::model::{Added, AppState, Failure, FailureKind, Options, Outcome};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::MutexGuard;
 
 impl Engine {
-  /// Add an app from its files. A newer version, or another build of the same
-  /// one, updates every entry.
+  /// Add an app from its files to a phone, or to the one that was used last. A
+  /// newer version, or another build of the same one, updates every entry: all
+  /// phones have the same version.
   ///
   /// With `set_up`, a person added it where Google's license shows: what the
   /// app needs comes at once, and its first start is prepared.
-  pub async fn add(self: &Arc<Self>, paths: Vec<PathBuf>, set_up: bool) -> Result<Added, Failure> {
+  pub async fn add(
+    self: &Arc<Self>,
+    paths: Vec<PathBuf>,
+    set_up: bool,
+    phone: Option<String>,
+  ) -> Result<Added, Failure> {
     // The caller can go away. A copy that has begun is finished.
     let engine = self.clone();
-    tauri::async_runtime::spawn(async move { engine.take_in(paths, set_up).await })
+    tauri::async_runtime::spawn(async move { engine.take_in(paths, set_up, phone.as_deref()).await })
       .await
       .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
   }
@@ -29,6 +35,7 @@ impl Engine {
     self: &Arc<Self>,
     files: Vec<PathBuf>,
     set_up: bool,
+    phone: Option<&str>,
   ) -> Result<Added, Failure> {
     if files.is_empty() {
       return Err(Failure::not_found("Choose an Android app."));
@@ -41,8 +48,16 @@ impl Engine {
     }
     // Before the lock: a file that takes long to read holds nobody up.
     let facts = self.facts(&files).await?;
+    let phone = match phone {
+      Some(phone) => phone.to_string(),
+      None => self.usual_phone()?,
+    };
+    let abis = facts.abis.as_deref().unwrap_or_default();
+    self.check_processor(&facts.label, abis, &phone)?;
     let adding = self.adding.lock().await;
     let known = self.library.package(&facts.package);
+    let is_new = self.library.on_phone(&facts.package, &phone).is_none();
+    let entry = Entry::new(new_entry_id(), &phone, Options::default());
     if let Some(known) = &known {
       if facts.version_code < known.version_code {
         return Err(Failure::other(format!(
@@ -54,7 +69,15 @@ impl Engine {
         if set_up {
           self.want(known).await?;
         }
-        return self.added(&facts.package, Outcome::Exists);
+        if !is_new {
+          return self.added(&facts.package, &phone, Outcome::Exists);
+        }
+        let package = facts.package.clone();
+        self
+          .save(move |library| library.put_on(&package, &entry))
+          .await?;
+        self.tell_all(&facts.package);
+        return self.added(&facts.package, &phone, Outcome::Added);
       }
       self.check_maker(known, &facts).await?;
     }
@@ -64,7 +87,6 @@ impl Engine {
       let (folders, package) = (self.folders.clone(), package.clone());
       blocking(move || folders.store(&package, version_code, &files)).await??
     };
-    let is_new = known.is_none();
     let next = Package {
       package: facts.package,
       label: facts.label,
@@ -78,7 +100,7 @@ impl Engine {
       waits_for_open: !set_up,
       needs_browser: false,
       copies: if is_new {
-        vec![Entry::new(new_entry_id(), Options::default())]
+        vec![entry]
       } else {
         Vec::new()
       },
@@ -116,6 +138,7 @@ impl Engine {
     }
     self.added(
       &package,
+      &phone,
       if is_new {
         Outcome::Added
       } else {
@@ -144,14 +167,13 @@ impl Engine {
     tauri::async_runtime::spawn(async move { engine.prepare_once(&package).await });
   }
 
-  fn added(&self, package: &str, outcome: Outcome) -> Result<Added, Failure> {
-    let first = self
+  fn added(&self, package: &str, phone: &str, outcome: Outcome) -> Result<Added, Failure> {
+    let entry = self
       .library
-      .package(package)
-      .and_then(|package| package.copies.into_iter().next())
+      .on_phone(package, phone)
       .ok_or_else(Failure::unknown_app)?;
     Ok(Added {
-      app: self.app(&first.id)?,
+      app: self.app(&entry.id)?,
       outcome,
     })
   }
@@ -342,16 +364,6 @@ impl Engine {
         log::warn!("bareapk keeps what it made of {package}: {error}");
       }
     }
-  }
-
-  /// A second entry of the same app, with data of its own.
-  pub async fn duplicate(&self, id: &str) -> Result<App, Failure> {
-    let id = id.to_string();
-    let found = self
-      .save(move |library| library.duplicate(&id, new_entry_id()))
-      .await?;
-    self.tell(&found.entry.id);
-    Ok(self.view(&found))
   }
 
   /// Close an app and delete its data. The app goes with its last entry.
