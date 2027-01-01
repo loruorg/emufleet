@@ -1,6 +1,8 @@
 [files]
 extend-exclude = [
   "pnpm-lock.yaml",
+  # Names of cities, and shapes as base64.
+  "src/components/phones/map/data/",
 ]
 
 [default]

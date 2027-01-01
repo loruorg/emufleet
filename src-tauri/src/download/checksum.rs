@@ -50,7 +50,7 @@ mod tests {
     let path = folder.path().join("a");
     std::fs::write(&path, "abc").expect("write");
     verify(path.clone(), ABC.into()).await.expect("the same");
-    std::fs::write(&path, "abd").expect("write");
+    std::fs::write(&path, "xyz").expect("write");
     let error = verify(path, ABC.into()).await.expect_err("another");
     assert!(error.contains("mismatch"), "{error}");
   }

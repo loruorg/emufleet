@@ -1,0 +1,229 @@
+/* ---------------------------------------------------------------------------
+ * Phones: the drawn fronts, the map, and the battery that is its own slider
+ *
+ * A front is a slab with black glass in both themes. The only color on it is
+ * in the icons of its apps.
+ * ------------------------------------------------------------------------- */
+
+:root {
+  --phone-body: var(--paper-muted);
+  --phone-frame: var(--paper-ink);
+  --phone-glass: var(--black);
+  --phone-camera: var(--night-track);
+
+  --map-sea: var(--raised);
+  --map-land: var(--panel);
+  --map-town: var(--track);
+  --map-text: var(--ink);
+  --map-mark: var(--ink);
+  --map-active: var(--raised);
+}
+
+.dark {
+  --phone-body: var(--night-muted);
+  --phone-frame: var(--night-track);
+  --phone-glass: var(--black);
+  --phone-camera: var(--night-track);
+
+  --map-sea: var(--panel);
+  --map-land: var(--raised);
+  --map-town: var(--track);
+  --map-text: var(--ink);
+  --map-mark: var(--ink);
+  --map-active: var(--track);
+}
+
+.phone-letter {
+  background: var(--night-track);
+  color: var(--night-ink);
+}
+
+/* ---- The grid of phones --------------------------------------------------- */
+
+.phone-grid {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+}
+
+.phone-tile {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.5rem 0.5rem 0.75rem;
+  border-radius: var(--radius-lg);
+  text-align: center;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.phone-tile .phone-front {
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.head-phone .phone-front {
+  transition: transform var(--dur-feedback) var(--ease-out);
+}
+
+.phone-tile:active .phone-front {
+  transform: scale(0.96);
+}
+
+.head-phone {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.head-phone:hover {
+  background: var(--panel);
+}
+
+.head-phone:active .phone-front {
+  transform: scale(0.94);
+}
+
+/* A row with a front in it is taller, and its front needs more than an icon. */
+.model-row {
+  min-height: 4rem;
+}
+
+.model-row > span:first-child {
+  width: 2.5rem;
+  height: 3rem;
+}
+
+.app-row > span:first-child {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* A row with a second button at its end is one surface under the pointer. */
+.split-row {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.split-row:has(.group-row:hover) {
+  background: var(--hover);
+}
+
+.maker-row {
+  scrollbar-width: none;
+}
+
+.maker-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- The map -------------------------------------------------------------- */
+
+.place-map {
+  height: clamp(15rem, 46vh, 26rem);
+  border-radius: var(--radius-card);
+  background: var(--map-sea);
+}
+
+/* A new place: the pin comes down on it. */
+.map-pin {
+  transform-origin: 50% 100%;
+  animation: map-pin 320ms var(--ease-out);
+}
+
+@keyframes map-pin {
+  from {
+    transform: translate3d(0, -0.875rem, 0);
+  }
+}
+
+.map-scale {
+  padding-bottom: 0.1875rem;
+  border-bottom: 2px solid var(--ink);
+  line-height: 0.75rem;
+}
+
+/* ---- The battery ---------------------------------------------------------- */
+
+.battery-cell {
+  border-radius: var(--radius-card);
+}
+
+/* The fill is a plane that moves, so no frame measures a width. */
+.battery-fill {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc((var(--level) - 1) * 100%), 0, 0);
+}
+
+.battery-text {
+  color: var(--ink);
+}
+
+.battery-text[data-half="full"] {
+  color: var(--ground);
+  clip-path: inset(0 calc((1 - var(--level)) * 100%) 0 0);
+}
+
+.battery-range {
+  appearance: none;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.battery-range::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.battery-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 2px;
+  height: 7rem;
+  opacity: 0;
+}
+
+.battery-range::-moz-range-thumb {
+  width: 2px;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+}
+
+.battery-cell:has(.battery-range:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.battery-range:focus-visible {
+  outline: none;
+}
+
+/* ---- A field that is the value of its row --------------------------------- */
+
+.text-value {
+  transition: background-color var(--dur-feedback) var(--ease-out);
+}
+
+.text-value:hover,
+.text-value:focus {
+  background: var(--raised);
+}
+
+/* ---- Reduced motion ------------------------------------------------------- */
+
+html[data-motion="reduced"] .map-pin {
+  animation: none;
+}
+
+html[data-motion="reduced"] :is(.phone-tile, .head-phone) .phone-front {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] .map-pin {
+    animation: none;
+  }
+
+  html[data-motion="system"] :is(.phone-tile, .head-phone) .phone-front {
+    transition: none;
+  }
+}

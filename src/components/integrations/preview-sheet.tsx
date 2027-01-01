@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmSheet } from "@/components/connect/confirm-sheet";
 import { PathText } from "@/components/settings/primitives";
 import { Sweep } from "@/components/ui/states";
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 import {
   type IntegrationAction,
   type IntegrationPreview,

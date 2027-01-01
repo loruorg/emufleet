@@ -30,6 +30,7 @@ import {
   VolumeDown,
   VolumeUp,
 } from "./phone";
+import { Globe, PhonesMark } from "./phones";
 import { Battery, Fold, Location, Network, Sensors } from "./simulation";
 
 export { Clone, Disk, Fleet, Image, Package, Snapshot } from "./devices";
@@ -78,6 +79,7 @@ export {
   VolumeDown,
   VolumeUp,
 } from "./phone";
+export { Globe, PhonesMark } from "./phones";
 export { Battery, Fold, Location, Network, Sensors } from "./simulation";
 
 export const ICONS = {
@@ -87,6 +89,8 @@ export const ICONS = {
   restart: Restart,
   apps: Apps,
   fleet: Fleet,
+  phones: PhonesMark,
+  globe: Globe,
   clone: Clone,
   snapshot: Snapshot,
   disk: Disk,

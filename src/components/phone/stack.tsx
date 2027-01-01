@@ -222,15 +222,7 @@ export function TabStack({ tab, active }: { tab: TabId; active: boolean }) {
       key: "root",
       depth: 0,
       leaving: false,
-      node: root ? (
-        root.screen ? (
-          root.render()
-        ) : (
-          <Screen title={root.label}>{root.render()}</Screen>
-        )
-      ) : (
-        <p className="text-muted p-6 text-sm">{t("shell.canvas.empty")}</p>
-      ),
+      node: root?.render(),
     },
     ...stack.map((route, index) => ({
       key: route.key,
@@ -268,7 +260,7 @@ export function TabStack({ tab, active }: { tab: TabId; active: boolean }) {
             inert={!isTop}
           >
             <LayerContext.Provider value={{ depth: layer.depth }}>
-              <SurfaceBoundary label={root?.label ?? tab}>
+              <SurfaceBoundary label={t(`phone.tabs.${tab}`)}>
                 {layer.node}
               </SurfaceBoundary>
             </LayerContext.Provider>

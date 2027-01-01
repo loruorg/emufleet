@@ -24,7 +24,6 @@ import {
 import { RouteRow } from "@/components/routes/row";
 import {
   checkAll,
-  devicesOn,
   reloadLibrary,
   runOver,
   stopCheckAll,
@@ -380,7 +379,6 @@ export function RouteListScreen({ kind }: { kind: Kind }) {
               <RouteRow
                 key={route.id}
                 route={route}
-                devices={devicesOn(library, route.id).length}
                 checking={egress.checking.has(route.id)}
                 queued={egress.queued.has(route.id)}
                 checkError={egress.checkErrors[route.id] ?? null}

@@ -5,13 +5,11 @@ import { useTranslation } from "react-i18next";
 
 import { useApi } from "@/components/connect/use-api";
 import { Copy } from "@/components/icons";
-import { RowPicker } from "@/components/inspector/kit";
 import {
+  APP_PLACEHOLDER,
   canTry,
-  DEVICE_PLACEHOLDER,
   EXAMPLES,
   type Example,
-  examplePath,
   LANGUAGE_LABELS,
   LANGUAGES,
   type Language,
@@ -19,9 +17,16 @@ import {
 } from "@/components/integrations/snippets";
 import { Group, Pill, Row, Screen } from "@/components/phone/screen";
 import { CopyButton } from "@/components/settings/primitives";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Failure } from "@/components/ui/states";
-import { useDevices } from "@/hooks/use-devices";
-import { messageOf } from "@/hooks/use-fleet";
+import { useCompatApps } from "@/hooks/use-compat";
+import { messageOf } from "@/lib/message";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import { API_DEFAULT_PORT } from "@/types/api";
 import {
@@ -39,21 +44,21 @@ import {
 export function ExamplesScreen() {
   const { t } = useTranslation();
   const api = useApi();
-  const devices = useDevices();
+  const apps = useCompatApps();
   const [language, setLanguage] = useState<Language>("curl");
   const [saving, setSaving] = useState(false);
 
   const port = api.status?.port ?? API_DEFAULT_PORT;
   const baseUrl = api.status?.url ?? `http://127.0.0.1:${port}`;
   const running = api.status?.running ?? false;
-  const device = devices[0]?.id ?? DEVICE_PLACEHOLDER;
+  const app = apps[0]?.name ?? APP_PLACEHOLDER;
   const openapiUrl = `${baseUrl}/v1/openapi.json`;
 
   const tokenFile = api.status?.token_path ?? "";
   const copy = async (example: Example, title: string) => {
     try {
       await navigator.clipboard.writeText(
-        snippet(language, example, { baseUrl, tokenFile, device }),
+        snippet(language, example, { baseUrl, tokenFile, app }),
       );
       showSuccessToast(t("integrations.examples.copied"));
     } catch (failure) {
@@ -80,8 +85,7 @@ export function ExamplesScreen() {
     <ExampleCard
       key={example.id}
       example={example}
-      shown={snippet(language, example, { baseUrl, tokenFile, device })}
-      device={device}
+      shown={snippet(language, example, { baseUrl, tokenFile, app })}
       running={running}
       onCopy={(title) => void copy(example, title)}
     />
@@ -94,15 +98,25 @@ export function ExamplesScreen() {
       toolbar={
         <div className="inset-group">
           <Row label={t("integrations.examples.language")}>
-            <RowPicker
-              label={t("integrations.examples.language")}
+            <Select
               value={language}
-              options={LANGUAGES.map((value) => ({
-                value,
-                label: LANGUAGE_LABELS[value],
-              }))}
-              onChange={setLanguage}
-            />
+              onValueChange={(next) => setLanguage(next as Language)}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={t("integrations.examples.language")}
+                className="bg-raised hover:bg-raised-hover w-auto rounded-full pl-3.5"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {LANGUAGES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {LANGUAGE_LABELS[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Row>
         </div>
       }
@@ -115,9 +129,9 @@ export function ExamplesScreen() {
       <Group
         title={t("integrations.examples.rest")}
         footer={
-          devices.length > 0
-            ? t("integrations.examples.deviceNote")
-            : t("integrations.examples.devicePlaceholder")
+          apps.length > 0
+            ? t("integrations.examples.appNote")
+            : t("integrations.examples.appPlaceholder")
         }
       >
         {EXAMPLES.filter((example) => example.group === "rest").map(card)}
@@ -168,13 +182,11 @@ export function ExamplesScreen() {
 function ExampleCard({
   example,
   shown,
-  device,
   running,
   onCopy,
 }: {
   example: Example;
   shown: string;
-  device: string;
   running: boolean;
   onCopy: (title: string) => void;
 }) {
@@ -183,7 +195,7 @@ function ExampleCard({
   const [trying, setTrying] = useState(false);
   const [result, setResult] = useState<IntegrationTried | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const path = examplePath(example, device);
+  const { path } = example;
 
   const run = async () => {
     setTrying(true);

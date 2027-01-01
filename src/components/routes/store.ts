@@ -2,17 +2,15 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 import {
   CORE_PROTOCOLS,
   type CoreProgress,
   type CoreStatus,
-  type DeviceRoute,
   EGRESS_CHANGED_EVENT,
   EGRESS_CORE_PROGRESS_EVENT,
-  EGRESS_DEVICE_EVENT,
   type EgressLibrary,
   type ImportPreview,
   type ImportResult,
@@ -28,7 +26,7 @@ import {
  * The routes library, shared by every screen that shows it.
  *
  * Each screen of a stack is its own layer, and the same proxy shows on the
- * Connect tab, on its detail screen and in a device's route picker at once.
+ * Connect tab and on its detail screen at once.
  * One module-scope store keeps them in step: one read of the library, one
  * set of event listeners, and one record of which checks are running.
  */
@@ -45,8 +43,6 @@ export interface EgressState {
   run: { total: number; done: number; ids: ReadonlySet<string> } | null;
   /** A check that could not run at all, by route id. */
   checkErrors: Readonly<Record<string, string>>;
-  /** The latest known route of each device, by device id. */
-  devices: Readonly<Record<string, DeviceRoute>>;
   core: CoreStatus | null;
   coreProgress: CoreProgress | null;
   coreInstalling: boolean;
@@ -62,7 +58,6 @@ let state: EgressState = {
   queued: EMPTY_SET,
   run: null,
   checkErrors: {},
-  devices: {},
   core: null,
   coreProgress: null,
   coreInstalling: false,
@@ -108,11 +103,7 @@ function start() {
   const subscriptions = [
     listen(EGRESS_CHANGED_EVENT, () => {
       void reloadLibrary();
-      void reloadKnownDevices();
       void reloadCore();
-    }),
-    listen<DeviceRoute>(EGRESS_DEVICE_EVENT, (event) => {
-      putDevice(event.payload);
     }),
     listen<CoreProgress>(EGRESS_CORE_PROGRESS_EVENT, (event) => {
       set({ coreProgress: event.payload });
@@ -137,9 +128,6 @@ export function reloadLibrary(): Promise<void> {
         library: {
           proxies: Array.isArray(library?.proxies) ? library.proxies : [],
           vpns: Array.isArray(library?.vpns) ? library.vpns : [],
-          assignments: Array.isArray(library?.assignments)
-            ? library.assignments
-            : [],
         },
         error: null,
       });
@@ -166,66 +154,6 @@ async function reloadCore() {
   }
 }
 
-function putDevice(route: DeviceRoute) {
-  set({ devices: { ...state.devices, [route.deviceId]: route } });
-}
-
-/** Read one device's route. */
-async function reloadDevice(deviceId: string): Promise<void> {
-  try {
-    const route = await invoke<DeviceRoute>("egress_device_route", {
-      deviceId,
-    });
-    putDevice(route);
-  } catch {
-    // A device the backend does not know yet has no route to show.
-  }
-}
-
-function reloadKnownDevices() {
-  return Promise.all(Object.keys(state.devices).map(reloadDevice));
-}
-
-/**
- * Keep one device's route current while a card for it is on screen.
- *
- * State changes arrive as events. The byte counters move without one, so a
- * visible card for an active route asks again every few seconds; a hidden
- * window asks nothing.
- */
-export function useDeviceRoute(deviceId: string | null): DeviceRoute | null {
-  return useDeviceRoutes(deviceId ? [deviceId] : [])[0] ?? null;
-}
-
-/** {@link useDeviceRoute} for several devices: the users of one route. */
-export function useDeviceRoutes(deviceIds: readonly string[]): DeviceRoute[] {
-  const egress = useEgress();
-  const key = deviceIds.join("\n");
-  const routes = deviceIds
-    .map((id) => egress.devices[id])
-    .filter((route): route is DeviceRoute => route !== undefined);
-  const live = routes
-    .filter((route) => route.state === "active")
-    .map((route) => route.deviceId)
-    .join("\n");
-  useEffect(() => {
-    for (const id of key.split("\n").filter(Boolean)) void reloadDevice(id);
-  }, [key]);
-  useEffect(() => {
-    const ids = live.split("\n").filter(Boolean);
-    if (ids.length === 0) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      for (const id of ids) void reloadDevice(id);
-    }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [live]);
-  return routes;
-}
-
-/** How often a visible card for an active route reads its byte counts. */
-export const POLL_MS = 2000;
-
 /* -------------------------------------------------------------------------
  * Derived reads
  * ---------------------------------------------------------------------- */
@@ -240,17 +168,6 @@ export function findRoute(
     library.vpns.find((entry) => entry.id === id) ??
     null
   );
-}
-
-/** Ids of the devices assigned to a route. */
-export function devicesOn(
-  library: EgressLibrary | null,
-  routeId: string,
-): string[] {
-  if (!library) return [];
-  return library.assignments
-    .filter((assignment) => assignment.routeId === routeId)
-    .map((assignment) => assignment.deviceId);
 }
 
 export function needsCore(protocol: ProxyProtocol): boolean {
@@ -396,19 +313,6 @@ export async function updateRoute(
 export async function deleteRoute(id: string): Promise<void> {
   await invoke("egress_delete", { id });
   await reloadLibrary();
-}
-
-export async function assignRoute(
-  deviceId: string,
-  routeId: string | null,
-): Promise<DeviceRoute> {
-  const route = await invoke<DeviceRoute>("egress_assign", {
-    deviceId,
-    routeId,
-  });
-  putDevice(route);
-  await reloadLibrary();
-  return route;
 }
 
 export function importPreview(

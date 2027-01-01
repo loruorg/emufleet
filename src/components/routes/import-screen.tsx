@@ -26,9 +26,9 @@ import {
   Segmented,
 } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
-import { messageOf } from "@/hooks/use-fleet";
 import { useFileDropClaim } from "@/lib/file-drop-claim";
 import { formatBytes } from "@/lib/format";
+import { messageOf } from "@/lib/message";
 import { showSuccessToast } from "@/lib/toast-utils";
 import { cn } from "@/lib/utils";
 import type { ImportItem, ImportPreview, ProxyProtocol } from "@/types/egress";

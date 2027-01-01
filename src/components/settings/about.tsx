@@ -44,7 +44,7 @@ const OWN_COPYRIGHT = [
 
 interface Notice {
   /** Key under `settings.about.uses`. */
-  id: "boringtun" | "smoltcp" | "shadowsocks" | "grpc" | "tonic" | "xray";
+  id: "boringtun" | "smoltcp" | "shadowsocks" | "xray";
   name: string;
   version: string | null;
   licence: string;
@@ -81,24 +81,6 @@ const NOTICES: readonly Notice[] = [
     copyright: "Copyright (c) 2017 Y. T. CHUNG",
     source: "github.com/shadowsocks/shadowsocks-rust",
     mit: true,
-  },
-  {
-    id: "grpc",
-    name: "Android Emulator gRPC service definition",
-    version: "36.2.12",
-    licence: "Apache-2.0",
-    copyright: "Copyright (C) 2018 The Android Open Source Project",
-    source: "android.googlesource.com/platform/external/qemu",
-    mit: false,
-  },
-  {
-    id: "tonic",
-    name: "tonic and prost",
-    version: "0.14",
-    licence: "MIT, Apache-2.0",
-    copyright: null,
-    source: "github.com/hyperium/tonic",
-    mit: false,
   },
   {
     id: "xray",

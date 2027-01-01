@@ -41,6 +41,9 @@ import {
 
 type Args = Record<string, unknown> | undefined;
 
+/** Every app, shared with the fake phones that they are on. */
+export const library = new Map<string, CompatApp>();
+
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const HOUR = 3_600_000;
@@ -49,7 +52,6 @@ const INSTALLED_BYTES = 230_000_000;
 const BROWSER_BYTES = 201_509_367;
 
 const OPTIONS: CompatOptions = {
-  target: { kind: "computer" },
   folder: null,
   theme: "system",
   sound: true,
@@ -114,7 +116,6 @@ const CRASH = failure("crashed", "The app stopped by itself.", {
 const FRESH: ReadonlySet<string> = new Set([
   "fresh",
   "downloading",
-  "fail-accel",
   "fail-disk",
   "fail-offline",
   "fail-download",
@@ -135,7 +136,10 @@ export function compatHandlers(
   const missing =
     has("setup") || has("downloading") || offline || diskFull || breaks;
 
-  const apps = new Map<string, CompatApp>();
+  const apps = library;
+  const phones = new Set(
+    (params.get("phones") ?? "").split(",").filter(Boolean),
+  );
   let serial = 0;
 
   const make = (
@@ -143,11 +147,12 @@ export function compatHandlers(
     pkg: string,
     icon: string | null,
     age: number,
+    phoneId = "phone-1",
   ): CompatApp => {
     serial += 1;
     return {
       id: `app-${serial}`,
-      phoneId: "phone-1",
+      phoneId,
       name,
       package: pkg,
       version: `${1 + (serial % 4)}.${serial % 10}.2`,
@@ -181,8 +186,24 @@ export function compatHandlers(
       apps.set(app.id, app);
     }
     const [notes, , , music, maps, , , reader] = [...apps.values()];
+    // Some apps are on the other phones too, with data of their own.
+    if (!phones.has("one"))
+      for (const [index, phoneId] of [
+        [0, "phone-2"],
+        [11, "phone-2"],
+        [8, "phone-2"],
+        [1, "phone-3"],
+      ] as const) {
+        const [name, art, pkg] = LIBRARY[index];
+        const app = make(name, pkg, await drawIcon(art), HOUR, phoneId);
+        apps.set(app.id, app);
+      }
+    if (phones.has("bare"))
+      for (const app of [...apps.values()])
+        if (app.phoneId === "phone-1") apps.delete(app.id);
     if (has("one")) {
-      for (const id of [...apps.keys()].slice(1)) apps.delete(id);
+      for (const app of [...apps.values()].slice(1))
+        if (app.phoneId === "phone-1") apps.delete(app.id);
     }
     if (has("many")) {
       for (let copy = 2; copy <= 10; copy += 1)
@@ -331,7 +352,6 @@ export function compatHandlers(
   const lacks = (
     [
       ["folder-missing", "folder_missing", "The folder is not there."],
-      ["device-missing", "device_missing", "The emulator is not there."],
       ["route-missing", "route_missing", "The proxy is not there."],
       [
         "browser-missing",
@@ -398,7 +418,16 @@ export function compatHandlers(
       if (/broken/i.test(file))
         throw failure("not_an_app", "This file is not an Android app.");
       const title = name.charAt(0).toUpperCase() + name.slice(1);
-      const old = [...apps.values()].find((app) => app.name === title);
+      const phoneId = String(args?.phoneId ?? "phone-1");
+      if (/intel/i.test(file))
+        throw failure(
+          "wrong_processor",
+          "It has code for Intel processors only, and a phone has one from Arm.",
+          { phoneIds: [] },
+        );
+      const old = [...apps.values()].find(
+        (app) => app.name === title && app.phoneId === phoneId,
+      );
       if (old) return { app: structuredClone(old), outcome: "exists" };
       const art = LIBRARY.find(([known]) => known === title)?.[1] ?? "chat";
       const app = make(
@@ -406,6 +435,7 @@ export function compatHandlers(
         `org.example.${name.toLowerCase()}`,
         await drawIcon(art),
         0,
+        phoneId,
       );
       app.settingUp = args?.setUp === true && !ready;
       apps.set(app.id, app);
@@ -425,12 +455,6 @@ export function compatHandlers(
       await sleep(1600 / backend.speed);
       if (app.state !== "starting")
         throw failure("cancelled", "The start was cancelled.");
-      if (app.options.target.kind === "device") {
-        app.state = "stopped";
-        app.lastOpenedAt = Date.now();
-        await send(app);
-        return null;
-      }
       if (refuses) {
         refuses = false;
         if (lacks) return stopped(app, failure(lacks[1], lacks[2]));
@@ -474,9 +498,29 @@ export function compatHandlers(
     },
     compat_duplicate: async (args) => {
       const app = find(args);
+      await sleep(500);
+      const wanted = args?.phoneId as string | null;
+      // Maps stands for an app that the second phone cannot run.
+      if (wanted === "phone-2" && app.name === "Maps")
+        throw failure(
+          "wrong_processor",
+          "It has code for 32-bit processors only, and this phone has none.",
+          { phoneIds: ["phone-3"] },
+        );
+      const phoneId =
+        wanted ??
+        (
+          (await backend.invoke("phone_create", {
+            modelId: "google-pixel-8",
+          })) as { id: string }
+        ).id;
+      const there = [...apps.values()].find(
+        (entry) => entry.package === app.package && entry.phoneId === phoneId,
+      );
+      if (there) return structuredClone(there);
       const copy: CompatApp = {
         ...structuredClone(app),
-        ...make(`${app.name} 2`, app.package, app.icon, 0),
+        ...make(app.name, app.package, app.icon, 0, phoneId),
       };
       apps.set(copy.id, copy);
       await send(copy);

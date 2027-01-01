@@ -1,7 +1,7 @@
 # Appium and adb
 
-An Android app that is open on this computer can be a device for `adb`, so
-Appium and Android Studio can use it.
+`adb`, Appium and Android Studio can connect to an app that is open in
+EmuFleet.
 
 ## Give an app an address
 

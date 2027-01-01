@@ -63,5 +63,5 @@ body:
     id: logs
     attributes:
       label: Logs or screenshots
-      description: The app log, or the device log from the device's menu.
+      description: The details of a failure in EmuFleet, or a picture of it.
       render: text

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, type PointerEvent, useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -13,6 +13,7 @@ import { useFolderTarget } from "@/components/compat/drop-store";
 import { Plus } from "@/components/icons";
 import { setupFraction } from "@/components/onboarding/apps-progress";
 import { StatusDot } from "@/components/phone/status-dot";
+import { useHold } from "@/components/phone/use-hold";
 import {
   clearLanded,
   useCompatIntent,
@@ -21,10 +22,6 @@ import {
 } from "@/hooks/use-compat";
 import type { CompatApp } from "@/types/compat";
 
-/** How long a finger rests on an icon before its sheet opens. */
-const HOLD_MS = 450;
-/** A finger that moves this far scrolls, it does not hold. */
-const HOLD_SLOP_PX = 8;
 /** The time of the landing in `compat.css`, with a little room. */
 const LAND_MS = 700;
 
@@ -40,44 +37,6 @@ export function useAppPhase(app: CompatApp): AppPhase {
   if (app.state === "running" || app.state === "closing") return app.state;
   if (app.settingUp) return "settingUp";
   return app.failure && app.failure.kind !== "cancelled" ? "failed" : "stopped";
-}
-
-/** Press and hold, without the tap that a release would make. */
-function useHold(onHold: () => void) {
-  const timer = useRef(0);
-  const from = useRef({ x: 0, y: 0 });
-  const held = useRef(false);
-
-  const stop = () => window.clearTimeout(timer.current);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  return {
-    onPointerDown: (event: PointerEvent) => {
-      held.current = false;
-      if (event.button !== 0) return;
-      from.current = { x: event.clientX, y: event.clientY };
-      stop();
-      timer.current = window.setTimeout(() => {
-        held.current = true;
-        onHold();
-      }, HOLD_MS);
-    },
-    onPointerMove: (event: PointerEvent) => {
-      const dx = event.clientX - from.current.x;
-      const dy = event.clientY - from.current.y;
-      if (Math.hypot(dx, dy) > HOLD_SLOP_PX) stop();
-    },
-    onPointerUp: stop,
-    onPointerLeave: stop,
-    onPointerCancel: stop,
-    /** True for the click that ends a hold. */
-    swallow: () => {
-      stop();
-      const was = held.current;
-      held.current = false;
-      return was;
-    },
-  };
 }
 
 /** How far the Android files are, around the icon of an app that waits. */

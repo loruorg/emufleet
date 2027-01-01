@@ -59,36 +59,6 @@ WireGuard is a registered trademark of Jason A. Donenfeld.
 - License: MIT OR Apache-2.0
 - Use: compiled into EmuFleet; decode WireGuard keys and proxy share links
 
-## notify and trash
-
-- Packages: [`notify` 9.0.1](https://github.com/notify-rs/notify), [`trash` 5.4.2](https://github.com/Byron/trash-rs)
-- Licenses: CC0-1.0 (`notify`), MIT (`trash`)
-- Use: compiled into EmuFleet; tell when a file changes in the folder of an
-  emulator, and move files to the system's trash
-
-## Android Emulator gRPC service definition
-
-- File: `emulator_controller.proto` from the Android Emulator 36.2.12
-  (build 14214601), part of the Android SDK
-- License: Apache-2.0
-- Copyright: 2018 The Android Open Source Project
-- Use: a subset is in `src-tauri/src/grpc/proto/`, with the Rust client code
-  made from it; EmuFleet uses it to read frames from and send touch input to
-  the emulator
-
-The file is changed: only the calls and messages that EmuFleet uses are kept.
-The complete
-[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) terms are on the
-Apache web site.
-
-## tonic and prost
-
-- Packages: [`tonic` 0.14](https://github.com/hyperium/tonic),
-  [`tonic-prost` 0.14](https://github.com/hyperium/tonic) and
-  [`prost` 0.14](https://github.com/tokio-rs/prost)
-- License: `tonic` and `tonic-prost` MIT, `prost` Apache-2.0
-- Use: compiled into EmuFleet; the gRPC client for the emulator
-
 ## Xray-core
 
 - Project: [Xray-core](https://github.com/XTLS/Xray-core)

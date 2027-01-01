@@ -19,15 +19,15 @@
       "body": "Drop an APK file here or choose one. It is set up at once.",
       "choose": "Choose an Android app",
       "noFile": "No APK file? There are free apps on",
-      "emulator": "New emulator",
-      "emulatorBody": "A whole Android phone or tablet",
       "exists": "{{name}} is already here",
       "updated": "{{name}} is updated",
       "refused_one": "{{name}} is not an Android app",
       "refused_other": "{{count}} files are not Android apps",
       "unread": "The files could not be read",
       "noDialog": "The file dialog did not open",
-      "linkFailed": "The browser did not open"
+      "linkFailed": "The browser did not open",
+      "bodyPhone": "Drop an APK file here or choose one. It goes to {{name}}.",
+      "phoneBody": "A Pixel, Galaxy, Xiaomi or another model"
     },
     "first": {
       "size": "The first app also gets the Android files from Google, {{size}}, once.",
@@ -48,10 +48,10 @@
       "label": "What to do with this app",
       "open": "Open",
       "close": "Close",
-      "copy": "Make a copy",
       "rename": "Rename",
       "details": "Details",
-      "remove": "Remove"
+      "remove": "Remove",
+      "put": "Put on another phone"
     },
     "rename": {
       "title": "Rename",
@@ -67,10 +67,8 @@
       "action": "Remove",
       "failed": "{{name}} was not removed"
     },
-    "copy": {
-      "failed": "{{name}} was not copied"
-    },
     "options": {
+      "phone": "On this phone",
       "theme": "Theme",
       "themes": {
         "system": "System",
@@ -80,15 +78,8 @@
       "sound": "Sound",
       "notifications": "Notifications",
       "microphone": "Microphone",
-      "internet": "Internet",
       "adb": "Appium and adb",
       "copyAdb": "Copy the command",
-      "on": "On",
-      "off": "Off",
-      "goneRoute": "Removed proxy or VPN",
-      "target": "Opens in",
-      "computer": "This computer",
-      "goneDevice": "Removed emulator",
       "waits": "Applies when you open it again",
       "reopen": "Reopen",
       "failed": "{{name}} was not changed"
@@ -109,51 +100,54 @@
     "problem": {
       "setup_needed": "{{name}} needs the Android files first",
       "missing_abi": "{{name}} needs another download",
-      "unsupported": "{{name}} needs a whole Android phone",
+      "unsupported": "{{name}} cannot run here",
       "crashed": "{{name}} stopped by itself",
       "network": "{{name}} has no connection",
       "disk_space": "There is not enough space on this disk",
       "not_found": "The files of {{name}} are gone",
       "folder_missing": "The folder of {{name}} is not there",
-      "device_missing": "The emulator of {{name}} is not there any more",
-      "route_missing": "The proxy or VPN of {{name}} does not work",
+      "route_missing": "The proxy or VPN of its phone does not work",
       "browser_missing": "{{name}} needs a browser",
       "note": {
         "setup_needed": "It needs the Android files first",
         "missing_abi": "It needs another download",
-        "unsupported": "It needs a whole Android phone",
+        "unsupported": "It cannot run here",
         "crashed": "It stopped by itself",
         "network": "It has no connection",
         "disk_space": "There is not enough space on this disk",
         "not_found": "Its files are gone",
         "folder_missing": "Its folder is not there",
-        "device_missing": "Its emulator is not there any more",
-        "route_missing": "Its proxy or VPN does not work",
-        "browser_missing": "It needs a browser"
+        "route_missing": "The proxy or VPN of its phone does not work",
+        "browser_missing": "It needs a browser",
+        "wrong_processor": "It is not made for this phone"
       },
       "notOpened": "{{name}} did not open",
       "notAdded": "{{name}} was not added",
       "setup": "Set up",
       "download": "Download",
       "again": "Try again",
-      "emulator": "Open in an emulator",
-      "makeEmulator": "Make an emulator",
       "addAgain": "Add it again",
       "chooseFolder": "Choose a folder",
       "withoutFolder": "Open without a folder",
-      "here": "Open on this computer",
-      "chooseRoute": "Choose another one",
-      "direct": "Open without it",
-      "pick": "Which emulator?",
+      "chooseRoute": "Internet of this phone",
       "copy": "Copy details",
       "copied": "Copied",
-      "copyFailed": "The details were not copied"
+      "copyFailed": "The details were not copied",
+      "wrong_processor": "{{name}} is not made for this phone",
+      "putOn": "Put it on {{name}}",
+      "notFor": "{{name}} does not run on {{phone}}"
     },
     "commands": {
       "open": "Open {{name}}",
       "addKeywords": "apk android install new drop file",
       "closeAll": "Close all apps",
       "closeKeywords": "quit stop end every"
+    },
+    "put": {
+      "title": "Put {{name}} on",
+      "body": "It starts there without your data",
+      "fresh": "New phone like this one",
+      "failed": "{{name}} was not put there"
     }
   },
   "palette": {

@@ -15,7 +15,7 @@ import { useIntegrations } from "@/components/integrations/use-integrations";
 import { Group, Pill, Screen } from "@/components/phone/screen";
 import { PathText, Segmented } from "@/components/settings/primitives";
 import { Failure } from "@/components/ui/states";
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
 import { API_DEFAULT_PORT } from "@/types/api";
 import {

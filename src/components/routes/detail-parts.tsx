@@ -4,19 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Group, Pill, Row } from "@/components/phone/screen";
-import { StatusDot } from "@/components/phone/status-dot";
-import { CountedBytes } from "@/components/routes/counted-bytes";
 import { DeleteSheet } from "@/components/routes/delete-sheet";
 import { CheckGlyph } from "@/components/routes/marks";
 import { checkWhen } from "@/components/routes/model";
 import { LatencySparkline } from "@/components/routes/sparkline";
 import {
-  assignRoute,
   checkHistory,
   checkRoute,
-  devicesOn,
   onChecked,
-  useDeviceRoutes,
   useEgress,
 } from "@/components/routes/store";
 import {
@@ -26,16 +21,13 @@ import {
   Waiting,
 } from "@/components/settings/primitives";
 import { useShell } from "@/components/shell/shell-context";
-import { useDevices } from "@/hooks/use-devices";
-import { messageOf } from "@/hooks/use-fleet";
 import { NO_VALUE } from "@/lib/format";
-import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
-import { cn } from "@/lib/utils";
-import type { DeviceRoute, RouteCheck, RouteEntry } from "@/types/egress";
+import { messageOf } from "@/lib/message";
+import type { RouteCheck, RouteEntry } from "@/types/egress";
 
 /**
- * The parts a proxy and a VPN detail screen share: the path with its check,
- * the check history, the devices that use the route, and the way to delete it.
+ * The parts a proxy and a VPN detail screen share: the check, its history, and
+ * the way to delete the route.
  */
 
 /** "Germany" for "DE", in the interface language. */
@@ -48,72 +40,21 @@ function countryName(code: string | null): string | null {
   }
 }
 
-/** What the devices on a route do with it, the loudest state first. */
-type SharedState = "idle" | "pending" | "active" | "failed";
-
-function sharedState(users: string[], routes: DeviceRoute[]): SharedState {
-  if (users.length === 0) return "idle";
-  if (routes.some((route) => route.state === "failed")) return "failed";
-  if (routes.some((route) => route.state === "active")) return "active";
-  return "pending";
-}
-
-/** The devices on a route: a name, or "3 devices". */
-function useDeviceLabel(users: string[]): string | null {
-  const { t } = useTranslation();
-  const devices = useDevices();
-  if (users.length === 0) return null;
-  if (users.length === 1) {
-    return (
-      devices.find((device) => device.id === users[0])?.display_name ??
-      t("routes.usage.oneDevice")
-    );
-  }
-  return t("routes.row.devices", { count: users.length });
-}
-
 /**
- * One line that says what the devices on the route do with it, the button
- * that checks it, and what the last check found. The check is the screen's
- * main action.
+ * The button that checks the route, and what the last check found. The check
+ * is the screen's main action.
  */
 export function CheckPanel({ route }: { route: RouteEntry }) {
   const { t } = useTranslation();
   const egress = useEgress();
-  const users = devicesOn(egress.library, route.id);
-  const routes = useDeviceRoutes(users);
-  const label = useDeviceLabel(users);
-  const state = sharedState(users, routes);
   const check = route.lastCheck;
   const checking = egress.checking.has(route.id);
   const runError = egress.checkErrors[route.id] ?? null;
-  const up = routes.reduce((sum, item) => sum + item.bytesUp, 0);
-  const down = routes.reduce((sum, item) => sum + item.bytesDown, 0);
   const country = countryName(check?.country ?? null);
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 px-5 pb-6">
-        <p
-          className={cn(
-            "text-muted min-w-0 text-xs text-pretty",
-            state === "active" && "font-data",
-          )}
-          aria-live="polite"
-        >
-          {state === "active" ? (
-            <>
-              {label ? `${label} · ` : null}
-              {t("routes.detail.up")} <CountedBytes value={up} />
-              {` · ${t("routes.detail.down")} `}
-              <CountedBytes value={down} />
-            </>
-          ) : state === "idle" ? (
-            t("routes.detail.noTraffic")
-          ) : (
-            t(`routes.usage.state.${state}`, { device: label })
-          )}
-        </p>
+      <div className="flex justify-end px-5 pb-6">
         <Pill
           tone="solid"
           size="sm"
@@ -181,16 +122,6 @@ export function CheckPanel({ route }: { route: RouteEntry }) {
                   : `${Math.round(check.latencyMs)} ms`
               }
             />
-            <FactRow
-              label={t("routes.detail.dns")}
-              value={
-                check.dnsReachable === null
-                  ? NO_VALUE
-                  : check.dnsReachable
-                    ? t("routes.detail.dnsYes")
-                    : t("routes.detail.dnsNo")
-              }
-            />
           </>
         )}
       </Group>
@@ -247,94 +178,7 @@ export function HistoryGroup({ id }: { id: string }) {
   );
 }
 
-/** The devices that send their traffic through this route. */
-export function UsersGroup({
-  route,
-  kind,
-}: {
-  route: RouteEntry;
-  kind: "proxy" | "vpn";
-}) {
-  const { t } = useTranslation();
-  const { push } = useShell();
-  const devices = useDevices();
-  const egress = useEgress();
-  const users = devicesOn(egress.library, route.id);
-  const routes = useDeviceRoutes(users);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const direct = async (deviceId: string, name: string) => {
-    setBusy(deviceId);
-    try {
-      await assignRoute(deviceId, null);
-      showSuccessToast(t("routes.users.directDone", { name }));
-    } catch (failure) {
-      showErrorToast(t("routes.users.directFailed"), messageOf(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <Group
-      title={t("routes.users.title")}
-      footer={users.length === 0 ? undefined : t("routes.users.footer")}
-    >
-      {users.length === 0 ? (
-        <div className="px-4 py-3">
-          <Empty hint={t("routes.users.emptyHint")}>
-            {t(`routes.users.empty.${kind}`)}
-          </Empty>
-        </div>
-      ) : (
-        users.map((deviceId) => {
-          const device = devices.find((item) => item.id === deviceId);
-          const name = device?.display_name ?? deviceId;
-          const state = routes.find((item) => item.deviceId === deviceId);
-          return (
-            <div
-              key={deviceId}
-              className="group-row flex min-h-12 items-center gap-1 pr-2"
-            >
-              <button
-                type="button"
-                data-pressable
-                onClick={() => device && push("device", { id: deviceId })}
-                disabled={!device}
-                className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left"
-              >
-                <span className="text-ink grid size-7 shrink-0 place-items-center">
-                  <StatusDot status={device?.status ?? "stopped"} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="text-ink block truncate text-base leading-5">
-                    {name}
-                  </span>
-                  <span className="text-muted mt-0.5 block truncate text-xs">
-                    {state
-                      ? t(`routes.device.short.${state.state}`)
-                      : t("routes.device.reading")}
-                  </span>
-                </span>
-              </button>
-              <Pill
-                size="sm"
-                tone="ghost"
-                disabled={busy !== null}
-                aria-busy={busy === deviceId || undefined}
-                onClick={() => void direct(deviceId, name)}
-              >
-                {t("routes.users.setDirect")}
-              </Pill>
-            </div>
-          );
-        })
-      )}
-    </Group>
-  );
-}
-
-/** The quiet way out: delete the route, with its devices handled first. */
+/** The quiet way out. */
 export function DeleteGroup({
   route,
   label,

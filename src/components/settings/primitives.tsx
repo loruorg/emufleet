@@ -24,7 +24,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Chevron, Copy, Folder } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { messageOf } from "@/hooks/use-fleet";
+import { messageOf } from "@/lib/message";
 import { useReveal, useTransitionFor } from "@/lib/motion";
 import { showErrorToast } from "@/lib/toast-utils";
 import { cn } from "@/lib/utils";
@@ -561,40 +561,6 @@ export function Disclosure({
           {children}
         </motion.div>
       ) : null}
-    </div>
-  );
-}
-
-/** One probe: the command that was run, and what the device answered. */
-export function ProbeRow({
-  command,
-  answer,
-  usable,
-  usableLabel,
-  unusableLabel,
-}: {
-  command: string;
-  answer: string;
-  usable: boolean;
-  usableLabel: string;
-  unusableLabel: string;
-}) {
-  return (
-    <div className="flex flex-col gap-0.5 py-1.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <code className="font-data text-ink min-w-0 flex-1 truncate text-xs">
-          {command}
-        </code>
-        <span
-          className="shrink-0 text-xs"
-          style={{
-            color: usable ? "var(--running-ink)" : "var(--muted)",
-          }}
-        >
-          {usable ? usableLabel : unusableLabel}
-        </span>
-      </div>
-      <p className="text-muted font-data text-micro break-words">{answer}</p>
     </div>
   );
 }

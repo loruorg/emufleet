@@ -6,34 +6,20 @@ import { commands } from "@/components/command-palette/registry";
 import { requestConnectScreen } from "@/components/connect/requests";
 
 import { ProxyScreen, VpnScreen } from "@/components/routes/detail-screens";
-import {
-  DeviceRouteCard,
-  RoutePickerScreen,
-  RouteSummary,
-} from "@/components/routes/device-route";
 import { ExportScreen } from "@/components/routes/export-screen";
 import { ImportScreen } from "@/components/routes/import-screen";
 import { RouteListScreen } from "@/components/routes/list-screen";
 import { ROUTES } from "@/components/routes/model";
 import { ProxyFormScreen } from "@/components/routes/proxy-form";
 import { checkAll, useEgress } from "@/components/routes/store";
-import {
-  inspectorSections,
-  SECTION_BAND,
-  screens,
-} from "@/components/shell/shell-context";
-
-/** The device screen row id of a device's route. */
-const ROUTE_SECTION = "routes.route";
+import { screens } from "@/components/shell/shell-context";
 
 const kindOf = (value: string | undefined): "proxy" | "vpn" =>
   value === "vpn" ? "vpn" : "proxy";
 
 /**
  * Everything the routes interface adds to the shell: the screens any tab
- * can push (the routes group on Connect and Settings opens the lists; a
- * device opens the picker), and a Route row on every device screen, beside
- * the network.
+ * can push. The routes group on Connect and Settings opens the lists.
  */
 export function RoutesSurface() {
   const { t } = useTranslation();
@@ -128,29 +114,6 @@ export function RoutesSurface() {
             kind={kindOf(params.kind)}
             ids={(params.ids ?? "").split(",").filter(Boolean)}
           />
-        ),
-      },
-      {
-        id: ROUTES.pick,
-        title: () => t("routes.pick.title"),
-        render: (params) => (
-          <RoutePickerScreen deviceId={params.device ?? ""} />
-        ),
-      },
-    ],
-    [t],
-  );
-
-  inspectorSections.useRegister(
-    [
-      {
-        id: ROUTE_SECTION,
-        // Right after the device's own network, before the radio.
-        order: SECTION_BAND.state + 1.5,
-        title: t("routes.device.title"),
-        summary: (device) => <RouteSummary device={device} />,
-        render: (device) => (
-          <DeviceRouteCard device={device} labelled={false} />
         ),
       },
     ],

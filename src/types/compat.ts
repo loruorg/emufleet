@@ -1,5 +1,5 @@
 /**
- * Android apps that run as programs of this computer, without an emulator.
+ * Android apps that run as programs of this computer.
  *
  * The shapes and names here are the contract between the interface and
  * `src-tauri/src/compat`. One entry of the library is one app on one phone with
@@ -9,12 +9,7 @@
 
 export type CompatAppState = "stopped" | "starting" | "running" | "closing";
 
-/** Where an app opens: in a window of its own, or on an emulator. */
-export type CompatTarget =
-  { kind: "computer" } | { kind: "device"; deviceId: string };
-
 export interface CompatOptions {
-  target: CompatTarget;
   /** A folder of this computer. The app sees it as `/sdcard/Computer`. */
   folder: string | null;
   theme: "system" | "light" | "dark";
@@ -36,7 +31,7 @@ export type CompatFailureKind =
    * there. `phoneIds` names the phones that it runs on.
    */
   | "wrong_processor"
-  /** The app needs something that only an emulator has. */
+  /** The app needs something that is not here. */
   | "unsupported"
   | "not_an_app"
   | "crashed"
@@ -47,8 +42,6 @@ export type CompatFailureKind =
   | "not_found"
   /** The folder that the app shares is not there. */
   | "folder_missing"
-  /** The emulator that the app opens in is not there any more. */
-  | "device_missing"
   /** The proxy or VPN of its phone is gone or does not work. */
   | "route_missing"
   /** The user has to install a browser for the web pages of the app. */

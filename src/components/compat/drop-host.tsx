@@ -14,10 +14,9 @@ import {
   useFolderTarget,
 } from "@/components/compat/drop-store";
 import { Plus } from "@/components/icons";
-import { looksInstallable } from "@/components/inspector/apps/install-store";
 import { useShell } from "@/components/shell/shell-context";
 import { readCompatApps, useCompatApp } from "@/hooks/use-compat";
-import { dropOwner } from "@/lib/drop-owner";
+import { looksInstallable } from "@/lib/dialogs";
 import {
   dropPoint,
   droppedFolder,
@@ -39,20 +38,19 @@ type Drag =
 /**
  * Files dropped on the main window. An app is added, on every tab. A folder
  * goes to the app whose icon is under it, or to the app whose details are
- * open. An open emulator and a screen that wants files keep their own drops.
+ * open. A screen that wants files keeps its own drops.
  */
 export function CompatDropHost() {
-  const { tab, stack, selectedIds, setPane } = useShell();
+  const { tab, stack, setPane } = useShell();
   const [drag, setDrag] = useState<Drag | null>(null);
   const top = stack.at(-1);
   const detailsOf =
     tab === "apps" && top?.screen === APP_SCREEN
       ? (top.params.id ?? null)
       : null;
-  const mine = dropOwner(tab, stack, selectedIds.length) === "apps";
 
-  const latest = useRef({ mine, detailsOf, setPane });
-  latest.current = { mine, detailsOf, setPane };
+  const latest = useRef({ detailsOf, setPane });
+  latest.current = { detailsOf, setPane };
 
   useEffect(() => {
     const target = getCurrentWebview().label;
@@ -62,8 +60,7 @@ export function CompatDropHost() {
 
     const show = (next: Drag | null) => {
       current = next;
-      const visible = latest.current.mine && !isFileDropClaimed();
-      setDrag(visible ? next : null);
+      setDrag(isFileDropClaimed() ? null : next);
     };
     const appAt = (position: DragPayload["position"]): string | null => {
       if (latest.current.detailsOf) return latest.current.detailsOf;
@@ -78,7 +75,7 @@ export function CompatDropHost() {
     };
     const aim = (position: DragPayload["position"]) => {
       const folder = current?.kind === "folder";
-      const free = latest.current.mine && !isFileDropClaimed();
+      const free = !isFileDropClaimed();
       setFolderTarget(folder && free ? appAt(position) : null);
     };
     const end = () => {
@@ -106,8 +103,8 @@ export function CompatDropHost() {
     };
 
     const drop = async ({ paths = [], position }: DragPayload) => {
-      const { mine: owned, setPane: go } = latest.current;
-      const taken = !owned || isFileDropClaimed();
+      const { setPane: go } = latest.current;
+      const taken = isFileDropClaimed();
       const known = current;
       const id = appAt(position);
       end();

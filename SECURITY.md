@@ -13,8 +13,9 @@ Only the latest release gets security fixes.
 ## Scope
 
 In scope: the EmuFleet app, its local API and MCP server, its updater and its
-release files. The Android SDK, the emulator and the system images come from
-Google; report problems in them to Google.
+release files. Report a problem in the program that runs the apps to
+[BareAPK](https://github.com/loruorg/bareapk/security/policy). The Android files
+come from Google; report problems in them to Google.
 
 ## Checking a release
 

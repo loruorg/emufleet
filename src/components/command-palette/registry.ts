@@ -5,37 +5,16 @@ import {
   createRegistry,
   type RegistryEntry,
 } from "@/components/shell/registry";
-import type { Device } from "@/types/device";
+import type { ShellValue } from "@/components/shell/shell-context";
 
 /**
- * The command registry — the single door to all 209 backend commands.
- *
- * A surface registers what it can do and never has to own a button for it.
- * Entries scoped to `"device"` appear only while a device is selected, and are
- * handed that device, so the palette is always scoped to the selection.
+ * The command registry. A surface registers what it can do and never has to
+ * own a button for it.
  */
 
-export type CommandGroup =
-  "apps" | "device" | "fleet" | "images" | "view" | "system";
+export type CommandGroup = "apps" | "phones" | "view" | "system";
 
-export interface CommandContext {
-  /** The focused device, or null. */
-  device: Device | null;
-  /** Every selected device, focused last. Batch commands act on this. */
-  devices: Device[];
-  /** The whole catalog, for commands that pick their own target. */
-  allDevices: Device[];
-  setPane: (id: string) => void;
-  select: (id: string | null) => void;
-  /** Replace the whole selection; the last id is the focused device. */
-  setSelection: (ids: string[]) => void;
-  /** Go to a tab and show one screen on it. */
-  show: (
-    tab: "apps" | "fleet" | "create" | "connect" | "settings",
-    screen: string,
-    params?: Record<string, string>,
-  ) => void;
-  refresh: () => Promise<void>;
+export interface CommandContext extends Pick<ShellValue, "setPane" | "show"> {
   /** Dismiss the palette. Call it before a long await, not after. */
   close: () => void;
 }
@@ -48,11 +27,6 @@ export interface CommandEntry extends RegistryEntry {
   keywords?: string[];
   /** A bare mark. No tile, no chip. */
   icon?: IconName;
-  /**
-   * `"device"` hides the entry unless a device is selected, and guarantees
-   * `context.device` is non-null inside `run`.
-   */
-  scope?: "always" | "device";
   /** Right-aligned data hint: a port, a count, a size. Rendered in the data face. */
   hint?: (context: CommandContext) => string | null;
   /** Return false to show the entry greyed and refuse to run it. */
@@ -150,13 +124,8 @@ function isBoundary(char: string | undefined): boolean {
 export function rankCommands(
   entries: readonly CommandEntry[],
   query: string,
-  context: CommandContext,
 ): { entry: CommandEntry; match: Match }[] {
-  const scoped = entries.filter(
-    (entry) => entry.scope !== "device" || context.device !== null,
-  );
-
-  return scoped
+  return entries
     .map((entry) => ({
       entry,
       match: fuzzyMatch(query, entry.title, (entry.keywords ?? []).join(" ")),

@@ -3,12 +3,12 @@
  * Capture the app's screens from `next dev` with the dev harness (fixture
  * backend in `src/dev/`), in headless Chromium.
  *
- *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433]
+ *   node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433] [--url http://127.0.0.1:3000]
  *
  * Starts `next dev` on a free port, saves one PNG per scene and theme to
- * `<out-dir>`, then stops the server and the browser. The main window is
- * 430 x 880 at 2x; the device window and the fleet wall use their own sizes.
- * `--size` gives the main window another one, for a low screen.
+ * `<out-dir>`, then stops the server and the browser. The window is
+ * 430 x 880 at 2x. `--size` gives it another one, for a small screen. With
+ * `--url` it uses a server that runs already.
  */
 
 import { spawn } from "node:child_process";
@@ -28,6 +28,28 @@ const MAIN = { width: 430, height: 880 };
 /** How many scenes load at the same time. */
 const PAGES = 4;
 
+/** Open a phone from the Phones tab, then the rows with these names. */
+const phone = (name, ...rows) => async (page) => {
+  await tab("Phones")(page);
+  await page.locator(`[data-phone-id]:has-text("${name}")`).first().click();
+  for (const row of rows) {
+    await page.waitForTimeout(450);
+    await page
+      .locator(".stack-layer:last-child")
+      .getByRole("button", { name: new RegExp(`^${row}`, "i") })
+      .first()
+      .click();
+  }
+};
+
+/** Press the map at a part of its width and height. */
+const pressMap = async (page, x, y) => {
+  const box = await page.getByRole("application").boundingBox();
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+};
+
+const SMALL = { width: 360, height: 640 };
+
 /** Press a tab in the tab bar by its accessible name. */
 const tab = (name) => async (page) => {
   await page
@@ -36,39 +58,18 @@ const tab = (name) => async (page) => {
     .click();
 };
 
-/** Open a device from the fleet list, then optionally a section row. */
-const device = (name, section) => async (page) => {
-  await tab("Emulators")(page);
+/** Open the proxies or VPNs from Connect, and maybe one of them. */
+const route = (list, name) => async (page) => {
+  await tab("Connect")(page);
+  await press(`^${list}`)(page);
+  if (!name) return;
   await page.waitForTimeout(600);
-  await page
-    .getByRole("button", { name: new RegExp(name, "i") })
-    .first()
-    .click();
-  await page.waitForTimeout(900);
-  if (section) {
-    await page
-      .getByRole("button", { name: new RegExp(`^${section}`, "i") })
-      .first()
-      .click();
-  }
+  await press(`^${name}`)(page);
 };
 
 const press = (name) => async (page) => {
   await page.getByRole("button", { name: new RegExp(name, "i") }).click();
 };
-
-/** A device window for a screen of this size: the strip, the gap, the rim. */
-const windowFor = (width, height) => ({
-  width: Math.round(width + 62),
-  height: Math.round(height + 10),
-});
-/** A plain desktop, light on one side and dark on the other. */
-const DESK =
-  "html { background: linear-gradient(100deg, #d9d9d9 45%, #3a3a3a 55%); }";
-const PHONE_WINDOW = windowFor(322.7, 720);
-
-/** The second path of the first run. */
-const EMULATOR = "whole Android phone";
 
 /** Drop files on the window, as the webview reports a drop. */
 const drop =
@@ -102,28 +103,316 @@ const openApp = (name) => async (page) => {
  * `act` drives the page, `wait` lets motion settle before the shot.
  */
 const SCENES = [
-  { name: "apps", query: "scene=fleet", wait: 1600 },
+  { name: "phones", query: "scene=apps", act: tab("Phones"), wait: 900 },
+  {
+    name: "phones-one",
+    query: "phones=one",
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-many",
+    query: "phones=many",
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-long",
+    query: "phones=long&compat=long",
+    viewport: SMALL,
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-unread",
+    query: "phones=unread",
+    act: tab("Phones"),
+    wait: 900,
+  },
+  {
+    name: "phones-switch",
+    query: "scene=apps",
+    act: press("Change the phone$"),
+    wait: 900,
+  },
+  {
+    name: "phones-sheet",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page
+        .locator('[data-phone-id="phone-2"]')
+        .click({ button: "right" });
+    },
+    wait: 900,
+  },
+  {
+    name: "phones-new",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page.getByRole("button", { name: "New phone" }).first().click();
+    },
+    wait: 900,
+  },
+  {
+    name: "phones-new-search",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page.getByRole("button", { name: "New phone" }).first().click();
+      await page.getByRole("textbox", { name: "Search models" }).fill("s24");
+    },
+    wait: 900,
+  },
+  {
+    // Two presses: the model, and the phone is there with its empty home.
+    name: "phones-made",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Phones")(page);
+      await page.getByRole("button", { name: "New phone" }).first().click();
+      await page.getByRole("button", { name: /^Xperia 1 V/ }).click();
+      await page.getByText("From your other phones").waitFor();
+    },
+    wait: 900,
+  },
+  {
+    name: "phones-bare",
+    query: "phones=bare",
+    viewport: SMALL,
+    wait: 1200,
+  },
+  { name: "phone", query: "scene=apps", act: phone("Pixel 8"), wait: 900 },
+  {
+    name: "phone-full",
+    query: "phones=full,mobile",
+    act: async (page) => {
+      await phone("Pixel 8")(page);
+      await page.waitForTimeout(500);
+      await page
+        .getByRole("button", { name: /^Remove/ })
+        .scrollIntoViewIfNeeded();
+    },
+    wait: 600,
+  },
+  {
+    name: "phone-long",
+    query: "phones=long&compat=long",
+    viewport: SMALL,
+    act: phone("The phone that"),
+    wait: 900,
+  },
+  {
+    name: "phone-place",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Place"),
+    wait: 1600,
+  },
+  {
+    name: "phone-place-search",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "Place")(page);
+      await page.waitForTimeout(900);
+      await page.getByRole("combobox", { name: /^City/ }).fill("san");
+    },
+    wait: 900,
+  },
+  {
+    name: "phone-place-abroad",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "Place")(page);
+      await page.waitForTimeout(900);
+      await page.getByRole("combobox", { name: /^City/ }).fill("kyoto");
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Enter");
+    },
+    wait: 1800,
+  },
+  {
+    name: "phone-place-way",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "Place", "Move to another place")(page);
+      await page.waitForTimeout(600);
+      await pressMap(page, 0.75, 0.3);
+    },
+    wait: 2600,
+  },
+  {
+    name: "phone-place-moving",
+    query: "phones=moving",
+    act: async (page) => {
+      await phone("Pixel 8", "Place")(page);
+      await page.waitForTimeout(900);
+      await press("^Show all of")(page);
+    },
+    wait: 1600,
+  },
+  {
+    name: "phone-battery",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Battery"),
+    wait: 900,
+  },
+  {
+    name: "phone-internet",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Internet"),
+    wait: 900,
+  },
+  {
+    name: "phone-internet-mobile",
+    query: "phones=mobile,routed",
+    act: phone("Pixel 8", "Internet"),
+    wait: 900,
+  },
+  {
+    name: "phone-region",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Country and language"),
+    wait: 900,
+  },
+  {
+    name: "phone-country",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Country and language", "Country"),
+    wait: 900,
+  },
+  {
+    name: "phone-zone",
+    query: "scene=apps",
+    act: phone("Tokyo", "Country and language", "Time zone"),
+    wait: 900,
+  },
+  {
+    name: "phone-files",
+    query: "phones=full",
+    act: phone("Pixel 8", "Photos and files"),
+    wait: 900,
+  },
+  {
+    name: "phone-file-edit",
+    query: "phones=full",
+    act: phone("Pixel 8", "Photos and files", "version"),
+    wait: 900,
+  },
+  {
+    name: "phone-messages",
+    query: "phones=full",
+    act: phone("Pixel 8", "Messages"),
+    wait: 900,
+  },
+  {
+    name: "phone-contact-add",
+    query: "phones=unseen",
+    act: phone("Pixel 8", "Contacts", "Add a contact"),
+    wait: 900,
+  },
+  {
+    name: "phone-apps",
+    query: "scene=apps",
+    act: phone("Pixel 8", "Other apps"),
+    wait: 900,
+  },
+  {
+    name: "phone-values",
+    query: "phones=changed",
+    act: phone("Pixel 8", "What apps see"),
+    wait: 900,
+  },
+  {
+    name: "phone-values-changed",
+    query: "phones=changed",
+    act: async (page) => {
+      await phone("Pixel 8", "What apps see")(page);
+      await page.getByRole("radio", { name: /changed$/ }).click();
+    },
+    wait: 900,
+  },
+  {
+    name: "phone-values-system",
+    query: "phones=changed",
+    act: phone("Pixel 8", "What apps see", "System"),
+    wait: 900,
+  },
+  {
+    name: "phone-values-sensor",
+    query: "phones=unseen",
+    act: phone("Pixel 8", "What apps see", "Sensors", "LSM6DSV Acc"),
+    wait: 900,
+  },
+  {
+    name: "phone-value-edit",
+    query: "phones=changed",
+    act: phone("Pixel 8", "What apps see", "Phone", "Model"),
+    wait: 900,
+  },
+  {
+    // The value waits for the next start of the two open apps.
+    name: "phone-waits",
+    query: "scene=apps",
+    act: async (page) => {
+      await phone("Pixel 8", "What apps see", "Phone", "Model")(page);
+      await page.waitForTimeout(400);
+      await page.getByRole("textbox", { name: "Model" }).fill("Pixel 9");
+      await page.keyboard.press("Enter");
+    },
+    wait: 1200,
+  },
+  {
+    name: "phone-refused",
+    query: "phones=refuses",
+    act: async (page) => {
+      await phone("Pixel 8", "Battery")(page);
+      await page.getByRole("switch", { name: "Battery saver" }).click();
+    },
+    wait: 1200,
+  },
+  {
+    name: "apps-put",
+    query: "scene=apps",
+    act: async (page) => {
+      await appSheet("Weather")(page);
+      await press("^Put on another phone")(page);
+    },
+    wait: 900,
+  },
+  {
+    name: "apps-wrong-processor",
+    query: "scene=apps",
+    act: async (page) => {
+      await appSheet("Maps")(page);
+      await press("^Put on another phone")(page);
+      await page.waitForTimeout(300);
+      await press("^Work")(page);
+    },
+    wait: 1600,
+  },
+  { name: "apps", query: "scene=apps", wait: 1600 },
   {
     name: "apps-small",
-    query: "scene=fleet&compat=long,starting",
+    query: "compat=long,starting",
     viewport: { width: 360, height: 640 },
     wait: 1600,
   },
-  { name: "apps-empty", query: "scene=fleet&compat=empty", wait: 1200 },
+  { name: "apps-empty", query: "compat=empty", wait: 1200 },
   {
     name: "apps-setup",
-    query: "scene=fleet&compat=downloading&hold=0.4",
+    query: "compat=downloading&hold=0.4",
     wait: 2600,
   },
   {
     name: "apps-sheet",
-    query: "scene=fleet",
+    query: "scene=apps",
     act: appSheet("Notes"),
     wait: 900,
   },
   {
     name: "apps-details",
-    query: "scene=fleet",
+    query: "scene=apps",
     act: async (page) => {
       await appSheet("Notes")(page);
       await press("^Details$")(page);
@@ -132,7 +421,7 @@ const SCENES = [
   },
   {
     name: "apps-reopen",
-    query: "scene=fleet",
+    query: "scene=apps",
     act: async (page) => {
       await appSheet("Notes")(page);
       await press("^Details$")(page);
@@ -142,7 +431,7 @@ const SCENES = [
   },
   {
     name: "apps-adb",
-    query: "scene=fleet",
+    query: "scene=apps",
     act: async (page) => {
       await appSheet("Weather")(page);
       await press("^Details$")(page);
@@ -153,115 +442,110 @@ const SCENES = [
   },
   {
     name: "apps-browser-note",
-    query: "scene=fleet&compat=no-browser",
+    query: "compat=no-browser",
     act: tab("Add"),
     wait: 1200,
   },
   {
     name: "apps-browser",
-    query: "scene=fleet&compat=no-browser&hold=0.5",
+    query: "compat=no-browser&hold=0.5",
     act: openApp("Weather"),
     wait: 4500,
   },
   {
     name: "apps-crash",
-    query: "scene=fleet&compat=fails",
+    query: "compat=fails",
     act: openApp("Maps"),
     wait: 3200,
   },
   {
     name: "apps-other-download",
-    query: "scene=fleet&compat=missing-abi",
+    query: "compat=missing-abi",
     act: openApp("Maps"),
     wait: 3200,
   },
   {
-    name: "apps-emulator-only",
-    query: "scene=fleet&compat=unsupported",
+    name: "apps-not-here",
+    query: "compat=unsupported",
     act: openApp("Maps"),
     wait: 3200,
   },
-  ...["folder", "device", "route", "browser"].map((what) => ({
+  ...["folder", "route", "browser"].map((what) => ({
     name: `apps-${what}-missing`,
-    query: `scene=fleet&compat=${what}-missing`,
+    query: `compat=${what}-missing`,
     act: openApp("Maps"),
     wait: 3200,
   })),
   {
     name: "apps-arriving",
-    query: "scene=fleet",
+    query: "scene=apps",
     act: drop("/tmp/puzzle.apk", "/tmp/sudoku.apk"),
     wait: 500,
   },
-  { name: "fleet", query: "scene=fleet", act: tab("Emulators"), wait: 2600 },
+  { name: "add", query: "scene=apps", act: tab("Add"), wait: 1400 },
+  { name: "connect", query: "scene=apps", act: tab("Connect"), wait: 2400 },
+  { name: "settings", query: "scene=apps", act: tab("Settings"), wait: 2400 },
   {
-    name: "library",
-    query: "scene=fleet",
+    name: "settings-old-emulators",
+    query: "old=1",
     act: async (page) => {
-      await tab("Emulators")(page);
-      await press("Android versions")(page);
+      await tab("Settings")(page);
+      await page
+        .getByText("Emulators from an earlier version")
+        .scrollIntoViewIfNeeded();
     },
-    wait: 2400,
+    wait: 1200,
   },
-  { name: "add", query: "scene=fleet", act: tab("Add"), wait: 1400 },
   {
-    name: "create",
-    query: "scene=fleet",
+    name: "settings-old-emulators-ask",
+    query: "old=1",
     act: async (page) => {
-      await tab("Add")(page);
-      await press("^New emulator")(page);
+      await tab("Settings")(page);
+      await press("^Delete$")(page);
     },
-    wait: 2600,
+    wait: 900,
   },
-  { name: "connect", query: "scene=fleet", act: tab("Connect"), wait: 2400 },
-  { name: "settings", query: "scene=fleet", act: tab("Settings"), wait: 2400 },
+  { name: "proxies", query: "scene=apps", act: route("Proxies"), wait: 900 },
   {
-    name: "device",
-    query: "scene=fleet",
-    act: device("Checkout QA"),
-    wait: 2600,
-  },
-  {
-    name: "device-booting",
-    query: "scene=fleet",
-    act: device("Tablet Review"),
-    wait: 1600,
+    name: "proxy",
+    query: "scene=apps",
+    act: route("Proxies", "Berlin"),
+    wait: 1200,
   },
   {
-    name: "inspector-battery",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Battery"),
-    wait: 2400,
+    name: "proxy-delete",
+    query: "scene=apps",
+    act: async (page) => {
+      await route("Proxies", "Berlin")(page);
+      await press("^Delete the proxy")(page);
+      await press("^Delete$")(page);
+    },
+    wait: 1200,
   },
   {
-    name: "inspector-location",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Location"),
-    wait: 2400,
+    name: "ai-clients",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Connect")(page);
+      await press("^Add to AI clients")(page);
+    },
+    wait: 1200,
   },
   {
-    name: "inspector-apps",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Apps"),
-    wait: 2400,
+    name: "api-examples",
+    query: "scene=apps",
+    act: async (page) => {
+      await tab("Connect")(page);
+      await press("^API examples")(page);
+      await press("^Send the List apps")(page);
+    },
+    wait: 1200,
   },
   {
-    name: "inspector-files",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Files"),
-    wait: 2400,
-  },
-  {
-    name: "inspector-checkpoints",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Checkpoints"),
-    wait: 2400,
-  },
-  {
-    name: "inspector-capture",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Capture"),
-    wait: 2400,
+    name: "palette",
+    query: "scene=apps",
+    act: press("^Search"),
+    wait: 600,
   },
   { name: "setup-apps", query: "scene=fresh", wait: 1600 },
   {
@@ -310,15 +594,15 @@ const SCENES = [
     wait: 1200,
   },
   {
-    // With emulators here there is no first run: the grid shows the setup.
+    // After "Look around" the grid shows the setup.
     name: "apps-drop-first",
-    query: "scene=fleet&compat=empty,setup&hold=0.46",
+    query: "compat=empty,setup&hold=0.46",
     act: drop("/Users/dev/Downloads/Notes.apk"),
     wait: 6000,
   },
   {
     name: "apps-drop-opens",
-    query: "scene=fleet&compat=empty,setup&speed=20",
+    query: "compat=empty,setup&speed=20",
     act: async (page) => {
       await drop("/Users/dev/Downloads/Notes.apk")(page);
       await page
@@ -329,298 +613,10 @@ const SCENES = [
   },
   {
     name: "apps-empty-first",
-    query: "scene=fleet&compat=empty,setup",
+    query: "compat=empty,setup",
     wait: 1600,
-  },
-  {
-    name: "setup-emulator",
-    query: "scene=fresh",
-    act: press(EMULATOR),
-    wait: 1600,
-  },
-  {
-    name: "setup-emulator-downloading",
-    query: "scene=downloading",
-    act: async (page) => {
-      await press(EMULATOR)(page);
-      await press("^Download")(page);
-    },
-    wait: 5000,
-  },
-  {
-    name: "setup-emulator-fail-accel",
-    query: "scene=fail-accel",
-    act: press(EMULATOR),
-    wait: 1600,
-  },
-  {
-    name: "setup-emulator-fail-download",
-    query: "scene=fail-download",
-    act: async (page) => {
-      await press(EMULATOR)(page);
-      await press("^Download")(page);
-    },
-    wait: 9000,
-  },
-  {
-    name: "setup-emulator-done",
-    query: "scene=fresh",
-    act: async (page) => {
-      await press(EMULATOR)(page);
-      await press("^Download")(page);
-      await page.waitForSelector(".first-run", {
-        state: "detached",
-        timeout: 60_000,
-      });
-    },
-    // The device finishes booting and its live screen powers on.
-    wait: 6500,
   },
   { name: "empty", query: "scene=empty", wait: 1600 },
-  // A device window shows the desktop around its screen: `desk` draws one.
-  {
-    name: "device-window",
-    path: "/device",
-    query: "device=checkout",
-    viewport: PHONE_WINDOW,
-    desk: true,
-    wait: 2600,
-  },
-  {
-    name: "device-window-stopped",
-    path: "/device",
-    query: "device=baseline",
-    viewport: windowFor(324, 720),
-    desk: true,
-    wait: 1600,
-  },
-  {
-    name: "device-window-booting",
-    path: "/device",
-    query: "device=checkout&status=booting",
-    viewport: PHONE_WINDOW,
-    desk: true,
-    wait: 1600,
-  },
-  {
-    name: "device-window-tablet",
-    path: "/device",
-    query: "device=tablet&status=running",
-    viewport: windowFor(960, 600),
-    desk: true,
-    act: press("^Rotate"),
-    wait: 2600,
-  },
-  {
-    name: "device-window-turned",
-    path: "/device",
-    query: "device=checkout",
-    viewport: windowFor(720, 322.7),
-    desk: true,
-    act: press("^Rotate"),
-    wait: 2600,
-  },
-  {
-    name: "device-window-small",
-    path: "/device",
-    query: "device=checkout",
-    viewport: windowFor(160, 357),
-    desk: true,
-    wait: 2600,
-  },
-  {
-    name: "device-window-small-menu",
-    path: "/device",
-    query: "device=checkout",
-    viewport: windowFor(160, 357),
-    desk: true,
-    act: press("^More"),
-    wait: 2600,
-  },
-  {
-    name: "device-window-menu",
-    path: "/device",
-    query: "device=checkout",
-    viewport: PHONE_WINDOW,
-    desk: true,
-    act: press("^More"),
-    wait: 2600,
-  },
-  {
-    name: "device-window-macros",
-    path: "/device",
-    query: "device=checkout",
-    viewport: PHONE_WINDOW,
-    desk: true,
-    act: async (page) => {
-      await press("^More")(page);
-      await page.getByRole("menuitem", { name: "Macros" }).click();
-    },
-    wait: 2600,
-  },
-  {
-    name: "device-window-shot",
-    path: "/device",
-    query: "device=checkout",
-    viewport: windowFor(200, 446),
-    desk: true,
-    act: press("^Screenshot"),
-    wait: 1200,
-  },
-  {
-    name: "device-window-solid",
-    path: "/device",
-    query: "device=checkout&solid=1",
-    viewport: { width: 375, height: 720 },
-    wait: 2600,
-  },
-  {
-    name: "keymap-hints",
-    query: "scene=fleet",
-    act: async (page) => {
-      await device("Checkout QA")(page);
-      await press("^Controls off")(page);
-    },
-    wait: 2600,
-  },
-  {
-    name: "keymap-editor",
-    query: "scene=fleet",
-    act: async (page) => {
-      await device("Checkout QA")(page);
-      await press("^Edit controls")(page);
-      await page.waitForTimeout(600);
-      await page
-        .getByRole("button", { name: /^Joystick/ })
-        .first()
-        .click();
-    },
-    wait: 1800,
-  },
-  {
-    name: "device-paused",
-    query: "scene=fleet&paused=checkout",
-    act: device("Checkout QA"),
-    wait: 2600,
-  },
-  {
-    name: "device-menu-extras",
-    query: "scene=fleet",
-    act: async (page) => {
-      await device("Checkout QA")(page);
-      await press("^Device menu")(page);
-    },
-    wait: 1600,
-  },
-  {
-    name: "inspector-live-view",
-    query: "scene=fleet&eco=1&background=checkout",
-    act: device("Checkout QA", "Live view"),
-    wait: 2400,
-  },
-  {
-    name: "inspector-cameras",
-    query: "scene=fleet",
-    act: async (page) => {
-      await device("Checkout QA", "Hardware")(page);
-      await page.waitForTimeout(900);
-      await page.getByText("Back camera").first().scrollIntoViewIfNeeded();
-    },
-    wait: 1600,
-  },
-  {
-    name: "settings-eco",
-    query: "scene=fleet&eco=1",
-    act: async (page) => {
-      await tab("Settings")(page);
-      await page.waitForTimeout(900);
-      await page
-        .getByText("Eco mode for devices in the background")
-        .first()
-        .scrollIntoViewIfNeeded();
-    },
-    wait: 1600,
-  },
-  {
-    name: "device-window-paused",
-    path: "/device",
-    query: "device=checkout&paused=checkout&pinned=1",
-    viewport: PHONE_WINDOW,
-    desk: true,
-    wait: 2600,
-  },
-  {
-    name: "device-window-fullscreen",
-    path: "/device",
-    query: "device=checkout&fullscreen=1",
-    viewport: { width: 1280, height: 800 },
-    wait: 2600,
-  },
-  {
-    name: "device-window-fullscreen-menu",
-    path: "/device",
-    query: "device=checkout&fullscreen=1",
-    viewport: { width: 1280, height: 800 },
-    act: async (page) => {
-      // The strip slides out by itself: the right edge brings it back.
-      await page.mouse.move(600, 300);
-      await page.mouse.move(1278, 300);
-      await press("^More")(page);
-      await page.getByRole("menuitem", { name: "Macros" }).click();
-    },
-    wait: 1200,
-  },
-  {
-    name: "fleet-wall-paused",
-    path: "/fleet",
-    query: "scene=fleet&paused=checkout",
-    viewport: { width: 1120, height: 760 },
-    wait: 3200,
-  },
-  {
-    name: "fleet-wall",
-    path: "/fleet",
-    query: "scene=fleet",
-    viewport: { width: 1120, height: 760 },
-    wait: 3200,
-  },
-  {
-    name: "macros-list",
-    query: "scene=fleet",
-    act: device("Checkout QA", "Macros"),
-    wait: 2400,
-  },
-  {
-    name: "macros-editor",
-    query: "scene=fleet",
-    act: async (page) => {
-      await device("Checkout QA", "Macros")(page);
-      await page.waitForTimeout(600);
-      await press("^Edit Daily farm loop")(page);
-    },
-    wait: 1600,
-  },
-  {
-    name: "macros-recording",
-    query: "scene=fleet&macros=recording",
-    act: device("Checkout QA"),
-    wait: 2600,
-  },
-  {
-    name: "macros-playing",
-    path: "/fleet",
-    query: "scene=fleet&macros=playing",
-    viewport: { width: 1120, height: 760 },
-    wait: 3200,
-  },
-  {
-    name: "macros-playing-device",
-    path: "/device",
-    query: "device=checkout&macros=playing",
-    viewport: PHONE_WINDOW,
-    desk: true,
-    wait: 2600,
-  },
 ];
 
 function parseArgs(argv) {
@@ -630,12 +626,14 @@ function parseArgs(argv) {
     themes: ["dark", "light"],
     wait: 0,
     main: MAIN,
+    url: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--only") args.only = argv[++i].split(",");
     else if (arg === "--theme") args.themes = [argv[++i]];
     else if (arg === "--wait") args.wait = Number(argv[++i]);
+    else if (arg === "--url") args.url = argv[++i];
     else if (arg === "--size") {
       const [width, height] = argv[++i].split("x").map(Number);
       args.main = { width, height };
@@ -643,7 +641,7 @@ function parseArgs(argv) {
   }
   if (!args.out) {
     console.error(
-      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433]",
+      "usage: node scripts/capture-screens.mjs <out-dir> [--only a,b] [--theme dark|light] [--wait ms] [--size 430x433] [--url http://127.0.0.1:3000]",
     );
     process.exit(2);
   }
@@ -710,10 +708,7 @@ function stopDev(child) {
  * the Playwright cache.
  */
 async function launchBrowser() {
-  const options = {
-    headless: true,
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  };
+  const options = { headless: true };
   try {
     return await chromium.launch(options);
   } catch (error) {
@@ -758,10 +753,12 @@ async function main() {
     (scene) => !args.only || args.only.includes(scene.name),
   );
 
-  const port = await freePort();
-  console.log(`starting next dev on ${port}`);
-  const { child, url } = await startDev(port);
-  const stop = () => stopDev(child);
+  const { child, url } = args.url
+    ? { child: null, url: args.url }
+    : await startDev(await freePort());
+  const stop = () => {
+    if (child) stopDev(child);
+  };
   process.on("SIGINT", () => {
     stop();
     process.exit(130);
@@ -801,7 +798,7 @@ async function main() {
         page.on("console", (message) => {
           if (message.type() === "error") errors.push(message.text());
         });
-        const target = `${url.replace(/\/$/, "")}${scene.path ?? "/"}?${scene.query ?? ""}`;
+        const target = `${url.replace(/\/$/, "")}/?${scene.query ?? ""}`;
         const file = path.join(out, `${scene.name}-${theme}.png`);
         try {
           await page.goto(target, {
@@ -810,7 +807,7 @@ async function main() {
           });
           // The Next.js dev badge is not part of the app.
           await page.addStyleTag({
-            content: `nextjs-portal { display: none !important; } ${scene.desk ? DESK : ""}`,
+            content: `nextjs-portal { display: none !important; }`,
           });
           await page.waitForTimeout(1200);
           if (scene.act) await scene.act(page);

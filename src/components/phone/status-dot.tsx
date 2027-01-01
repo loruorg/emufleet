@@ -1,30 +1,24 @@
 "use client";
 
-import type { DeviceStatus } from "@/types/device";
-
 const R = 5;
 const C = 2 * Math.PI * R;
 
 /**
- * Status by form, never by hue: a solid disc runs, a filling ring boots (also
- * while the device is slow to answer), a dashed ring is stopping, an empty
- * ring is stopped, a struck ring failed, a ring with two bars is paused. A
+ * Status by form, never by hue: a solid disc runs, a filling ring starts, a
+ * dashed ring is stopping, an empty ring is stopped, a struck ring failed. A
  * running disc keeps a slow ring breathing out of it, which is the only
- * motion here and means "live". A status this build does not know shows as
- * an empty ring.
+ * motion here and means "live".
  */
 export function StatusDot({
-  status: given,
+  status,
   progress = 0,
   size = 12,
 }: {
-  /** A `DeviceStatus`, or a newer status string from the backend. */
-  status: DeviceStatus | (string & {});
+  status: "running" | "booting" | "stopping" | "stopped" | "error";
   /** 0..1, shown while booting. */
   progress?: number;
   size?: number;
 }) {
-  const status = given === "not_responding" ? "booting" : given;
   return (
     <svg
       viewBox="0 0 14 14"
@@ -68,14 +62,6 @@ export function StatusDot({
           strokeDashoffset={C * (1 - Math.max(0.08, progress))}
           transform="rotate(-90 7 7)"
           className="status-arc"
-        />
-      ) : null}
-      {status === "paused" ? (
-        <path
-          d="M5.6 5v4M8.4 5v4"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
         />
       ) : null}
       {status === "error" ? (

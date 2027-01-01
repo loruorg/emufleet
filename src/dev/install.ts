@@ -9,15 +9,8 @@ import { createBackend, type Scene } from "@/dev/backend";
 
 export function install(): void {
   const params = new URLSearchParams(window.location.search);
-  const scene = (params.get("scene") ?? "fleet") as Scene;
-  const path = window.location.pathname;
-  mockWindows(
-    path.startsWith("/device")
-      ? `device-${params.get("device") ?? "checkout"}`
-      : path.startsWith("/fleet")
-        ? "fleet"
-        : "main",
-  );
+  const scene = (params.get("scene") ?? "apps") as Scene;
+  mockWindows("main");
   const backend = createBackend(scene, params);
   mockIPC((cmd, args) => backend.invoke(cmd, args as never), {
     shouldMockEvents: true,

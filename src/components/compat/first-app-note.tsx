@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 
 import { LicenceSheet } from "@/components/onboarding/licence-sheet";
 import { useCompatStatus } from "@/hooks/use-compat";
-import { messageOf } from "@/hooks/use-fleet";
 import { formatBytes } from "@/lib/format";
+import { messageOf } from "@/lib/message";
 import { showErrorToast } from "@/lib/toast-utils";
 import { cn } from "@/lib/utils";
 
@@ -40,11 +40,7 @@ export function FirstAppNote({ className }: { className?: string }) {
           <Terms onPress={() => setReading(true)}>
             {t("onboarding.readLicence")}
           </Terms>
-          <LicenceSheet
-            subject="apps"
-            open={reading}
-            onOpenChange={setReading}
-          />
+          <LicenceSheet open={reading} onOpenChange={setReading} />
         </p>
       )}
       {browserBytes ? (

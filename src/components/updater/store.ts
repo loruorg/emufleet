@@ -84,7 +84,7 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
-/** Install and restart. The backend asks first when devices are running. */
+/** Install and restart. The backend asks first when apps are open. */
 export async function restartToUpdate(): Promise<void> {
   const update = updateOf(snapshot.state);
   if (!update) return;

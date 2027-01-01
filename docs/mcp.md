@@ -1,9 +1,9 @@
 # MCP server
 
-EmuFleet has an MCP server with 71 tools. An AI agent uses them to create,
-start and control Android devices on this computer. The server is part of the
-app, listens on `127.0.0.1` only, and is off until you turn on "Local API and
-MCP" in Connect or run `emufleet api on`.
+EmuFleet has an MCP server. An AI agent uses its tools to open and control
+Android apps on this computer. The server is part of the app, listens on
+`127.0.0.1` only, and is off until you turn on "Local API and MCP" in Connect
+or run `emufleet api on`.
 
 ## Add EmuFleet to an AI client
 
@@ -55,52 +55,19 @@ The token is in the [token file](api.md#authentication) of the app.
 
 | Area | Tools |
 |---|---|
-| Android apps on this computer | `list_computer_apps`, `set_up_computer_apps`, `add_computer_app`, `open_computer_app`, `control_computer_app`, `screenshot_computer_app`, `update_computer_app`, `duplicate_computer_app`, `close_computer_app`, `remove_computer_app` |
-| Devices | `list_devices`, `get_device`, `create_device`, `delete_device`, `start_device`, `stop_device`, `restart_device`, `open_window`, `wait_for_boot`, `clone_device`, `wipe_device`, `pause_device`, `resume_device` |
-| Images and profiles | `list_images`, `install_image`, `list_device_profiles` |
-| Screen and input | `screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `rotate`, `shake_device`, `open_url`, `start_recording`, `stop_recording` |
-| Gallery and eco | `import_media`, `set_eco_mode` |
-| Apps and files | `install_apk`, `list_apps`, `launch_app`, `uninstall_app`, `push_file`, `pull_file`, `set_folder` |
-| Shell and logs | `shell`, `logcat_tail` |
-| Hardware | `battery`, `list_sensors`, `set_sensor`, `set_location`, `set_network` |
-| Snapshots | `list_snapshots`, `save_snapshot`, `load_snapshot`, `delete_snapshot` |
-| Network | `add_port_forward`, `get_device_route`, `list_routes`, `add_proxy`, `import_routes`, `check_route`, `assign_route`, `delete_route` |
-| Macros | `list_macros`, `get_macro`, `create_macro`, `delete_macro`, `run_macro`, `stop_macro`, `macro_status` |
+| Apps | `list_computer_apps`, `set_up_computer_apps`, `add_computer_app`, `open_computer_app`, `control_computer_app`, `screenshot_computer_app`, `update_computer_app`, `duplicate_computer_app`, `close_computer_app`, `remove_computer_app` |
+| Routes | `list_routes`, `add_proxy`, `import_routes`, `check_route`, `delete_route` |
 
 The [tool reference](tools.md) has the arguments of each tool.
 
-The tools that end in `computer_app` run Android apps on this computer without
-an emulator. `list_apps`, `launch_app` and `uninstall_app` work on the packages
-of an emulator. `control_computer_app` passes one action to an open app, such as
+`control_computer_app` passes one action to an open app, such as
 `{"action": "tap", "arguments": {"selector": "text=Save"}}`. BareAPK has
-[a list of the actions](https://bareapk.com/docs/control).
+[a list of the actions](https://bareapk.com/docs/control). `update_computer_app`
+with a `route_id` sends an app through a proxy or a VPN. The route tools never
+return a password, key or share link.
 
-`tap` takes the `text` of an element in the window in front. `tap` and `swipe`
-take points as fractions of the screen, from 0 to 1: `x / width` and `y /
-height` on a screenshot, scaled or not. `install_image` starts
-the download and returns; call `list_images` until the image is there.
-`battery` with only `device_id` reads the battery. `rotate` with no
-orientation turns a quarter turn. `pause_device` freezes the VM; adb commands
-to a paused device fail until `resume_device`. `open_url` sends an
-`android.intent.action.VIEW` intent and fails when no app opens the link.
-`import_media` copies photos and videos to the gallery folders and other files
-to Download. `set_folder` gives a device a folder of this computer, which is
-`/sdcard/Computer` in Android and stays the same on both sides while the device
-runs. A file deleted in Android goes to the trash of the computer. A file deleted
-on the computer is kept in Android for 30 days, in
-`/sdcard/Computer/.emufleet/gone`. `set_eco_mode` returns the devices in the background now.
-
-`control_computer_app`, `remove_computer_app`, `delete_device`, `wipe_device`,
-`uninstall_app`, `delete_snapshot`, `shell`, `save_snapshot`, `load_snapshot`,
-`delete_route` and `delete_macro` are marked destructive. The route tools never return a password, key or share link.
-[Routes](routes.md) says what a route covers.
-
-No tool lists all elements on the screen of an emulator:
-[read them with `uiautomator`](agents.md#read-the-screen). The app has controls
-that no tool has yet: hardware and disk editing,
-clipboard, locale and properties, GPS route playback, calls and SMS,
-fold and biometrics, live log streams, file browsing, fan-out and batches,
-sync groups, and snapshot export and import.
+`control_computer_app`, `remove_computer_app` and `delete_route` are marked
+destructive.
 
 ## Transports
 

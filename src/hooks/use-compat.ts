@@ -23,6 +23,7 @@ import {
   type CompatApp,
   type CompatCommands,
   type CompatFailure,
+  type CompatLicence,
   type CompatOptions,
   type CompatPlan,
   type CompatReport,
@@ -52,6 +53,8 @@ export interface CompatProblem {
   failure: CompatFailure;
   /** The files to try again. */
   paths: string[];
+  /** The phone that the app should go to, when it is about that. */
+  phoneId?: string | null;
 }
 
 interface CompatState {
@@ -105,6 +108,11 @@ function call<K extends keyof CompatCommands>(
     : [CompatCommands[K]["args"]]
 ): Promise<CompatCommands[K]["answer"]> {
   return invoke<CompatCommands[K]["answer"]>(command, args[0]);
+}
+
+/** Google's license for the Android files. It comes from the internet. */
+export function readCompatLicence(): Promise<CompatLicence> {
+  return call("compat_licence");
 }
 
 /* -------------------------------------------------------------------------
@@ -297,16 +305,17 @@ async function arrive<T>(name: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Add the files of one app. */
+/** Add the files of one app to a phone. */
 export async function addApps(
   paths: string[],
+  phoneId: string | null,
 ): Promise<CompatAdded | CompatFailure> {
   try {
     return await arrive(nameOfFile(paths[0] ?? ""), async () => {
       const added = await call("compat_add", {
         paths,
         setUp: true,
-        phoneId: null,
+        phoneId,
       });
       touched.add(added.app.id);
       set({ apps: putApp(state.apps, added.app), landed: added.app.id });
@@ -450,16 +459,21 @@ export async function removeApp(id: string): Promise<void> {
   }
 }
 
-/** Rejects with a `CompatFailure`. */
-export async function copyApp(id: string): Promise<void> {
-  const name = state.apps.find((app) => app.id === id)?.name ?? "";
-  await arrive(name, async () => {
-    const app = await call("compat_duplicate", { id, phoneId: null });
+/**
+ * Put an app on another phone too, or with null on a new one. Rejects with a
+ * `CompatFailure`.
+ */
+export async function copyApp(
+  id: string,
+  phoneId: string | null,
+): Promise<void> {
+  try {
+    const app = await call("compat_duplicate", { id, phoneId });
     touched.add(app.id);
     set({ apps: putApp(state.apps, app), landed: app.id });
-  }).catch((cause) => {
+  } catch (cause) {
     throw asFailure(cause);
-  });
+  }
 }
 
 /** The new name shows at once. Rejects with a `CompatFailure`. */
