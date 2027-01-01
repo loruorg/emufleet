@@ -1,0 +1,287 @@
+//! What an app reads from its phone, compared with the phone. `tests/apps/reader` is the app: it asks the classes, the
+//! files and the programs that apps ask, and answers with the paths and the units of the phone.
+
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+use serde_json::{Map, Value, json};
+
+use super::{MAKERS, engine, folder, is_same, not_supported, shell};
+use crate::compat::engine::Engine;
+use crate::compat::model::App;
+use crate::phones::store::Wanted;
+use crate::phones::values;
+
+const FACTS: &str = "/sdcard/Android/data/com.emufleet.reader/files/facts.json";
+
+/// What Android asks the person for before an app may read it.
+const PERMISSIONS: [&str; 7] = [
+  "ACCESS_COARSE_LOCATION",
+  "ACCESS_FINE_LOCATION",
+  "BLUETOOTH_CONNECT",
+  "CAMERA",
+  "QUERY_ALL_PACKAGES",
+  "READ_PHONE_NUMBERS",
+  "READ_PHONE_STATE",
+];
+
+/// Android tells these numbers to no app of a store.
+const SECRET: [&str; 4] = ["identity.serial", "sim.imei", "sim.imsi", "sim.iccid"];
+
+/// Android shows these addresses to no app, and gives this one in their place.
+const ADDRESSES: [&str; 2] = ["network.wifi.mac_address", "bluetooth.address"];
+const NO_ADDRESS: &str = "02:00:00:00:00:00";
+
+/// The answers of the app, asked now.
+async fn facts(engine: &Engine, app: &App) -> Map<String, Value> {
+  shell(engine, app, &format!("rm -f {FACTS}"))
+    .await
+    .expect("rm");
+  let end = Instant::now() + Duration::from_secs(40);
+  loop {
+    let said = shell(engine, app, &format!("cat {FACTS}")).await;
+    let said: Value = serde_json::from_str(&said.expect("cat")).expect("json");
+    if said["code"] == 0 {
+      let text = said["output"].as_str().expect("output");
+      return serde_json::from_str(text).expect("facts");
+    }
+    assert!(Instant::now() < end, "the app wrote no facts: {said}");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+  }
+}
+
+/// The entry of `all` with the same values under `names`.
+fn entry<'a>(all: &'a Value, one: &Value, names: &[&str]) -> Option<&'a Value> {
+  let mut all = all.as_array()?.iter();
+  all.find(|other| names.iter().all(|name| other[name] == one[name]))
+}
+
+/// Each entry of a list that the app reads in another way, found by `names`.
+fn list(path: &str, given: &Value, read: &Value, names: &[&str]) -> Vec<String> {
+  let mut wrong = Vec::new();
+  for one in given.as_array().into_iter().flatten() {
+    let name = names
+      .iter()
+      .map(|name| one[name].to_string())
+      .collect::<Vec<_>>()
+      .join(" ");
+    let Some(read) = entry(read, one, names) else {
+      wrong.push(format!("{path} {name}: missing"));
+      continue;
+    };
+    for (key, value) in one.as_object().into_iter().flatten() {
+      if let Some(seen) = read.get(key)
+        && !is_same(value, seen)
+      {
+        wrong.push(format!("{path} {name} {key}: {value} -> {seen}"));
+      }
+    }
+  }
+  for one in read.as_array().into_iter().flatten() {
+    if entry(given, one, names).is_none() {
+      wrong.push(format!("{path}: {one} is not on the phone"));
+    }
+  }
+  wrong
+}
+
+fn features(given: &Value, read: &Value) -> Vec<String> {
+  let (given, read) = (given.as_object(), read.as_object());
+  let (Some(given), Some(read)) = (given, read) else {
+    return vec!["features: no list".to_string()];
+  };
+  let wanted = given.iter().filter_map(|(name, value)| {
+    let seen = read.get(name).unwrap_or(&Value::Bool(false));
+    (!is_same(value, seen)).then(|| format!("features {name}: {value} -> {seen}"))
+  });
+  let more = read
+    .iter()
+    .filter(|(name, _)| !given.contains_key(*name))
+    .map(|(name, value)| format!("features {name}: {value} is not on the phone"));
+  wanted.chain(more).collect()
+}
+
+/// Two partitions can have one name. Then one of them wins.
+fn properties(given: &Value, read: &Value) -> Vec<String> {
+  let parts: Vec<_> = given
+    .as_object()
+    .into_iter()
+    .flat_map(|parts| parts.values())
+    .filter_map(Value::as_object)
+    .collect();
+  let mut wrong = Vec::new();
+  for name in parts.iter().flat_map(|part| part.keys()) {
+    let seen = &read[name];
+    if !parts.iter().any(|part| part.get(name) == Some(seen)) {
+      wrong.push(format!("build.properties {name}: {seen}"));
+    }
+  }
+  wrong.sort();
+  wrong.dedup();
+  wrong
+}
+
+fn close(given: &Value, read: &Value, most: f64) -> bool {
+  let (given, read) = (given.as_f64(), read.as_f64());
+  given
+    .zip(read)
+    .is_some_and(|(given, read)| (given - read).abs() <= most)
+}
+
+/// Each provider of the phone, and the one that only listens to the others.
+fn providers(given: &Value, read: &Value) -> bool {
+  let name = |all: &Value| -> BTreeSet<String> {
+    let all = all.as_array().into_iter().flatten();
+    all
+      .filter_map(|one| Some(one.as_str()?.to_string()))
+      .collect()
+  };
+  let (mut given, read) = (name(given), name(read));
+  given.insert("passive".to_string());
+  given == read
+}
+
+/// The networks around, with the one that the phone is connected to.
+fn around(wifi: &Value) -> Value {
+  let mut all = wifi["nearby"].as_array().cloned().unwrap_or_default();
+  all.push(wifi.clone());
+  Value::Array(all)
+}
+
+/// Each app gets a number of its own, made from that of the phone.
+fn is_own_number(given: &Value, read: &Value) -> bool {
+  let is_hex = |text: &str| text.len() == 16 && text.bytes().all(|b| b.is_ascii_hexdigit());
+  given != read && read.as_str().is_some_and(is_hex)
+}
+
+/// What the app reads at `path` that is not what the phone has.
+fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec<String> {
+  let wifi = &phone["network"]["wifi"];
+  if path == "network.wifi.nearby" {
+    return list(path, &around(wifi), read, &["bssid"]);
+  }
+  if path.starts_with("network.wifi.") && phone["network"]["kind"] != "wifi" {
+    // Not connected: the app gets no value of a network.
+    return Vec::new();
+  }
+  let count;
+  let given = if path == "processor.count" {
+    let cores = phone["processor"]["cores"].as_array().map_or(0, Vec::len);
+    count = json!(cores);
+    &count
+  } else {
+    match values::get(phone, path) {
+      Some(given) => given,
+      // The phone says nothing of it.
+      None => return Vec::new(),
+    }
+  };
+  let fits = match path {
+    "sensors" => return list(path, given, read, &["type", "is_wake_up"]),
+    "codecs" => return list(path, given, read, &["name"]),
+    "apps" => return list(path, given, read, &["package"]),
+    "features" => return features(given, read),
+    "build.properties" => return properties(given, read),
+    path if SECRET.contains(&path) => read["error"] == "SecurityException",
+    path if ADDRESSES.contains(&path) => way == "settings" || read == NO_ADDRESS,
+    "identity.android_id" => is_own_number(given, read),
+    "place.providers" => providers(given, read),
+    // The time between two questions.
+    "clock.started_at" => close(given, read, 3_000.0),
+    "place.latitude" | "place.longitude" => close(given, read, 1e-6),
+    _ => is_same(given, read),
+  };
+  if fits {
+    return Vec::new();
+  }
+  vec![format!("{path} by {way}: {given} -> {read}")]
+}
+
+/// The parts of an answer that name BareAPK.
+fn named(read: &Value) -> String {
+  let is_named = |one: &String| one.to_lowercase().contains("bareapk");
+  let parts: Vec<String> = match read {
+    Value::Array(all) => all.iter().map(Value::to_string).collect(),
+    Value::Object(all) => all
+      .iter()
+      .map(|(name, value)| format!("{name}: {value}"))
+      .collect(),
+    one => vec![one.to_string()],
+  };
+  let parts: Vec<String> = parts.into_iter().filter(is_named).collect();
+  parts.join(", ")
+}
+
+async fn compare(engine: &Engine, app: &App, when: &str) -> Vec<String> {
+  let phone = engine.phone(&app.phone_id).expect("phone");
+  let facts = facts(engine, app).await;
+  let answer = engine.act(&app.id, "get_device", json!({})).await;
+  let open = not_supported(&answer.expect("get_device"));
+  let mut all = Vec::new();
+  let (mut asked, mut later) = (0, 0);
+  for (path, ways) in &facts {
+    if values::is_listed(&open, path) {
+      later += 1;
+      continue;
+    }
+    for (way, read) in ways.as_object().into_iter().flatten() {
+      asked += 1;
+      if read.to_string().to_lowercase().contains("bareapk") {
+        all.push(format!("{path} by {way} names BareAPK: {}", named(read)));
+      }
+      all.extend(wrong(&phone.device, path, way, read));
+    }
+  }
+  println!(
+    "{} {when}: {asked} questions, {} differences, {later} values that BareAPK does not show yet",
+    phone.model_id,
+    all.len()
+  );
+  let line = |miss| format!("{} {when}: {miss}", phone.model_id);
+  all.into_iter().map(line).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs BareAPK, its Android files, the reader app and a display"]
+async fn an_app_reads_the_values_of_its_phone() {
+  let (engine, out) = engine("reader");
+  let apk = folder("EMUFLEET_TEST_READER").join("reader.apk");
+  let mut all = Vec::new();
+  for model in MAKERS {
+    let wanted = Wanted {
+      model: model.into(),
+      country: Some("DE".into()),
+      ..Wanted::default()
+    };
+    let phone = engine.create_phone(wanted).await.expect("phone");
+    let added = engine.add(vec![apk.clone()], true, Some(phone.id.clone()));
+    let app = added.await.expect("add").app;
+    engine.open(&app.id).await.expect("open");
+    let grants: Vec<_> = PERMISSIONS
+      .iter()
+      .map(|name| format!("pm grant {} android.permission.{name}", app.package))
+      .collect();
+    let granted = shell(&engine, &app, &grants.join("; ")).await;
+    println!("{model}: {}", granted.expect("grant"));
+    all.extend(compare(&engine, &app, "at the start").await);
+
+    let change = json!({
+      "battery": { "percent": 11, "plugged": "usb" },
+      "place": { "latitude": 48.137, "longitude": 11.575, "speed": 3.5, "bearing": 90 },
+      "network": { "kind": "mobile", "mobile": { "signal_dbm": -101 } },
+      "region": { "locale": "fr-FR", "time_zone": "Europe/Paris" },
+      "screen": { "brightness": 200 },
+    });
+    let change = change.as_object().expect("object").clone();
+    engine
+      .change_phone(&phone.id, change)
+      .await
+      .expect("change");
+    all.extend(compare(&engine, &app, "after a change").await);
+    engine.close(&app.id).await.expect("close");
+  }
+  engine.shut_down();
+  std::fs::write(out.join("differences.txt"), all.join("\n")).expect("write");
+  println!("{}", all.join("\n"));
+  assert!(all.is_empty(), "{} answers differ", all.len());
+}

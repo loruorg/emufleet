@@ -9,6 +9,8 @@
 //!
 //! No app gets a network. `EMUFLEET_TEST_OUT` gets a picture of each app.
 
+mod reader;
+
 use super::apk;
 use super::engine::Engine;
 use super::files::Folders;
@@ -798,20 +800,22 @@ fn is_same(given: &Value, shown: &Value) -> bool {
   }
 }
 
+/// The paths that BareAPK takes and does not show to apps yet.
+fn not_supported(answer: &Value) -> Vec<String> {
+  let all = answer["not_supported"].as_array().into_iter().flatten();
+  all
+    .filter_map(|path| Some(path.as_str()?.strip_prefix("device.")?.to_string()))
+    .collect()
+}
+
 /// What an app sees that is not what its phone has, as far as BareAPK shows it.
 async fn misses(engine: &Engine, app: &App) -> Vec<String> {
   let phone = engine.phone(&app.phone_id).expect("phone").device;
   let answer = engine.act(&app.id, "get_device", json!({})).await;
   let answer = answer.expect("get_device");
-  let (shown, open) = (&answer["device"], &answer["not_supported"]);
-  let open: Vec<&str> = open
-    .as_array()
-    .into_iter()
-    .flatten()
-    .filter_map(|path| path.as_str()?.strip_prefix("device."))
-    .collect();
+  let open = not_supported(&answer);
   let given = super::calls::device(&phone);
-  let shown = shown.as_object().expect("device");
+  let shown = answer["device"].as_object().expect("device");
   values::paths(&given)
     .into_iter()
     .filter(|path| !values::is_listed(&open, path))
