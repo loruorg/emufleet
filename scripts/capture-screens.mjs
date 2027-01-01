@@ -181,7 +181,7 @@ const SCENES = [
     act: openApp("Maps"),
     wait: 3200,
   },
-  ...["folder", "device", "route"].map((what) => ({
+  ...["folder", "device", "route", "browser"].map((what) => ({
     name: `apps-${what}-missing`,
     query: `scene=fleet&compat=${what}-missing`,
     act: openApp("Maps"),

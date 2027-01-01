@@ -130,19 +130,20 @@ jobs:
         if: inputs.program_ref != '' || inputs.program_run != ''
         run: |
           exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
-          "$RUNNER_TEMP/program/bareapk$exe" --version
+          version=$("$RUNNER_TEMP/program/bareapk$exe" --version | grep -oE '[0-9]+[.][0-9]+[.][0-9]+')
           # Without a drive letter, which tar on Windows takes for the name of a computer.
           (cd "$RUNNER_TEMP" && tar -czf program.tar.gz program)
           node -e '
             const { createHash } = require("node:crypto");
             const { readFileSync, writeFileSync } = require("node:fs");
-            const [archive, target] = process.argv.slice(1);
+            const [archive, target, version] = process.argv.slice(1);
             const file = "src-tauri/src/compat/program.json";
             const pins = JSON.parse(readFileSync(file, "utf8"));
             const bytes = readFileSync(archive);
+            pins.version = version;
             pins.files = { [target]: { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } };
             writeFileSync(file, JSON.stringify(pins, null, 2));
-          ' "$RUNNER_TEMP/program.tar.gz" "$TARGET"
+          ' "$RUNNER_TEMP/program.tar.gz" "$TARGET" "$version"
 
       - name: Build
         run: |
@@ -168,10 +169,12 @@ jobs:
             codesign --verify --strict --verbose=2 "$app"
           fi
 
-      - name: Get an app
+      - name: Get two apps
         run: |
           curl -fsSL --retry 2 -o "$RUNNER_TEMP/app.apk" https://f-droid.org/repo/dev.corruptedark.openchaoschess_53.apk
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/web.apk" https://f-droid.org/repo/app.hexodus.ios_47.apk
           echo "3d1d63a593bd4844a3e4948b83dbb7c2e53165d8cb62c361c0a2ab20f3834e75  $RUNNER_TEMP/app.apk" > "$RUNNER_TEMP/sum"
+          echo "389bea9f4997ba5d971acbf484887e9a7498dc3b230a3c34f3a8908a9a7195b4  $RUNNER_TEMP/web.apk" >> "$RUNNER_TEMP/sum"
           if command -v sha256sum > /dev/null; then sha256sum -c "$RUNNER_TEMP/sum"; else shasum -a 256 -c "$RUNNER_TEMP/sum"; fi
 
       - name: Install Appium
@@ -190,7 +193,7 @@ jobs:
             sleep 2
             openbox &
           fi
-          scripts/run-apps.sh "$PROGRAMS/emufleet-mcp" "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/pictures"
+          scripts/run-apps.sh "$PROGRAMS/emufleet-mcp" "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/web.apk" "$RUNNER_TEMP/pictures"
 
       # tar keeps the signature and the links of the app, which an artifact alone does not.
       - name: Pack the app for a look on a real Mac
