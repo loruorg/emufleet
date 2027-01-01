@@ -1,15 +1,5 @@
 import { type IconProps, Mark } from "./mark";
 
-/** One phone with its camera. */
-export function PhoneMark(props: IconProps) {
-  return (
-    <Mark {...props}>
-      <rect x="5.5" y="2.5" width="9" height="15" rx="2.25" />
-      <path d="M10 5h.01" strokeWidth={2} />
-    </Mark>
-  );
-}
-
 /** Two phones, one behind the other: the tab of all phones. */
 export function PhonesMark(props: IconProps) {
   return (

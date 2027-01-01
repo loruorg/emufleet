@@ -46,7 +46,7 @@ html[data-theme-reveal] *::after {
 }
 
 /* The chosen phone wears a 2px ink ring with a ground-coloured gap: the same
- * "this one" mark a selected device carries, drawn without a hue. */
+ * mark as the focus ring, drawn without a hue. */
 .theme-mini-on {
   box-shadow:
     0 0 0 2px var(--panel),

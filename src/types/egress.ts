@@ -34,7 +34,6 @@
  *
  * Events:
  * - `egress-changed`: no payload. The library changed.
- * - `egress-now`: RouteNow, when the state of a gateway changes.
  * - `egress-core-progress`: CoreProgress, during `egress_core_install`.
  */
 

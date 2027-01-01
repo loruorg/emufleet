@@ -8,10 +8,9 @@ import { formatPercent } from "@/lib/format";
 export type GlassState = "idle" | "checking" | "filling" | "ready" | "failed";
 
 /**
- * The first device before it exists: a frame with black glass. Setup fills
- * the glass from the bottom as bytes land, with the share in the data face
- * across it; a failure strikes it. It has the shape of the device screen's
- * frame, so the hand-off can move it there.
+ * The frame of a phone with black glass. Setup fills the glass from the bottom
+ * as bytes land, with the share in the data face across it. A failure strikes
+ * it.
  *
  * The fill is a scaled plane (`transform` only). The share reads on both the
  * black and the ink half because it is drawn in `difference` blend.

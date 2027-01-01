@@ -5,7 +5,12 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { messageOf } from "@/lib/message";
-import type { ApiRequestRow, ApiStatus } from "@/types/api";
+import {
+  API_REQUEST_EVENT,
+  API_STATUS_EVENT,
+  type ApiRequestRow,
+  type ApiStatus,
+} from "@/types/api";
 
 /** How many requests the screen keeps. The backend ring holds 50. */
 const KEEP = 30;
@@ -14,9 +19,7 @@ export interface ApiState {
   status: ApiStatus | null;
   /** Newest first. */
   requests: ApiRequestRow[];
-  /** Bumped on every live request. */
-  pulse: number;
-  /** The request that bumped `pulse`. */
+  /** The last live request. */
   last: ApiRequestRow | null;
   error: string | null;
   busy: boolean;
@@ -35,7 +38,6 @@ export interface ApiState {
 export function useApi(): ApiState {
   const [status, setStatus] = useState<ApiStatus | null>(null);
   const [requests, setRequests] = useState<ApiRequestRow[]>([]);
-  const [pulse, setPulse] = useState(0);
   const [last, setLast] = useState<ApiRequestRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,13 +62,12 @@ export function useApi(): ApiState {
     live.current = true;
     void reload();
     const subscriptions = [
-      listen<ApiRequestRow>("api-request", (event) => {
+      listen<ApiRequestRow>(API_REQUEST_EVENT, (event) => {
         if (!live.current) return;
         setRequests((prev) => [event.payload, ...prev].slice(0, KEEP));
         setLast(event.payload);
-        setPulse((value) => value + 1);
       }),
-      listen<ApiStatus>("api-status", (event) => {
+      listen<ApiStatus>(API_STATUS_EVENT, (event) => {
         if (live.current) setStatus(event.payload);
       }),
     ];
@@ -128,7 +129,6 @@ export function useApi(): ApiState {
   return {
     status,
     requests,
-    pulse,
     last,
     error,
     busy,

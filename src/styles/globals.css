@@ -16,16 +16,14 @@
  *
  * WHAT CARRIES MEANING WITHOUT COLOUR
  *
- * Status was never encoded by hue here — the marks have always carried it in
- * their FORM (solid, part-filled, outline, outline-with-a-strike), which is why
- * this ramp could replace the palette without touching the instruments. Colour
- * now does one job only: it RANKS. The ramp runs
+ * A mark carries its status in its FORM (solid, part-filled, outline,
+ * outline-with-a-strike). The tone only RANKS. The ramp runs
  *
- *     stopped → running → booting → error → signal
+ *     track → muted → ink → signal
  *
  * from quietest to loudest in both themes; in light that means light to dark
  * and in dark it means dark to light. `--signal` is the single loudest value in
- * the system and marks the ACTIVE device. It is never a button fill.
+ * the system: a pressed solid button and a failure.
  *
  * Because nothing can be louder than the signal, a destructive control cannot
  * reach for a colour. It INVERTS instead: see `[data-destructive]` below.
@@ -43,8 +41,6 @@
   /* A real scale, so nothing has to write text-[0.6875rem] again. */
   --text-micro: 0.625rem; /* 10px — column ticks, dense readouts */
   --text-micro--line-height: 0.875rem;
-  --text-label: 0.6875rem; /* 11px — the one that was arbitrary in six files */
-  --text-label--line-height: 1rem;
   --text-xs: 0.75rem; /* 12px — status bar, hints, secondary data */
   --text-xs--line-height: 1.0625rem;
   --text-sm: 0.8125rem; /* 13px — the body size of this app */
@@ -53,17 +49,6 @@
   --text-base--line-height: 1.3125rem;
   --text-lg: 1rem; /* 16px — section titles */
   --text-lg--line-height: 1.375rem;
-  --text-xl: 1.25rem; /* 20px — inspector head */
-  --text-xl--line-height: 1.5rem;
-  --text-2xl: 1.75rem; /* 28px — the one big number */
-  --text-2xl--line-height: 1.875rem;
-
-  /* Density. A 30-device fleet fits on one screen because of these. */
-  --spacing-rail: 3.25rem; /* 52px icon rail */
-  --spacing-row: 2.75rem; /* 44px row */
-  --spacing-strip: 6.25rem; /* 100px fleet strip */
-  --spacing-statusbar: 1.75rem; /* 28px status bar */
-
   /* The phone world's radii: a chip, a field, a card, a sheet. Pills are
    * fully round (`rounded-full`) and grouped lists use `--radius-group`. */
   --radius-xs: 4px;
@@ -84,42 +69,13 @@
   --color-faint: var(--faint);
   --color-hairline: var(--hairline);
   --color-signal: var(--signal);
-  --color-running: var(--running);
-  --color-booting: var(--booting);
-  --color-stopped: var(--stopped);
   --color-error: var(--error);
   --color-error-ink: var(--error-ink);
-  --color-running-ink: var(--running-ink);
-  --color-booting-ink: var(--booting-ink);
   --color-ring: var(--ring);
   --color-hover: var(--hover);
   --color-raised-hover: var(--raised-hover);
   --color-well: var(--well);
   --color-thumb: var(--thumb);
-
-  /* Aliases so the shadcn primitives keep resolving. Same tokens, new names. */
-  --color-background: var(--ground);
-  --color-foreground: var(--ink);
-  --color-card: var(--panel);
-  --color-card-foreground: var(--ink);
-  --color-popover: var(--panel);
-  --color-popover-foreground: var(--ink);
-  --color-primary: var(--ink);
-  --color-primary-foreground: var(--ground);
-  --color-secondary: var(--raised);
-  --color-secondary-foreground: var(--ink);
-  --color-muted-foreground: var(--muted);
-  --color-accent: var(--raised);
-  --color-accent-foreground: var(--ink);
-  --color-destructive: var(--error);
-  --color-destructive-foreground: var(--ink);
-  /* Legacy status aliases, so surfaces not yet ported keep rendering. Prefer
-   * `statusTone()` / `statusInk()` from `@/components/fleet-strip/barriers`. */
-  --color-success: var(--running);
-  --color-success-foreground: var(--ground);
-  --color-warning: var(--booting);
-  --color-warning-foreground: var(--ground);
-  --color-border: var(--hairline);
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -144,33 +100,22 @@
  * The two ramps, by name, in both themes.
  *
  * Every shade in the product is one of these. The theme tokens below point at
- * them. A picture of one theme drawn inside the other (a theme preview) and the
- * lit glass of a device (bright in both themes) read the ramp directly.
+ * them. A picture of one theme drawn inside the other (a theme preview) reads
+ * the ramp directly.
  * ---------------------------------------------------------------------- */
 :root {
   --paper-ground: #f2f2f2;
   --paper-panel: #ffffff;
   --paper-raised: #e8e8e8;
-  --paper-sunken: #dcdcdc;
   --paper-track: #c8c8c8;
   --paper-ink: #161616;
   --paper-muted: #5c5c5c;
-  --paper-faint: #6b6b6b;
-  --paper-stopped: #787878;
-  --paper-running: #585858;
-  --paper-booting: #333333;
   --night-ground: #000000;
   --night-panel: #111111;
   --night-raised: #1e1e1e;
-  --night-sunken: #080808;
   --night-track: #333333;
-  --night-float: #1e1e1e;
   --night-ink: #ededed;
   --night-muted: #9c9c9c;
-  --night-faint: #7d7d7d;
-  --night-stopped: #6a6a6a;
-  --night-running: #a8a8a8;
-  --night-booting: #d6d6d6;
   --white: #ffffff;
   --black: #000000;
 
@@ -184,7 +129,7 @@
    *
    *   ground · panel · raised · track · muted · ink · signal
    *
-   * The only colour in the app is on the glass of a running device. */
+   * The only colour in the app comes from the icons and pictures of apps. */
   --ground: var(--paper-ground);
   --panel: var(--paper-panel);
   --raised: var(--paper-raised);
@@ -220,7 +165,7 @@
 }
 
 /* Declared on every themed element, so a dark island inside the light theme
- * (a device frame) resolves its roles from its own tones. */
+ * (the setup glass) resolves its roles from its own tones. */
 :root,
 .dark {
   /* Roles. A press sinks to the ground; a floating layer is a panel; a
@@ -235,13 +180,7 @@
   --faint: var(--muted);
   --ring: var(--ink);
 
-  /* Status ranks by form, not tone: quiet marks are muted, live ones ink,
-   * a failure is the signal. */
-  --stopped: var(--muted);
-  --running: var(--ink);
-  --running-ink: var(--ink);
-  --booting: var(--ink);
-  --booting-ink: var(--ink);
+  /* A failure is the signal. */
   --error: var(--signal);
   --error-ink: var(--signal);
 }

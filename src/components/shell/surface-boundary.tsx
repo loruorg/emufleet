@@ -8,21 +8,15 @@ import i18n from "@/i18n";
 /**
  * A wall between one surface and the rest of the app.
  *
- * Nine surfaces register into this shell and every one of them renders data
- * that came off the wire. Without a boundary, a single unexpected shape in a
- * single inspector section takes the ENTIRE window to a blank page: the fleet
- * disappears, the strip disappears, and a developer watching thirty emulators
- * loses the thing they were watching. That is the most damaging failure this
- * interface can have, and it is not hypothetical.
- *
- * So each pane and each inspector section renders inside one of these. A
- * failure costs its own strip of the column and says so, naming the surface and
- * quoting the error, and everything else keeps running.
+ * Every surface renders data that came off the wire. Without a boundary, one
+ * unexpected shape in one of them takes the whole window to a blank page.
+ * With it, a failure costs its own part of the column and says so, with the
+ * name of the surface and the error, and everything else keeps running.
  */
 interface BoundaryProps {
   /** Named in the failure line, so the report says which surface broke. */
   label: string;
-  /** Reset the boundary when this changes, e.g. the selected device id. */
+  /** Reset the boundary when this changes, such as the id of an app. */
   resetKey?: string;
   /**
    * Render the failure as one short inline string instead of the full card.
@@ -53,8 +47,7 @@ export class SurfaceBoundary extends Component<BoundaryProps, BoundaryState> {
     props: BoundaryProps,
     state: BoundaryState,
   ): Partial<BoundaryState> | null {
-    // A new device is a new chance: the section that failed on the last one may
-    // be perfectly fine on this one.
+    // What failed for one app can work for the next one.
     if (props.resetKey !== state.resetKey) {
       return { message: null, resetKey: props.resetKey };
     }

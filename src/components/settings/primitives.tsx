@@ -20,12 +20,11 @@
 
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { motion } from "motion/react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Chevron, Copy, Folder } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Check, Copy, Folder } from "@/components/icons";
 import { messageOf } from "@/lib/message";
-import { useReveal, useTransitionFor } from "@/lib/motion";
+import { useTransitionFor } from "@/lib/motion";
 import { showErrorToast } from "@/lib/toast-utils";
 import { cn } from "@/lib/utils";
 
@@ -171,51 +170,6 @@ export function PathText({ path }: { path: string }) {
   );
 }
 
-/**
- * One control in a section column: its name and its CURRENT value on one
- * line, the control under it, the consequence under that.
- *
- * The value shown is always the one the device reported back, never the one
- * that was typed: three of the tools behind these settings report success
- * while doing nothing, so the read-back is the only honest source.
- */
-export function Field({
-  label,
-  value,
-  valueTone,
-  valueTitle,
-  note,
-  children,
-}: {
-  label: string;
-  value?: React.ReactNode;
-  valueTone?: string;
-  valueTitle?: string;
-  note?: React.ReactNode;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-1">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-ink shrink-0 text-base">{label}</span>
-        {value !== undefined && value !== null ? (
-          <span
-            className="font-data min-w-0 truncate text-xs"
-            style={{ color: valueTone ?? "var(--ink)" }}
-            title={
-              valueTitle ?? (typeof value === "string" ? value : undefined)
-            }
-          >
-            {value}
-          </span>
-        ) : null}
-      </div>
-      {children}
-      {note}
-    </div>
-  );
-}
-
 /* -------------------------------------------------------------------------
  * Controls
  * ---------------------------------------------------------------------- */
@@ -348,90 +302,6 @@ export function Segmented<T extends string>({
 }
 
 /**
- * A field that commits on Enter or on its own action, and shows the value the
- * device reported BACK rather than the one that was typed.
- */
-export function CommitField({
-  label,
-  value,
-  placeholder,
-  action,
-  onCommit,
-  busy,
-  disabled,
-  invalid,
-  type = "text",
-  width,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  action: string;
-  onCommit: (value: string) => void;
-  busy?: boolean;
-  disabled?: boolean;
-  invalid?: boolean;
-  type?: "text" | "number";
-  width?: number;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState(value);
-  const [touched, setTouched] = useState(false);
-  const current = touched ? draft : value;
-
-  return (
-    <form
-      className="flex w-full items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!disabled && !busy) onCommit(current.trim());
-      }}
-    >
-      <label className="sr-only" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type={type}
-        value={current}
-        placeholder={placeholder}
-        disabled={disabled}
-        aria-invalid={invalid || undefined}
-        onChange={(event) => {
-          setTouched(true);
-          setDraft(event.target.value);
-        }}
-        onBlur={() => {
-          if (draft === value) setTouched(false);
-        }}
-        style={width ? { width } : undefined}
-        // The edge is tone, not a drawn box: the field sits a step below its
-        // surface.
-        className={cn(
-          "bg-sunken text-ink placeholder:text-muted font-data h-11 min-w-0 rounded-md px-3.5 text-sm outline-none",
-          "focus:shadow-[inset_0_0_0_1.5px_var(--muted)]",
-          "aria-invalid:shadow-[inset_0_0_0_1.5px_var(--error-ink)]",
-          "transition-[box-shadow] duration-150",
-          "disabled:pointer-events-none disabled:opacity-(--disabled)",
-          width ? "" : "flex-1",
-        )}
-      />
-      <Button
-        type="submit"
-        variant="soft"
-        className="h-11"
-        // Not disabled by `invalid`: a disabled default button blocks Enter,
-        // and the corrected value has to be able to commit.
-        disabled={disabled || busy}
-        aria-busy={busy || undefined}
-      >
-        {action}
-      </Button>
-    </form>
-  );
-}
-
-/**
  * Copy a value to the clipboard. The mark turns into a check for a beat when
  * the copy landed, which is the whole confirmation.
  */
@@ -508,60 +378,6 @@ export function RevealButton({ path, name }: { path: string; name: string }) {
     >
       <Folder className="size-4" />
     </button>
-  );
-}
-
-/**
- * Progressive disclosure.
- *
- * Closed, the body is genuinely not rendered; open, it is on screen at full
- * height from the first frame and only travels a few pixels. No height is
- * animated, so a dead animation engine can never leave a section collapsed
- * over its own content.
- */
-export function Disclosure({
-  label,
-  hideLabel,
-  children,
-}: {
-  label: string;
-  hideLabel: string;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const transition = useTransitionFor("state");
-  const reveal = useReveal({ y: 4 });
-
-  return (
-    <div className="mt-1">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="pill text-muted hover:bg-raised hover:text-ink -ml-2.5 flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs outline-none"
-      >
-        <motion.span
-          aria-hidden="true"
-          className="flex shrink-0"
-          initial={false}
-          animate={{ rotate: open ? 0 : -90 }}
-          transition={transition}
-        >
-          <Chevron className="size-3.5" />
-        </motion.span>
-        {open ? hideLabel : label}
-      </button>
-      {open ? (
-        <motion.div
-          initial={reveal.initial}
-          animate={reveal.animate}
-          transition={transition}
-          className="mt-1.5"
-        >
-          {children}
-        </motion.div>
-      ) : null}
-    </div>
   );
 }
 
