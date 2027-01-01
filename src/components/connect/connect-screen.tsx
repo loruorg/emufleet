@@ -119,7 +119,10 @@ export function ConnectScreen() {
             onChange={(next) => void api.setEnabled(next)}
           />
         </Row>
-        <Row label={t("connect.address")} detail={mcpUrl}>
+        <Row
+          label={t("connect.address")}
+          description={<span className="font-data">{mcpUrl}</span>}
+        >
           <RoundButton
             label={t("connect.copyAddress")}
             onClick={() => void copy(mcpUrl, t("connect.address"))}
