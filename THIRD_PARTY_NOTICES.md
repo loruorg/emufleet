@@ -73,3 +73,20 @@ SHA-256, and keeps the `xray` executable and its `geoip.dat` and `geosite.dat`
 files in the EmuFleet data folder. The source code and the complete
 [MPL-2.0](https://github.com/XTLS/Xray-core/blob/main/LICENSE) terms are in
 the upstream repository.
+
+## Facts about phone models
+
+The catalog of models in `src-tauri/src/phones/catalog` has facts from public
+sources. Each file names its own.
+
+- [OpenGL ES Hardware Database](https://opengles.gpuinfo.org) by Sascha Willems,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): graphics, sensors
+  and features. Changed: written as JSON, with a type for each sensor.
+- [TAC Database](https://github.com/MoazEb/tac-database), MIT: type codes of
+  IMEIs
+- [MAC address register](https://standards-oui.ieee.org) of the IEEE: address
+  prefixes of the makers
+- [Time zone database](https://www.iana.org/time-zones), public domain: time
+  zones and the places of their cities
+- [Open-Meteo](https://open-meteo.com) with Copernicus DEM,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): heights of cities

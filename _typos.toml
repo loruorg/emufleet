@@ -6,6 +6,7 @@ extend-exclude = [
   # Country codes, names of operators, and names from the files of makers.
   "src-tauri/src/phones/countries.json",
   "src-tauri/src/phones/catalog/",
+  "src-tauri/src/phones/makers.json",
 ]
 
 [default]
