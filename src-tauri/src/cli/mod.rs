@@ -26,16 +26,15 @@ const INSTRUCTIONS: &str = include_str!("../../../docs/agents.md");
 const SKILL: &str = include_str!("../../../skills/emufleet/SKILL.md");
 
 const HELP: &str = "\
-EmuFleet runs Android emulators on this computer.
+EmuFleet runs Android apps on this computer.
 
 Usage: emufleet [command]
 With no command, the app opens.
 
 Commands:
   check                    What setup still needs, each with the command that does it
-  setup                    Install the emulator and a system image, and make a first device
+  setup                    Get the Android files that apps need
       --accept-licenses    Accept Google's Android SDK license (ask the user first)
-      --image <package>    A system image other than the newest stable one
   api on [--port <n>]      Turn on the local API and MCP server, and open the app
   api off                  Turn them off
   api status               The address, the token file and whether the API answers
@@ -48,8 +47,6 @@ Commands:
 
 Options:
   --json                   Print JSON (check, setup, api, connect, tools)
-  --open <device>          Open the app with a device in its own window
-  --fleet                  Open the app with the fleet wall
   --mcp-stdio              Run the MCP stdio bridge
   -h, --help               Print this help
   -V, --version            Print the version
@@ -155,9 +152,6 @@ pub fn console(argv: &[String], terminal: bool) -> Console {
     None if !terminal => Console::Bridge,
     None if called_emufleet => Console::App,
     Some("--mcp-stdio" | "--convoy") => Console::Bridge,
-    Some(first) if first == "--fleet" || first == "--open" || first.starts_with("--open=") => {
-      Console::App
-    }
     _ => Console::Command,
   }
 }
@@ -265,10 +259,6 @@ mod tests {
     assert_eq!(run(&["emufleet-mcp"], true), Console::Command);
     assert_eq!(run(&["/opt/homebrew/bin/emufleet"], true), Console::App);
     assert_eq!(
-      run(&["emufleet", "--open", "Pixel 10"], false),
-      Console::App
-    );
-    assert_eq!(
       run(&["emufleet", "no-such-command"], false),
       Console::Command
     );
@@ -282,8 +272,6 @@ mod tests {
     assert!(wants(&argv(&["emufleet", "--help"])));
     for app in [
       &["emufleet"][..],
-      &["emufleet", "--open", "Pixel 9"],
-      &["emufleet", "--fleet"],
       &["emufleet", "-psn_0_12345"],
       &["emufleet", "--mcp-stdio"],
       &["emufleet", "--api-on"],
@@ -294,10 +282,10 @@ mod tests {
 
   #[test]
   fn options_are_taken_in_any_order_and_the_rest_is_refused() {
-    let mut a = args(&["--json", "tap", "--port=50000", "--image", "x"]);
+    let mut a = args(&["--json", "tap", "--port=50000", "--folder", "x"]);
     assert!(a.flag("--json"));
     assert_eq!(a.value("--port").expect("port").as_deref(), Some("50000"));
-    assert_eq!(a.value("--image").expect("image").as_deref(), Some("x"));
+    assert_eq!(a.value("--folder").expect("folder").as_deref(), Some("x"));
     assert_eq!(a.next().as_deref(), Some("tap"));
     assert_eq!(a.next(), None);
     assert!(a.done().is_ok());

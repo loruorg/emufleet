@@ -51,7 +51,6 @@ mod tests {
   fn an_old_config_without_api_fields_still_loads() {
     let old = r#"{"sdk_path":"/sdk","default_api_level":34}"#;
     let cfg: AppConfig = serde_json::from_str(old).expect("old config parses");
-    assert_eq!(cfg.sdk_path.as_deref(), Some("/sdk"));
     assert_eq!(cfg.api, ApiConfig::default());
     assert!(!cfg.api.enabled, "the API is off until the user enables it");
     assert_eq!(cfg.api.port, DEFAULT_PORT);
@@ -59,8 +58,7 @@ mod tests {
 
   #[test]
   fn a_partial_api_section_keeps_the_other_defaults() {
-    let cfg: AppConfig =
-      serde_json::from_str(r#"{"sdk_path":null,"api":{"enabled":true}}"#).expect("parses");
+    let cfg: AppConfig = serde_json::from_str(r#"{"api":{"enabled":true}}"#).expect("parses");
     assert!(cfg.api.enabled);
     assert_eq!(cfg.api.port, DEFAULT_PORT);
   }
@@ -74,7 +72,6 @@ mod tests {
         launch_from_bridge: true,
         clients_use_bridge: true,
       },
-      ..AppConfig::default()
     };
     let json = serde_json::to_string(&cfg).expect("serialise");
     let back: AppConfig = serde_json::from_str(&json).expect("parse");

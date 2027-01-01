@@ -129,7 +129,7 @@ mod tests {
     let value = serde_json::to_value(RequestRow::new(
       "POST",
       "/mcp",
-      Some("list_devices".into()),
+      Some("list_computer_apps".into()),
       200,
       3,
     ))

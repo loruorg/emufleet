@@ -5,13 +5,19 @@
 
 use super::model::Failure;
 use std::collections::BTreeSet;
+use std::net::{Ipv4Addr, TcpListener};
 use std::ops::RangeInclusive;
 
-/// Away from the ports of emulators, which adb looks at by itself.
+/// Away from the ports from 5555 on, which adb looks at by itself.
 const PORTS: RangeInclusive<u16> = 47500..=47999;
 
 pub fn address(port: u16) -> String {
   format!("127.0.0.1:{port}")
+}
+
+/// Nothing listens on this port.
+pub fn is_free(port: u16) -> bool {
+  TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
 /// The port of an entry: the one it has, or the first free one when it has

@@ -1,18 +1,15 @@
-//! Route commands: the library, import and export, checks, and which device
-//! uses which route. Every one is listed in `src/types/egress.ts`. The work
-//! is in [`crate::egress::service`].
+//! Route commands: the library, import and export, and checks. Every one is
+//! listed in `src/types/egress.ts`. The work is in [`crate::egress::service`].
 //!
 //! No reply carries a password, key or share link, except `egress_export`,
 //! whose whole purpose is a file the user keeps.
 
-use crate::device::DeviceStore;
+use crate::compat::engine;
 use crate::egress::model::{
-  CoreStatus, DeviceRoute, EgressError, EgressErrorKind, EgressLibrary, ExportFormat,
-  ImportPreview, ImportResult, ProxyEntry, ProxyInput, ProxyProtocol, RouteCheck, RouteEntry,
+  CoreStatus, EgressError, EgressLibrary, ExportFormat, ImportPreview, ImportResult, ProxyEntry,
+  ProxyInput, ProxyProtocol, RouteCheck, RouteEntry,
 };
 use crate::egress::service;
-use std::collections::BTreeSet;
-use tauri::State;
 
 #[tauri::command]
 pub async fn egress_library() -> Result<EgressLibrary, EgressError> {
@@ -33,20 +30,10 @@ pub async fn egress_update(
   service::rename(&id, name.as_deref(), tags.as_deref())
 }
 
-/// Refused with kind `assigned` while a device uses the route.
+/// Refused with kind `assigned` while an app uses the route.
 #[tauri::command]
-pub async fn egress_delete(id: String, devices: State<'_, DeviceStore>) -> Result<(), EgressError> {
-  let fleet = devices.list();
-  let known: BTreeSet<String> = fleet.iter().map(|device| device.id.clone()).collect();
-  service::delete(&id, &known, |device_id| {
-    fleet
-      .iter()
-      .find(|device| device.id == device_id)
-      .map_or_else(
-        || device_id.to_string(),
-        |device| device.display_name.clone(),
-      )
-  })
+pub async fn egress_delete(id: String) -> Result<(), EgressError> {
+  service::delete(&id, &engine().names_on_route(&id))
 }
 
 #[tauri::command]
@@ -99,37 +86,13 @@ pub async fn egress_export_file(
 }
 
 #[tauri::command]
-pub async fn egress_check(
-  id: String,
-  devices: State<'_, DeviceStore>,
-) -> Result<RouteCheck, EgressError> {
-  service::check(&id, &devices.list()).await
+pub async fn egress_check(id: String) -> Result<RouteCheck, EgressError> {
+  service::check(&id).await
 }
 
 #[tauri::command]
 pub async fn egress_check_history(id: String) -> Result<Vec<RouteCheck>, EgressError> {
   service::history(&id)
-}
-
-/// `routeId: null` sends the device direct again.
-#[tauri::command]
-pub async fn egress_assign(
-  device_id: String,
-  route_id: Option<String>,
-  devices: State<'_, DeviceStore>,
-) -> Result<DeviceRoute, EgressError> {
-  let device = devices.get(&device_id).ok_or_else(|| {
-    EgressError::new(
-      EgressErrorKind::NotFound,
-      "That device is not in the catalog. It may have been deleted.",
-    )
-  })?;
-  service::assign(&device, route_id.as_deref()).await
-}
-
-#[tauri::command]
-pub async fn egress_device_route(device_id: String) -> Result<DeviceRoute, EgressError> {
-  Ok(service::device_route(&device_id))
 }
 
 #[tauri::command]
@@ -157,7 +120,7 @@ mod tests {
       .filter_map(|line| line.trim().strip_prefix("* - `egress_"))
       .filter_map(|rest| rest.split(['`', '(']).next())
       .collect();
-    assert_eq!(names.len(), 15, "{names:?}");
+    assert_eq!(names.len(), 13, "{names:?}");
     for name in names {
       let full = format!("egress_{name}");
       assert!(

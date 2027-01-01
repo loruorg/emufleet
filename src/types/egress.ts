@@ -31,9 +31,6 @@
  *   to a file chosen in a save dialog, readable by its owner only.
  * - `egress_check({ id })` -> RouteCheck. Also stored as `lastCheck`.
  * - `egress_check_history({ id })` -> RouteCheck[] (newest first, up to 20)
- * - `egress_assign({ deviceId, routeId })` -> DeviceRoute. `routeId: null`
- *   sends the device direct again.
- * - `egress_device_route({ deviceId })` -> DeviceRoute
  * - `egress_core_status` -> CoreStatus
  * - `egress_core_install` -> CoreStatus (downloads the Xray core)
  *

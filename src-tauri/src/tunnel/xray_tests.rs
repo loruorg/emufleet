@@ -88,7 +88,7 @@ impl Drop for Running {
 
 /// Run the core with `config` on stdin. With `test`, only check the config.
 fn run_core(exe: &Path, config: &serde_json::Value, test: bool) -> Child {
-  let mut command = hidden_command(exe);
+  let mut command = user_command(exe);
   command.arg("run");
   if test {
     command.arg("-test");

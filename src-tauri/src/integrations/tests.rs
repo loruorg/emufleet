@@ -116,7 +116,7 @@ fn expected_entry(id: &str) -> Value {
     }
     "goose" => json!({
       "name": "emufleet",
-      "description": "Android emulators managed by EmuFleet",
+      "description": "Android apps that run on this computer, in EmuFleet",
       "type": "streamable_http",
       "uri": url,
       "headers": auth,
@@ -971,19 +971,15 @@ fn the_status_serialises_in_camel_case() {
 
 #[test]
 fn try_accepts_only_local_api_paths() {
-  for good in [
-    "/v1/devices",
-    "/v1/openapi.json",
-    "/v1/devices/Pixel%208/logcat?lines=5",
-  ] {
+  for good in ["/v1/apps", "/v1/openapi.json", "/v1/proof?nonce=00%2011"] {
     assert!(examples::check_path(good).is_ok(), "{good}");
   }
   for bad in [
     "/mcp",
-    "v1/devices",
+    "v1/apps",
     "/v1/../mcp",
     "//evil.example/v1/",
-    "/v1/devices#x",
+    "/v1/apps#x",
     "/v1/ space",
     "/v1/@host",
   ] {
@@ -1009,5 +1005,5 @@ fn the_openapi_file_gets_a_free_name() {
   assert_eq!(first, dir.path().join("emufleet-openapi.json"));
   assert_eq!(second, dir.path().join("emufleet-openapi-2.json"));
   let document: Value = serde_json::from_str(&read(&first)).expect("json");
-  assert!(document["paths"]["/v1/devices"].is_object());
+  assert!(document["paths"]["/v1/apps"].is_object());
 }

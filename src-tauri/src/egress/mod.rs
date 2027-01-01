@@ -1,5 +1,5 @@
-//! Routes: saved proxies and VPNs, and the local gateway that carries a
-//! device's traffic through one.
+//! Routes: saved proxies and VPNs, and the local gateway that carries the
+//! traffic of an app through one.
 //!
 //! [`upstream`] is the seam between this module and [`crate::tunnel`]: a
 //! parsed route ([`upstream::Upstream`]) goes in, a [`upstream::Dialer`]
@@ -9,35 +9,24 @@
 //! - [`formats`]: proxy lines, share links, WireGuard text, the exports.
 //! - [`library`]: the saved routes, in one owner-only file.
 //! - [`dial`]: HTTP CONNECT, SOCKS4/4a and SOCKS5 dialers.
-//! - [`gateway`]: the per-device HTTP proxy on 127.0.0.1. It fails closed.
-//! - [`runtime`]: which device has which gateway, one dialer per route.
-//! - [`check`]: exit address, latency and encrypted DNS through a route.
-//! - [`guard`]: encrypted DNS and UDP/IPv6 blocking inside the guest.
-//! - [`guest`]: keeps each routed guest's guards in line with its route.
-//! - [`watch`]: the route timer.
-//! - [`service`]: what the commands, the API and the device lifecycle call.
+//! - [`gateway`]: the HTTP proxy of an app on 127.0.0.1. It fails closed.
+//! - [`runtime`]: which app has which gateway, one dialer per route.
+//! - [`check`]: exit address and latency of a route.
+//! - [`service`]: what the commands and the API call.
 
 pub mod check;
 pub mod dial;
 pub mod events;
 pub mod formats;
 pub mod gateway;
-pub mod guard;
-pub mod guest;
 pub mod library;
 pub mod model;
 pub mod runtime;
 pub mod service;
 pub mod upstream;
-pub mod watch;
 
 #[cfg(test)]
 pub mod testing;
-
-pub use service::{
-  device_ready, forget_device, launch_route, migrate_legacy, prepare_launch, release_all,
-  release_instance, resume_adopted,
-};
 
 use std::sync::OnceLock;
 

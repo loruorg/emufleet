@@ -14,7 +14,7 @@ use super::files::Build;
 use super::model::{Failure, Options};
 use crate::store::atomic_json;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -89,10 +89,6 @@ pub struct Package {
   /// This build was made ready for fast starts.
   #[serde(default)]
   pub prepared: bool,
-  /// The emulators that have this build, and when each one got it by its own
-  /// clock.
-  #[serde(default)]
-  pub on_devices: BTreeMap<String, String>,
   /// The processor types that it has machine code for. `None` until BareAPK
   /// has looked.
   #[serde(default)]
@@ -434,7 +430,7 @@ impl Library {
       let taken = contents.adb_ports(id);
       (contents.entry(id)?.adb_port, taken)
     };
-    let port = adb::port(own, &taken, crate::runtime::port_pool::tcp_port_free)?;
+    let port = adb::port(own, &taken, adb::is_free)?;
     if own != Some(port) {
       self.note(id, |entry| entry.adb_port = Some(port));
     }
@@ -535,13 +531,6 @@ impl Library {
   /// An app has shown a web page.
   pub fn needs_browser(self: &Arc<Self>, package: &str, build: Build) {
     self.note_build(package, build, |known| known.needs_browser = true);
-  }
-
-  /// Remember when an emulator got a build.
-  pub fn is_on_device(self: &Arc<Self>, package: &str, build: Build, device: &str, at: String) {
-    self.note_build(package, build, |known| {
-      known.on_devices.insert(device.to_string(), at);
-    });
   }
 
   /// Change a build at once and write it a moment later. Nothing changes when
@@ -650,7 +639,6 @@ mod tests {
       files: vec!["base.apk".into()],
       signers: None,
       prepared: false,
-      on_devices: BTreeMap::new(),
       abis: None,
       waits_for_open: false,
       needs_browser: false,
@@ -861,14 +849,11 @@ mod tests {
       number: 1,
     };
     library.is_prepared("org.a", next);
-    library.is_on_device("org.a", next, "pixel", "noon".into());
     let package = library.package("org.a").expect("package");
-    assert!(!package.prepared && package.on_devices.is_empty());
+    assert!(!package.prepared);
     library.is_prepared("org.a", build(2));
-    library.is_on_device("org.a", build(2), "pixel", "noon".into());
     let package = library.package("org.a").expect("package");
     assert!(package.prepared);
-    assert_eq!(package.on_devices["pixel"], "noon");
   }
 
   #[test]
@@ -949,5 +934,36 @@ mod tests {
     assert!(waits());
     library.is_wanted("org.a", build, false).expect("wanted");
     assert!(!waits());
+  }
+
+  /// Until 0.4.0 an app could open in an emulator.
+  #[test]
+  fn an_app_of_an_emulator_opens_on_this_computer() {
+    let folder = tempfile::tempdir().expect("folder");
+    let old = serde_json::json!({
+      "packages": [{
+        "package": "org.a",
+        "label": "Notes",
+        "version": "1.0",
+        "versionCode": 1,
+        "files": ["base.apk"],
+        "onDevices": { "d1": "2026-12-31 10:00:00" },
+        "copies": [{
+          "id": "x",
+          "addedAt": 1,
+          "options": { "target": { "kind": "device", "deviceId": "d1" }, "theme": "dark" },
+          "failure": { "kind": "device_missing", "message": "The emulator is gone." },
+        }],
+      }],
+    });
+    std::fs::write(folder.path().join(FILE_NAME), old.to_string()).expect("write");
+    let library = Library::open(folder.path());
+    assert_eq!(library.warning(), None);
+    let entry = library.find("x").expect("x").entry;
+    let options = Options {
+      theme: Theme::Dark,
+      ..Options::default()
+    };
+    assert_eq!((entry.options, entry.failure), (options, None));
   }
 }

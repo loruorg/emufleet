@@ -8,12 +8,12 @@ use super::files::{Build, Folders, Leftover, new_entry_id};
 use super::host::{Change, Host};
 use super::library::{Entry, Found, Library, Package};
 use super::live::Table;
-use super::model::{App, AppState, Failure, Options, Plan, Target};
+use super::model::{App, AppState, Failure, Options, Plan};
+use super::picture::png_data_url;
 use super::prepare::Preparer;
 use super::program::{self, Programs};
 use super::setup::Job;
-use crate::capture::png_data_url;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -43,14 +43,27 @@ pub struct Engine {
   knows_of_loss: AtomicBool,
 }
 
+/// Where this process has the apps and the program that runs them.
+fn places() -> (Folders, Programs) {
+  let folders = Folders::new(crate::paths::data_root().join("compat"));
+  let programs = Programs::Managed(folders.root().join("program"));
+  (folders, programs)
+}
+
 /// The engine of this process, below the data root.
 pub fn engine() -> &'static Arc<Engine> {
   static ENGINE: OnceLock<Arc<Engine>> = OnceLock::new();
   ENGINE.get_or_init(|| {
-    let folders = Folders::new(crate::paths::config_dir().join("compat"));
-    let programs = Programs::Managed(folders.root().join("program"));
+    let (folders, programs) = places();
     Engine::new(folders, programs)
   })
+}
+
+/// Apps can start, as far as the disk says it. For the command line, which
+/// must not start an engine beside that of the app.
+pub fn has_files() -> bool {
+  let (folders, programs) = places();
+  folders.has_android_files() && programs.find().is_some()
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -150,7 +163,7 @@ impl Engine {
       options: entry.options.clone(),
       adb_address: entry
         .adb_port
-        .filter(|_| entry.options.adb && entry.options.target == Target::Computer)
+        .filter(|_| entry.options.adb)
         .map(adb::address),
       size_bytes: lock(&self.sizes).get(&entry.id).copied(),
       failure: entry.failure.clone(),
@@ -465,7 +478,6 @@ fn read_leftover(folders: &Folders, app: &Leftover) -> Result<Package, Failure> 
     files: app.files.clone(),
     signers: None,
     prepared: false,
-    on_devices: BTreeMap::new(),
     abis: None,
     // Nobody knows any more who has added it.
     waits_for_open: true,

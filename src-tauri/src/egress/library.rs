@@ -8,9 +8,8 @@
 use super::formats::{
   self, ExportFile, ExportProxy, ExportVpn, ProxySpec, RouteKey, Spec, VpnSpec,
 };
-use super::guard::DnsThrough;
 use super::model::{
-  AnyProtocol, Assignment, EgressError, EgressErrorKind, EgressLibrary, ExportFormat, ImportItem,
+  AnyProtocol, EgressError, EgressErrorKind, EgressLibrary, ExportFormat, ImportItem,
   ImportPreview, ImportResult, ProxyEntry, ProxyInput, ProxyProtocol, RouteCheck, RouteEntry,
   RouteKind, VpnEntry, VpnProtocol,
 };
@@ -230,15 +229,6 @@ impl StoredVpn {
   }
 }
 
-/// A device's private DNS settings before a route changed them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DnsBackup {
-  /// `None` when the setting did not exist.
-  pub mode: Option<String>,
-  pub specifier: Option<String>,
-}
-
 /// The whole file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -247,16 +237,9 @@ pub struct LibraryFile {
   pub proxies: Vec<StoredProxy>,
   #[serde(default)]
   pub vpns: Vec<StoredVpn>,
-  /// Device id to route id.
-  #[serde(default)]
-  pub assignments: BTreeMap<String, String>,
   /// Route id to its checks, newest first.
   #[serde(default)]
   pub history: BTreeMap<String, Vec<RouteCheck>>,
-  /// Device id to the private DNS settings a route replaced. Kept until they
-  /// are restored, which can be at the device's next boot.
-  #[serde(default)]
-  pub dns_backups: BTreeMap<String, DnsBackup>,
 }
 
 /// One saved route of either kind.
@@ -267,45 +250,11 @@ pub enum StoredRoute<'a> {
 }
 
 impl StoredRoute<'_> {
-  pub fn name(&self) -> &str {
-    match self {
-      Self::Proxy(proxy) => &proxy.name,
-      Self::Vpn(vpn) => &vpn.name,
-    }
-  }
-
   pub fn upstream(&self) -> Upstream {
     match self {
       Self::Proxy(proxy) => proxy.upstream(),
       Self::Vpn(vpn) => Upstream::WireGuard(vpn.config.clone()),
     }
-  }
-
-  pub fn last_check(&self) -> Option<&RouteCheck> {
-    match self {
-      Self::Proxy(proxy) => proxy.last_check.as_ref(),
-      Self::Vpn(vpn) => vpn.last_check.as_ref(),
-    }
-  }
-
-  /// What the last check says about encrypted DNS through this route.
-  pub fn dns_through(&self) -> DnsThrough {
-    match self.last_check().map(|check| check.dns_reachable) {
-      None => DnsThrough::Unchecked,
-      Some(Some(true)) => DnsThrough::Reachable,
-      Some(_) => DnsThrough::Unreachable,
-    }
-  }
-
-  /// The route was never checked, or not within `max_age`.
-  pub fn check_due(&self, max_age: std::time::Duration) -> bool {
-    let checked = self
-      .last_check()
-      .and_then(|check| chrono::DateTime::parse_from_rfc3339(&check.at).ok());
-    checked.is_none_or(|at| {
-      let age = chrono::Utc::now().signed_duration_since(at);
-      age.to_std().is_ok_and(|age| age >= max_age)
-    })
   }
 }
 
@@ -342,14 +291,6 @@ impl LibraryFile {
     EgressLibrary {
       proxies: self.proxies.iter().map(StoredProxy::entry).collect(),
       vpns: self.vpns.iter().map(StoredVpn::entry).collect(),
-      assignments: self
-        .assignments
-        .iter()
-        .map(|(device_id, route_id)| Assignment {
-          device_id: device_id.clone(),
-          route_id: route_id.clone(),
-        })
-        .collect(),
     }
   }
 
@@ -363,16 +304,6 @@ impl LibraryFile {
       keys.entry(vpn.key()).or_insert_with(|| vpn.id.clone());
     }
     keys
-  }
-
-  /// Devices assigned to a route.
-  pub fn users_of(&self, route_id: &str) -> Vec<String> {
-    self
-      .assignments
-      .iter()
-      .filter(|(_, route)| route.as_str() == route_id)
-      .map(|(device, _)| device.clone())
-      .collect()
   }
 
   /// True when a saved proxy runs on the Xray core.
@@ -528,25 +459,19 @@ impl LibraryFile {
     Err(EgressError::not_found())
   }
 
-  /// Remove a route no device uses. `device_name` turns a device id into the
-  /// name the refusal shows.
-  pub fn delete(
-    &mut self,
-    id: &str,
-    device_name: impl Fn(&str) -> String,
-  ) -> Result<(), EgressError> {
+  /// Remove a route. `users` are the names of everything that goes through
+  /// it, and with one the route stays.
+  pub fn delete(&mut self, id: &str, users: &[String]) -> Result<(), EgressError> {
     self.require(id)?;
-    let users = self.users_of(id);
-    if !users.is_empty() {
-      let names: Vec<String> = users.iter().map(|device| device_name(device)).collect();
-      let (subject, verb) = match names.as_slice() {
-        [one] => (one.clone(), "uses"),
-        [rest @ .., last] => (format!("{} and {last}", rest.join(", ")), "use"),
-        [] => (String::new(), "use"),
-      };
+    let in_use = match users {
+      [] => None,
+      [one] => Some(format!("{one} uses this route.")),
+      [rest @ .., last] => Some(format!("{} and {last} use this route.", rest.join(", "))),
+    };
+    if let Some(in_use) = in_use {
       return Err(EgressError::new(
         EgressErrorKind::Assigned,
-        format!("{subject} {verb} this route. Assign another route to it first."),
+        format!("{in_use} Choose another network there first."),
       ));
     }
     self.proxies.retain(|proxy| proxy.id != id);
@@ -676,34 +601,6 @@ impl LibraryFile {
           .map_err(|e| EgressError::storage(format!("The export could not be written: {e}")))
       }
     }
-  }
-
-  /// Save an HTTP proxy from the old per-device setting, or find the saved
-  /// copy. Returns its id.
-  pub fn adopt_http(
-    &mut self,
-    host: &str,
-    port: u16,
-    username: Option<&str>,
-    password: Option<&str>,
-    now: &str,
-  ) -> Result<String, String> {
-    let spec = formats::fields_spec(
-      ProxyProtocol::Http,
-      host.to_string(),
-      port,
-      username.map(str::to_string),
-      password.map(str::to_string),
-      None,
-      None,
-      None,
-      None,
-    )?;
-    let key = spec.key();
-    if let Some(id) = self.keys().get(&key) {
-      return Ok(id.clone());
-    }
-    Ok(self.add(Spec::Proxy(spec), now))
   }
 }
 
@@ -910,35 +807,6 @@ fn restrict(_path: &Path) {}
 mod tests {
   use super::*;
 
-  #[test]
-  fn a_route_is_due_for_a_check_when_never_or_long_ago_checked() {
-    let check = |at: String| RouteCheck {
-      at,
-      ok: true,
-      exit_ip: None,
-      country: None,
-      latency_ms: None,
-      dns_reachable: Some(true),
-      error: None,
-    };
-    let mut lib = LibraryFile::default();
-    let id = lib.add(
-      Spec::Proxy(formats::parse_proxy_line("10.0.0.1:3128", ProxyProtocol::Http).expect("line")),
-      &now(),
-    );
-    let hour = std::time::Duration::from_secs(3600);
-    assert!(lib.find(&id).expect("route").check_due(hour));
-    lib.record_check(&id, &check(now()));
-    let route = lib.find(&id).expect("route");
-    assert!(!route.check_due(hour));
-    assert_eq!(route.dns_through(), DnsThrough::Reachable);
-    lib.record_check(
-      &id,
-      &check((chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339()),
-    );
-    assert!(lib.find(&id).expect("route").check_due(hour));
-  }
-
   #[tokio::test]
   async fn checks_recorded_soon_reach_the_disk_in_one_write() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -971,7 +839,6 @@ mod tests {
             exit_ip: None,
             country: None,
             latency_ms: None,
-            dns_reachable: None,
             error: Some("down".into()),
           },
         );
@@ -1115,21 +982,18 @@ mod tests {
   }
 
   #[test]
-  fn a_route_in_use_cannot_be_deleted_and_the_refusal_names_the_devices() {
+  fn a_route_in_use_cannot_be_deleted_and_the_refusal_names_the_users() {
     let mut library = library_with_everything();
     let id = library.proxies[0].id.clone();
-    library.assignments.insert("d1".into(), id.clone());
-    library.assignments.insert("d2".into(), id.clone());
     let error = library
-      .delete(&id, |device| format!("Phone {device}"))
+      .delete(&id, &["Notes".into(), "Mail".into()])
       .expect_err("assigned");
     assert_eq!(error.kind, EgressErrorKind::Assigned);
     assert!(
-      error.message.contains("Phone d1 and Phone d2 use"),
+      error.message.contains("Notes and Mail use"),
       "{}",
       error.message
     );
-    library.assignments.clear();
     library.record_check(
       &id,
       &RouteCheck {
@@ -1138,11 +1002,10 @@ mod tests {
         exit_ip: None,
         country: None,
         latency_ms: None,
-        dns_reachable: None,
         error: None,
       },
     );
-    library.delete(&id, |d| d.to_string()).expect("delete");
+    library.delete(&id, &[]).expect("delete");
     assert!(library.find(&id).is_none());
     assert!(!library.history.contains_key(&id));
   }
@@ -1160,7 +1023,6 @@ mod tests {
           exit_ip: None,
           country: None,
           latency_ms: Some(n),
-          dns_reachable: Some(true),
           error: None,
         },
       );
@@ -1234,11 +1096,13 @@ mod tests {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = LibraryStore::open(dir.path().join(LIBRARY_FILE));
     let result: Result<(), EgressError> = store.update(|library| {
-      library.assignments.insert("d".into(), "r".into());
+      library
+        .proxies
+        .push(library_with_everything().proxies.remove(0));
       Err(EgressError::invalid("no"))
     });
     assert!(result.is_err());
-    store.read(|library| assert!(library.assignments.is_empty()));
+    store.read(|library| assert!(library.proxies.is_empty()));
     assert!(!dir.path().join(LIBRARY_FILE).exists());
   }
 

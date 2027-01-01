@@ -72,7 +72,7 @@ fn arguments(given: Option<&str>) -> Result<Map<String, Value>, Failure> {
   match serde_json::from_str(&text) {
     Ok(Value::Object(fields)) => Ok(fields),
     Ok(_) => Err(usage(
-      "The arguments must be a JSON object, such as '{\"device_id\": \"Pixel 10\"}'.",
+      "The arguments must be a JSON object, such as '{\"app_id\": \"Notes\"}'.",
     )),
     Err(e) => Err(usage(format!("The arguments are not valid JSON: {e}."))),
   }
@@ -93,7 +93,7 @@ fn into_file(tool: &Tool, mut fields: Map<String, Value>, folder: &str) -> Map<S
 pub async fn call(mut args: Args) -> Result<(), Failure> {
   let name = args
     .next()
-    .ok_or_else(|| usage("Name the tool to run, such as `emufleet call list_devices`."))?;
+    .ok_or_else(|| usage("Name the tool to run, such as `emufleet call list_computer_apps`."))?;
   let given = args.next();
   args.done()?;
   let tool = find(&name)?;
@@ -124,11 +124,17 @@ mod tests {
 
   #[test]
   fn a_tool_is_found_with_dashes_and_a_wrong_name_gets_a_hint() {
-    assert_eq!(find("list-devices").expect("tool").name, "list_devices");
-    let Err(Failure::Usage(message)) = find("take_screenshot") else {
+    assert_eq!(
+      find("list-computer-apps").expect("tool").name,
+      "list_computer_apps"
+    );
+    let Err(Failure::Usage(message)) = find("screenshot") else {
       panic!("no such tool");
     };
-    assert!(message.contains("The closest is screenshot."), "{message}");
+    assert!(
+      message.contains("The closest is screenshot_computer_app."),
+      "{message}"
+    );
   }
 
   #[test]
@@ -141,15 +147,13 @@ mod tests {
 
   #[test]
   fn a_screenshot_is_saved_unless_the_call_names_a_folder() {
-    for name in ["screenshot", "screenshot_computer_app"] {
-      let shot = api::find(name).expect("tool");
-      let fields = into_file(shot, Map::new(), "/work");
-      assert_eq!(fields["save_to_directory"], "/work", "{name}");
-      let named = arguments(Some(r#"{"save_to_directory": "/shots"}"#)).expect("object");
-      let fields = into_file(shot, named, "/work");
-      assert_eq!(fields["save_to_directory"], "/shots", "{name}");
-    }
-    let tap = api::find("tap").expect("tool");
-    assert!(into_file(tap, Map::new(), "/work").is_empty());
+    let shot = api::find("screenshot_computer_app").expect("tool");
+    let fields = into_file(shot, Map::new(), "/work");
+    assert_eq!(fields["save_to_directory"], "/work");
+    let named = arguments(Some(r#"{"save_to_directory": "/shots"}"#)).expect("object");
+    let fields = into_file(shot, named, "/work");
+    assert_eq!(fields["save_to_directory"], "/shots");
+    let open = api::find("open_computer_app").expect("tool");
+    assert!(into_file(open, Map::new(), "/work").is_empty());
   }
 }

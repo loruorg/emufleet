@@ -1,4 +1,4 @@
-//! Android apps that run as programs of this computer, without an emulator.
+//! Android apps that run as programs of this computer.
 //!
 //! BareAPK (<https://github.com/loruorg/bareapk>) runs the apps. EmuFleet
 //! keeps the library, starts one `bareapk driver` for all apps, and shows
@@ -18,7 +18,10 @@
 //! - [`browser`]: an app that shows web pages.
 //! - [`route`]: an app behind a proxy or VPN.
 //! - [`prepare`]: makes the first start of an app fast.
-//! - [`host`]: the windows and the emulators.
+//! - [`host`]: the windows.
+//! - [`label`]: the name of an app, from its APK.
+//! - [`licence`]: Google's license for the Android files.
+//! - [`picture`]: pictures of apps. [`shared`]: the folder of an app.
 
 pub mod abi;
 pub mod adb;
@@ -30,14 +33,18 @@ pub mod driver;
 pub mod engine;
 pub mod files;
 pub mod host;
+mod label;
 pub mod library;
+mod licence;
 pub mod live;
 pub mod model;
+pub mod picture;
 pub mod prepare;
 pub mod program;
 pub mod route;
 pub mod run;
 pub mod setup;
+mod shared;
 pub mod work;
 
 #[cfg(all(test, target_os = "linux"))]
@@ -45,4 +52,4 @@ mod real;
 #[cfg(test)]
 mod tests;
 
-pub use engine::engine;
+pub use engine::{engine, has_files};

@@ -121,38 +121,12 @@ pub fn router(ctx: Arc<Ctx>) -> Router {
     .route("/v1/health", get(rest::health))
     .route("/v1/proof", get(rest::proof))
     .route("/v1/openapi.json", get(rest::openapi))
-    .route("/v1/setup", get(rest::setup_state).post(rest::start_setup))
     .route("/v1/api/off", post(rest::api_off))
-    .route(
-      "/v1/devices",
-      get(rest::list_devices).post(rest::create_device),
-    )
-    .route(
-      "/v1/devices/{id}",
-      get(rest::get_device).delete(rest::delete_device),
-    )
-    .route("/v1/devices/{id}/start", post(rest::start_device))
-    .route("/v1/devices/{id}/stop", post(rest::stop_device))
-    .route("/v1/devices/{id}/screenshot", post(rest::screenshot))
-    .route("/v1/devices/{id}/shell", post(rest::shell))
-    .route("/v1/devices/{id}/install", post(rest::install_apk))
-    .route("/v1/devices/{id}/location", post(rest::set_location))
-    .route(
-      "/v1/devices/{id}/snapshots",
-      get(rest::list_snapshots).post(rest::save_snapshot),
-    )
-    .route(
-      "/v1/devices/{id}/snapshots/{name}/load",
-      post(rest::load_snapshot),
-    )
-    .route("/v1/devices/{id}/logcat", get(rest::logcat))
-    .route("/v1/images", get(rest::list_images))
-    .route("/v1/catalog", get(rest::catalog))
+    .route("/v1/apps", get(rest::list_apps))
     .route("/v1/routes", get(rest::list_routes).post(rest::add_proxy))
     .route("/v1/routes/import", post(rest::import_routes))
     .route("/v1/routes/{route_id}", delete(rest::delete_route))
     .route("/v1/routes/{route_id}/check", post(rest::check_route))
-    .route("/v1/devices/{id}/route", post(rest::assign_route))
     .route("/v1/tools/{name}", post(rest::tool))
     .route("/v1/teapot", get(rest::teapot))
     .route(
@@ -202,13 +176,15 @@ pub async fn serve(
 pub mod tests {
   use super::*;
   use crate::api::backend::Outcome;
+  use crate::api::compat::CompatOp;
+  use crate::api::routes::RouteOp;
   use crate::api::tools::Op;
   use futures_util::future::BoxFuture;
   use serde_json::{Value, json};
   use std::sync::Mutex;
 
-  /// Answers every operation from memory. A device id of `missing` is not
-  /// found; `ListImages` fails as if no SDK were installed.
+  /// Answers every operation from memory. An app id of `missing` is not
+  /// found, and the list of routes is damaged.
   #[derive(Default)]
   pub struct FakeBackend {
     pub calls: Mutex<Vec<Op>>,
@@ -221,15 +197,14 @@ pub mod tests {
           calls.push(op.clone());
         }
         match op {
-          Op::ListDevices => Ok(Outcome::Json(
-            json!([{ "id": "d1", "display_name": "Pixel" }]),
+          Op::Compat(CompatOp::List) => Ok(Outcome::Json(
+            json!({ "apps": [{ "id": "a1", "name": "Notes" }] }),
           )),
-          Op::GetDevice(a) if a.device_id == "missing" => Err(ApiError::not_found(
-            "No device has the id or name \"missing\".",
-          )),
-          Op::GetDevice(a) => Ok(Outcome::Json(json!({ "id": a.device_id }))),
-          Op::ListImages => Err(ApiError::unavailable("No Android SDK is installed yet.")),
-          Op::Screenshot(_) => Ok(Outcome::Image {
+          Op::Compat(CompatOp::Open(a)) if a.app_id == "missing" => {
+            Err(ApiError::not_found("No app has the id \"missing\"."))
+          }
+          Op::Routes(RouteOp::List) => Err(ApiError::unavailable("The list is damaged.")),
+          Op::Compat(CompatOp::Screenshot(_)) => Ok(Outcome::Image {
             base64: "iVBORw0KGgo=".into(),
             mime: "image/png",
             details: json!({ "width": 1, "height": 1 }),
@@ -403,7 +378,7 @@ pub mod tests {
   async fn every_other_route_needs_the_token() {
     let server = TestServer::start().await;
     let client = TestServer::client();
-    let url = format!("{}/v1/devices", server.base);
+    let url = format!("{}/v1/apps", server.base);
 
     let none = client.get(&url).send().await.expect("send");
     assert_eq!(none.status(), 401);
@@ -440,7 +415,7 @@ pub mod tests {
       "nothing ran without the token"
     );
 
-    let ok = server.get("/v1/devices").send().await.expect("send");
+    let ok = server.get("/v1/apps").send().await.expect("send");
     assert_eq!(ok.status(), 200);
   }
 
@@ -453,7 +428,7 @@ pub mod tests {
       "127.0.0.1:1".to_string(),
     ] {
       let response = server
-        .get("/v1/devices")
+        .get("/v1/apps")
         .header("host", host.as_str())
         .send()
         .await
@@ -468,7 +443,7 @@ pub mod tests {
       .expect("send");
     assert_eq!(health.status(), 403, "health is still Host-checked");
     let localhost = server
-      .get("/v1/devices")
+      .get("/v1/apps")
       .header("host", format!("localhost:{}", server.port))
       .send()
       .await
@@ -481,7 +456,7 @@ pub mod tests {
     let server = TestServer::start().await;
     for origin in ["http://evil.example", "null", "http://localhost:3000"] {
       let response = server
-        .get("/v1/devices")
+        .get("/v1/apps")
         .header("origin", origin)
         .send()
         .await
@@ -496,7 +471,7 @@ pub mod tests {
       );
     }
     let same = server
-      .get("/v1/devices")
+      .get("/v1/apps")
       .header("origin", format!("http://127.0.0.1:{}", server.port))
       .send()
       .await
@@ -509,7 +484,7 @@ pub mod tests {
     let server = TestServer::start().await;
     let big = json!({ "command": "x".repeat(MAX_BODY_BYTES + 10) });
     let response = server
-      .post("/v1/devices/d1/shell", &big)
+      .post("/v1/tools/control_computer_app", &big)
       .send()
       .await
       .expect("send");
@@ -521,21 +496,21 @@ pub mod tests {
     let server = TestServer::start().await;
     let _ = server
       .post(
-        "/v1/devices/d1/shell?secret=1",
-        &json!({ "command": "echo hunter2" }),
+        "/v1/tools/control_computer_app?secret=1",
+        &json!({ "app_id": "a1", "action": "shell", "arguments": { "command": "echo hunter2" } }),
       )
       .send()
       .await
       .expect("send");
     let _ = TestServer::client()
-      .get(format!("{}/v1/devices", server.base))
+      .get(format!("{}/v1/apps", server.base))
       .send()
       .await
       .expect("send");
     let rows = server.log.recent();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].method, "POST");
-    assert_eq!(rows[0].path, "/v1/devices/d1/shell");
+    assert_eq!(rows[0].path, "/v1/tools/control_computer_app");
     assert_eq!(rows[0].status, 200);
     assert_eq!(rows[1].status, 401);
     let dump = serde_json::to_string(&rows).expect("serialise");

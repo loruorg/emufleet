@@ -20,25 +20,17 @@
 //! stops.
 
 pub mod app;
-mod apps;
 pub mod auth;
 pub mod backend;
 pub mod bridge;
 mod compat;
 mod config;
-mod extras;
-mod folder;
-mod hardware;
 mod image;
-mod input;
-mod lifecycle;
-mod macros;
 pub mod mcp;
-mod network;
 #[cfg(test)]
 mod reference;
 pub mod rest;
-mod screen_text;
+mod routes;
 pub mod server;
 pub mod standby;
 mod stateless;

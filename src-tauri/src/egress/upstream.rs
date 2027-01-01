@@ -153,12 +153,12 @@ impl std::error::Error for DialError {}
 
 pub type DialFuture<'a> = Pin<Box<dyn Future<Output = Result<BoxStream, DialError>> + Send + 'a>>;
 
-/// Opens connections through one route. Shared by every device on that route.
+/// Opens connections through one route. Shared by every app on that route.
 pub trait Dialer: Send + Sync {
   fn dial<'a>(&'a self, target: &'a Target) -> DialFuture<'a>;
 
   /// Stop background work: a tunnel, a child process. Idempotent. Called
-  /// when the last device leaves the route.
+  /// when the last app leaves the route.
   fn close(&self) {}
 }
 

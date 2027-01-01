@@ -7,9 +7,9 @@
 use super::apk::testing;
 use super::engine::Engine;
 use super::files::Folders;
-use super::host::{Change, Done, Host, OnDevice};
+use super::host::{Change, Host};
 use super::model::{
-  App, AppState, Failure, FailureKind, Network, Options, Outcome, Setup, Stage, Target, Theme,
+  App, AppState, Failure, FailureKind, Network, Options, Outcome, Setup, Stage, Theme,
 };
 use super::program::{Program, Programs};
 use serde_json::{Value, json};
@@ -291,23 +291,11 @@ fn fake_driver() {
 #[derive(Default)]
 struct Ears {
   heard: Mutex<Vec<Change>>,
-  on_device: Mutex<Vec<OnDevice>>,
 }
 
 impl Host for Ears {
   fn tell(&self, change: Change) {
     self.heard.lock().expect("ears").push(change);
-  }
-
-  /// A device that keeps the time of each install.
-  fn open_on_device(&self, app: OnDevice) -> Done<'_> {
-    let mut all = self.on_device.lock().expect("ears");
-    let at = app
-      .installed_at
-      .clone()
-      .unwrap_or_else(|| format!("install {}", all.len()));
-    all.push(app);
-    Box::pin(async { Ok(Some(at)) })
   }
 }
 
@@ -1116,40 +1104,6 @@ async fn an_app_can_install_another_one() {
 }
 
 #[tokio::test]
-async fn an_app_for_an_emulator_goes_there() {
-  let bench = Bench::new();
-  let app = bench.added().await;
-  let options = Options {
-    target: Target::Device {
-      device_id: "pixel".into(),
-    },
-    ..Options::default()
-  };
-  bench
-    .engine
-    .set_options(&app.id, options)
-    .await
-    .expect("options");
-  bench.engine.open(&app.id).await.expect("open");
-  let sent = bench
-    .ears
-    .on_device
-    .lock()
-    .expect("ears")
-    .pop()
-    .expect("sent");
-  assert_eq!(
-    (sent.device_id.as_str(), &sent.package),
-    ("pixel", &app.package)
-  );
-  assert!(sent.files[0].is_file());
-  let app = bench.engine.app(&app.id).expect("app");
-  assert_eq!(app.state, AppState::Stopped);
-  assert!(app.last_opened_at.is_some() && app.failure.is_none());
-  assert!(bench.seen("start").is_empty());
-}
-
-#[tokio::test]
 async fn quitting_ends_the_apps_and_blames_nobody() {
   let bench = Bench::new();
   let app = bench.added().await;
@@ -1761,41 +1715,6 @@ async fn a_build_that_cannot_be_saved_leaves_the_old_one() {
   std::fs::write(&list, text).expect("list");
   bench.engine.open(&app.id).await.expect("open");
   assert!(same_bytes(&bench.started_apk(), &bench.apk()));
-}
-
-#[tokio::test]
-async fn an_emulator_gets_another_build_and_not_the_same_one_twice() {
-  let bench = Bench::new();
-  let app = bench.added().await;
-  let options = Options {
-    target: Target::Device {
-      device_id: "pixel".into(),
-    },
-    ..Options::default()
-  };
-  let set = bench.engine.set_options(&app.id, options).await;
-  set.expect("options");
-  let sent = async || {
-    bench.engine.open(&app.id).await.expect("open");
-    let all = bench.ears.on_device.lock().expect("ears");
-    all.last().expect("sent").clone()
-  };
-  assert_eq!(sent().await.installed_at, None);
-  assert_eq!(sent().await.installed_at.as_deref(), Some("install 0"));
-
-  let build = bench.rebuilt("two");
-  bench
-    .engine
-    .add(vec![build.clone()], false)
-    .await
-    .expect("update");
-  let next = sent().await;
-  assert_eq!(
-    next.installed_at, None,
-    "the device would keep the old build"
-  );
-  assert!(same_bytes(&next.files[0], &build));
-  assert_eq!(sent().await.installed_at.as_deref(), Some("install 2"));
 }
 
 #[tokio::test]

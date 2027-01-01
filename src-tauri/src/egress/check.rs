@@ -1,20 +1,16 @@
-//! A route check: one HTTPS request and one TLS handshake through the route.
+//! A route check: one HTTPS request through the route.
 //!
-//! 1. `GET https://www.cloudflare.com/cdn-cgi/trace`, which answers with the
-//!    address the request came from (`ip=`) and its country (`loc=`). The
-//!    time for the whole request is the latency.
-//! 2. A TLS handshake with `1.1.1.1:853` as `one.one.one.one`. When it
-//!    succeeds, encrypted DNS works through the route.
-//!
-//! Both run at once, inside one budget.
+//! `GET https://www.cloudflare.com/cdn-cgi/trace` answers with the address
+//! that the request came from (`ip=`) and its country (`loc=`). The time for
+//! the whole request is the latency.
 
 use super::model::RouteCheck;
 use super::upstream::{DialError, Dialer, Target};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// The whole check, both parts.
+/// The longest time for a check.
 pub const BUDGET: Duration = Duration::from_secs(15);
 const TRACE_HOST: &str = "www.cloudflare.com";
 const TRACE_PATH: &str = "/cdn-cgi/trace";
@@ -24,21 +20,19 @@ const MAX_TRACE_BYTES: usize = 64 * 1024;
 /// `ok: false` and a sentence.
 pub async fn run(dialer: &dyn Dialer) -> RouteCheck {
   let started = chrono::Utc::now().to_rfc3339();
-  let work = async { tokio::join!(trace(dialer), encrypted_dns(dialer)) };
-  match tokio::time::timeout(BUDGET, work).await {
+  match tokio::time::timeout(BUDGET, trace(dialer)).await {
     Err(_) => RouteCheck {
       at: started,
       ok: false,
       exit_ip: None,
       country: None,
       latency_ms: None,
-      dns_reachable: None,
       error: Some(format!(
         "The route did not answer within {} seconds.",
         BUDGET.as_secs()
       )),
     },
-    Ok((trace, dns)) => {
+    Ok(trace) => {
       let (exit_ip, country, latency_ms, error) = match trace {
         Ok(found) => (found.ip, found.country, Some(found.latency_ms), None),
         Err(error) => (None, None, None, Some(error)),
@@ -54,7 +48,6 @@ pub async fn run(dialer: &dyn Dialer) -> RouteCheck {
         exit_ip,
         country,
         latency_ms,
-        dns_reachable: Some(dns),
       }
     }
   }
@@ -128,17 +121,6 @@ fn parse_trace(text: &str) -> Trace {
   found
 }
 
-async fn encrypted_dns(dialer: &dyn Dialer) -> bool {
-  let target = Target::Ip(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 853));
-  let Ok(stream) = dialer.dial(&target).await else {
-    return false;
-  };
-  let Ok(tls) = super::dial::tls_connector() else {
-    return false;
-  };
-  tls.connect(super::guard::DOT_HOST, stream).await.is_ok()
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -172,7 +154,6 @@ mod tests {
   async fn a_dead_route_is_a_failed_check_with_the_route_sentence() {
     let check = run(&Down).await;
     assert!(!check.ok);
-    assert_eq!(check.dns_reachable, Some(false));
     assert_eq!(
       check.error.as_deref(),
       Some("The route server 192.0.2.1:1080 refused the connection.")

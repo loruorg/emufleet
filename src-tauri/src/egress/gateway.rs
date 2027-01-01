@@ -1,19 +1,15 @@
-//! The local gateway: one HTTP proxy on 127.0.0.1 per routed device.
+//! The local gateway: one HTTP proxy on 127.0.0.1 for each app with a route.
 //!
-//! The emulator speaks HTTP proxy only. The gateway takes what it sends and
-//! carries every connection through the device's route with a [`Dialer`]:
+//! BareAPK sends every connection of the app to it, and it carries each one
+//! through the route with a [`Dialer`](super::upstream::Dialer):
 //!
 //! - `CONNECT host:port`: dial, answer 200, then copy bytes both ways;
-//! - absolute-form requests (`GET http://host/path`), which the emulator
-//!   sends for port 80: each request goes to its own origin over a client
-//!   connection kept per origin, so a keep-alive connection that moves
-//!   between hosts still reaches the right one.
+//! - absolute-form requests (`GET http://host/path`): each request goes to
+//!   its own origin over a client connection kept per origin, so a keep-alive
+//!   connection that moves between hosts still reaches the right one.
 //!
 //! Each gateway has random Basic credentials and answers 407 without them,
-//! so another program on this computer cannot use a device's route. An
-//! emulator command line, which every local user can read, carries a
-//! one-instance launch credential; the instance is given the live one on its
-//! console as soon as it answers, and the launch credential is revoked.
+//! so another program on this computer cannot use the route of an app.
 //!
 //! The gateway holds at most [`MAX_CONNECTIONS`] client connections, and
 //! closes a connection that carries no byte for [`IDLE_TIMEOUT`].
@@ -25,9 +21,8 @@
 //! opened, so no connection outlives the route it was made through.
 
 use super::dial::target_for;
-use super::model::{DeviceRoute, RouteCoverage, RouteState};
+use super::model::{RouteNow, RouteState};
 use super::upstream::{BoxStream, DialError, DialErrorKind, SharedDialer, Target};
-use crate::nettools::proxy::ProxyConfig;
 use base64::Engine as _;
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
@@ -37,7 +32,6 @@ use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use hyper_util::rt::TokioIo;
-use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -69,8 +63,8 @@ const ORIGINS_PER_CONNECTION: usize = 8;
 
 type Body = BoxBody<Bytes, hyper::Error>;
 
-/// Called with the device's new state whenever it changes.
-pub type StateListener = Arc<dyn Fn(DeviceRoute) + Send + Sync>;
+/// Called with the new state whenever it changes.
+pub type StateListener = Arc<dyn Fn(RouteNow) + Send + Sync>;
 
 pub struct Gateway {
   addr: SocketAddr,
@@ -81,8 +75,10 @@ pub struct Gateway {
 }
 
 struct Shared {
-  device_id: String,
-  tokens: Mutex<Tokens>,
+  /// Who the gateway is for.
+  owner: String,
+  /// The base64 part of the accepted `Proxy-Authorization: Basic ...`.
+  token: String,
   slot: Mutex<Slot>,
   counters: Arc<Counters>,
   health: Mutex<Health>,
@@ -95,16 +91,6 @@ struct Slot {
   /// Every connection opened through `dialer` watches this. Dropping it
   /// closes them all.
   closer: watch::Sender<()>,
-  coverage: RouteCoverage,
-}
-
-/// The base64 part of each accepted `Proxy-Authorization: Basic ...`.
-struct Tokens {
-  /// The credentials an emulator gets on its console.
-  live: String,
-  /// Credentials on an emulator command line, by instance id. Each one is
-  /// revoked once its instance has the live credentials.
-  launch: HashMap<String, String>,
 }
 
 #[derive(Default)]
@@ -126,10 +112,9 @@ impl Gateway {
   /// Listen on an ephemeral port of 127.0.0.1 and carry connections through
   /// `dialer`.
   pub async fn start(
-    device_id: &str,
+    owner: &str,
     route_id: &str,
     dialer: SharedDialer,
-    coverage: RouteCoverage,
     listener: Option<StateListener>,
   ) -> io::Result<Self> {
     let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
@@ -137,16 +122,12 @@ impl Gateway {
     let (user, pass) = credentials()?;
     let (closer, _) = watch::channel(());
     let shared = Arc::new(Shared {
-      device_id: device_id.to_string(),
-      tokens: Mutex::new(Tokens {
-        live: basic_token(&user, &pass),
-        launch: HashMap::new(),
-      }),
+      owner: owner.to_string(),
+      token: basic_token(&user, &pass),
       slot: Mutex::new(Slot {
         route_id: route_id.to_string(),
         dialer,
         closer,
-        coverage,
       }),
       counters: Arc::default(),
       health: Mutex::default(),
@@ -162,40 +143,9 @@ impl Gateway {
     })
   }
 
-  /// The proxy an emulator is given on its console, credentials included.
-  pub fn proxy(&self) -> ProxyConfig {
-    self.proxy_with(&self.user, &self.pass)
-  }
-
-  fn proxy_with(&self, user: &str, pass: &str) -> ProxyConfig {
-    ProxyConfig {
-      host: self.addr.ip().to_string(),
-      port: self.addr.port(),
-      username: Some(user.to_string()),
-      password: Some(pass.to_string()),
-    }
-  }
-
-  /// The proxy for one instance's command line, with new credentials that
-  /// work until [`Gateway::revoke_launch`].
-  pub fn launch_proxy(&self, instance_id: &str) -> io::Result<ProxyConfig> {
-    let (user, pass) = credentials()?;
-    self
-      .shared
-      .tokens()
-      .launch
-      .insert(instance_id.to_string(), basic_token(&user, &pass));
-    Ok(self.proxy_with(&user, &pass))
-  }
-
-  /// Instances that still use their launch credentials.
-  pub fn pending_launch(&self) -> Vec<String> {
-    self.shared.tokens().launch.keys().cloned().collect()
-  }
-
-  /// The instance has the live credentials, or is gone.
-  pub fn revoke_launch(&self, instance_id: &str) {
-    self.shared.tokens().launch.remove(instance_id);
+  /// The address of the proxy, credentials included.
+  pub fn url(&self) -> String {
+    format!("http://{}:{}@{}", self.user, self.pass, self.addr)
   }
 
   pub fn route_id(&self) -> String {
@@ -204,19 +154,13 @@ impl Gateway {
 
   /// Carry new connections through another route, and close every connection
   /// the old one opened. Returns the old dialer.
-  pub fn swap(
-    &self,
-    route_id: &str,
-    dialer: SharedDialer,
-    coverage: RouteCoverage,
-  ) -> SharedDialer {
+  pub fn swap(&self, route_id: &str, dialer: SharedDialer) -> SharedDialer {
     let (old_dialer, old_closer) = {
       let mut slot = self.shared.slot();
       let (closer, _) = watch::channel(());
       let old_closer = std::mem::replace(&mut slot.closer, closer);
       let old_dialer = std::mem::replace(&mut slot.dialer, dialer);
       slot.route_id = route_id.to_string();
-      slot.coverage = coverage;
       (old_dialer, old_closer)
     };
     drop(old_closer);
@@ -225,34 +169,9 @@ impl Gateway {
     old_dialer
   }
 
-  pub fn set_coverage(&self, coverage: RouteCoverage) {
-    let changed = {
-      let mut slot = self.shared.slot();
-      let changed = slot.coverage != coverage;
-      slot.coverage = coverage;
-      changed
-    };
-    if changed {
-      self.shared.notify();
-    }
-  }
-
-  pub fn coverage(&self) -> RouteCoverage {
-    self.shared.slot().coverage
-  }
-
-  /// Mark the route failed now, for an error that more dials cannot fix.
-  pub fn mark_failed(&self, message: &str) {
-    self.shared.fail(message);
-  }
-
   /// A check through the route passed: it works, whatever earlier dials said.
   pub fn mark_proven(&self) {
     self.shared.proven();
-  }
-
-  pub fn snapshot(&self) -> DeviceRoute {
-    self.shared.snapshot()
   }
 
   /// A handle that marks this gateway failed later, while it still carries
@@ -309,30 +228,22 @@ impl Shared {
     self.health.lock().unwrap_or_else(|p| p.into_inner())
   }
 
-  fn tokens(&self) -> std::sync::MutexGuard<'_, Tokens> {
-    self.tokens.lock().unwrap_or_else(|p| p.into_inner())
-  }
-
   fn current(&self) -> (SharedDialer, watch::Receiver<()>) {
     let slot = self.slot();
     (slot.dialer.clone(), slot.closer.subscribe())
   }
 
-  fn snapshot(&self) -> DeviceRoute {
-    let (route_id, coverage) = {
-      let slot = self.slot();
-      (slot.route_id.clone(), slot.coverage)
-    };
+  fn snapshot(&self) -> RouteNow {
+    let route_id = self.slot().route_id.clone();
     let error = self.health().error.clone();
-    DeviceRoute {
-      device_id: self.device_id.clone(),
-      route_id: Some(route_id),
+    RouteNow {
+      user: self.owner.clone(),
+      route_id,
       state: if error.is_some() {
         RouteState::Failed
       } else {
         RouteState::Active
       },
-      coverage,
       error,
       bytes_up: self.counters.up.load(Ordering::Relaxed),
       bytes_down: self.counters.down.load(Ordering::Relaxed),
@@ -411,11 +322,7 @@ impl Shared {
     if !scheme.eq_ignore_ascii_case("basic") {
       return false;
     }
-    let token = token.trim().as_bytes();
-    let tokens = self.tokens();
-    std::iter::once(&tokens.live)
-      .chain(tokens.launch.values())
-      .any(|accepted| crate::api::auth::constant_time_eq(token, accepted.as_bytes()))
+    crate::api::auth::constant_time_eq(token.trim().as_bytes(), self.token.as_bytes())
   }
 }
 
@@ -739,7 +646,7 @@ fn text(status: StatusCode, message: &str) -> Response<Body> {
 fn proxy_auth_required() -> Response<Body> {
   let mut response = text(
     StatusCode::PROXY_AUTHENTICATION_REQUIRED,
-    "This gateway needs its device credentials.",
+    "This gateway needs the credentials of its app.",
   );
   response.headers_mut().insert(
     header::PROXY_AUTHENTICATE,
@@ -827,7 +734,7 @@ mod tests {
 
   struct Harness {
     gateway: Gateway,
-    events: Arc<Mutex<Vec<DeviceRoute>>>,
+    events: Arc<Mutex<Vec<RouteNow>>>,
   }
 
   impl Harness {
@@ -837,30 +744,21 @@ mod tests {
       let listener: StateListener = Arc::new(move |route| {
         sink.lock().expect("events").push(route);
       });
-      let gateway = Gateway::start(
-        "dev-1",
-        "route-a",
-        dialer,
-        RouteCoverage::TCP_ONLY,
-        Some(listener),
-      )
-      .await
-      .expect("start");
+      let gateway = Gateway::start("app-1", "route-a", dialer, Some(listener))
+        .await
+        .expect("start");
       Self { gateway, events }
     }
 
     fn auth(&self) -> String {
-      let proxy = self.gateway.proxy();
-      let token = base64::engine::general_purpose::STANDARD.encode(format!(
-        "{}:{}",
-        proxy.username.unwrap_or_default(),
-        proxy.password.unwrap_or_default()
-      ));
-      format!("Proxy-Authorization: Basic {token}\r\n")
+      format!(
+        "Proxy-Authorization: Basic {}\r\n",
+        self.gateway.shared.token
+      )
     }
 
     async fn client(&self) -> TcpStream {
-      TcpStream::connect(("127.0.0.1", self.gateway.proxy().port))
+      TcpStream::connect(("127.0.0.1", self.gateway.addr.port()))
         .await
         .expect("connect")
     }
@@ -921,7 +819,7 @@ mod tests {
     client.read_exact(&mut back).await.expect("pong");
     assert_eq!(&back, b"ping");
     assert_eq!(socks.last_target().as_deref(), Some(target.as_str()));
-    let state = harness.gateway.snapshot();
+    let state = harness.gateway.shared.snapshot();
     assert_eq!(state.state, RouteState::Active);
     assert!(state.bytes_up >= 4 && state.bytes_down >= 4, "{state:?}");
   }
@@ -963,44 +861,6 @@ mod tests {
     assert!(seen.iter().all(|s| !s.proxy_headers), "{seen:?}");
   }
 
-  fn basic(proxy: &ProxyConfig) -> String {
-    let token = basic_token(
-      proxy.username.as_deref().unwrap_or_default(),
-      proxy.password.as_deref().unwrap_or_default(),
-    );
-    format!("Proxy-Authorization: Basic {token}\r\n")
-  }
-
-  #[tokio::test]
-  async fn launch_credentials_work_until_they_are_revoked() {
-    let origin = testing::origin("o").await;
-    let socks = testing::socks5(None).await;
-    let harness = Harness::new(socks5_dialer(socks.addr.port()).await).await;
-    let launch = harness.gateway.launch_proxy("inst-1").expect("launch");
-    assert_ne!(launch.password, harness.gateway.proxy().password);
-    assert_eq!(harness.gateway.pending_launch(), vec!["inst-1".to_string()]);
-    let host = format!("o.test:{}", origin.addr.port());
-    let status = |auth: String| {
-      let harness = &harness;
-      let host = host.clone();
-      async move {
-        let mut client = harness.client().await;
-        client
-          .write_all(
-            format!("GET http://{host}/ HTTP/1.1\r\nHost: {host}\r\n{auth}\r\n").as_bytes(),
-          )
-          .await
-          .expect("write");
-        response(&mut client, false).await.0
-      }
-    };
-    assert_eq!(status(basic(&launch)).await, 200);
-    harness.gateway.revoke_launch("inst-1");
-    assert!(harness.gateway.pending_launch().is_empty());
-    assert_eq!(status(basic(&launch)).await, 407);
-    assert_eq!(status(harness.auth()).await, 200);
-  }
-
   #[tokio::test]
   async fn target_timeouts_do_not_fail_a_route_that_works() {
     let socks = testing::socks5(None).await;
@@ -1010,15 +870,15 @@ mod tests {
     for _ in 0..FAILURES_BEFORE_FAILED + 2 {
       harness.gateway.shared.record(Err(&slow));
     }
-    assert_eq!(harness.gateway.snapshot().state, RouteState::Active);
+    assert_eq!(harness.gateway.shared.snapshot().state, RouteState::Active);
 
     harness.gateway.shared.health().proven = None;
     for _ in 0..FAILURES_BEFORE_FAILED {
       harness.gateway.shared.record(Err(&slow));
     }
-    assert_eq!(harness.gateway.snapshot().state, RouteState::Failed);
+    assert_eq!(harness.gateway.shared.snapshot().state, RouteState::Failed);
     harness.gateway.mark_proven();
-    assert_eq!(harness.gateway.snapshot().state, RouteState::Active);
+    assert_eq!(harness.gateway.shared.snapshot().state, RouteState::Active);
   }
 
   #[test]
@@ -1088,7 +948,7 @@ mod tests {
       assert_eq!(response(&mut client, false).await.0, 502);
     }
     assert_eq!(origin.connections(), 0, "nothing went around the route");
-    let state = harness.gateway.snapshot();
+    let state = harness.gateway.shared.snapshot();
     assert_eq!(state.state, RouteState::Failed);
     assert!(state.error.is_some());
     let events = harness.events.lock().expect("events").clone();
@@ -1111,11 +971,9 @@ mod tests {
     old.write_all(connect.as_bytes()).await.expect("write");
     assert_eq!(response(&mut old, true).await.0, 200);
 
-    harness.gateway.swap(
-      "route-b",
-      socks5_dialer(second.addr.port()).await,
-      RouteCoverage::TCP_ONLY,
-    );
+    harness
+      .gateway
+      .swap("route-b", socks5_dialer(second.addr.port()).await);
     let mut buffer = [0u8; 8];
     let read = tokio::time::timeout(Duration::from_secs(5), old.read(&mut buffer))
       .await
@@ -1134,7 +992,7 @@ mod tests {
   async fn shutdown_stops_the_listener() {
     let socks = testing::socks5(None).await;
     let harness = Harness::new(socks5_dialer(socks.addr.port()).await).await;
-    let port = harness.gateway.proxy().port;
+    let port = harness.gateway.addr.port();
     harness.gateway.shutdown();
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
@@ -1157,17 +1015,6 @@ mod tests {
     strip_hop_by_hop(&mut headers);
     assert_eq!(headers.len(), 1);
     assert!(headers.contains_key(header::ACCEPT));
-  }
-
-  #[test]
-  fn the_gateway_proxy_renders_with_the_colon_the_emulator_needs() {
-    let proxy = ProxyConfig {
-      host: "127.0.0.1".into(),
-      port: 4000,
-      username: Some("abc".into()),
-      password: Some("def".into()),
-    };
-    assert_eq!(proxy.render(), "http://abc:def@127.0.0.1:4000");
   }
 
   #[test]

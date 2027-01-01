@@ -7,7 +7,8 @@ use crate::config::ConfigStore;
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// How long a call may take: `wait_for_boot` waits up to 600 s.
+/// How long a call may take. An action that waits in an app can name its own
+/// limit.
 const CALL_TIMEOUT: Duration = Duration::from_secs(660);
 
 /// A way to the running app that has proved that it holds the token.

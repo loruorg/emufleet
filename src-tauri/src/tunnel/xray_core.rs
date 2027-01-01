@@ -3,7 +3,7 @@
 //! asks for it, never bundled.
 
 use crate::egress::upstream::{DialError, DialErrorKind};
-use crate::runtime::proc::{capture_async, hidden_command};
+use crate::proc::{capture_async, user_command};
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -183,7 +183,7 @@ async fn download(
       format!("The Xray core download failed: {e}."),
     )
   };
-  let client = crate::sdk::repository::http_client().map_err(|e| failed(&e))?;
+  let client = crate::download::http::http_client().map_err(|e| failed(&e))?;
   let response = client.get(url).send().await.map_err(|e| failed(&e))?;
   let status = response.status();
   if !status.is_success() {
@@ -254,7 +254,7 @@ fn extract(archive: &Path, dest: &Path) -> Result<(), DialError> {
 
 /// `xray version` must run and name the pinned version.
 async fn check_runs(exe: &Path) -> Result<(), DialError> {
-  let mut command = hidden_command(exe);
+  let mut command = user_command(exe);
   command.arg("version");
   let output = capture_async(command, VERSION_TIMEOUT).await.map_err(|e| {
     DialError::new(
