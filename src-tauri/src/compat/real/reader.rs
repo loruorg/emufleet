@@ -43,7 +43,8 @@ const NO_ADDRESS: &str = "02:00:00:00:00:00";
 async fn facts(engine: &Engine, app: &App) -> Map<String, Value> {
   let gone = shell(engine, app, &format!("rm -f {FACTS}")).await;
   gone.unwrap_or_else(|why| panic!("{why} {:?}", engine.app(&app.id)));
-  let end = Instant::now() + Duration::from_secs(40);
+  // The first use of the contacts makes a database, and a busy disk can take long for it.
+  let end = Instant::now() + Duration::from_secs(180);
   loop {
     let said = shell(engine, app, &format!("cat {FACTS}")).await;
     let said = said.unwrap_or_else(|why| panic!("{why} {:?}", engine.app(&app.id)));
@@ -52,7 +53,10 @@ async fn facts(engine: &Engine, app: &App) -> Map<String, Value> {
       let text = said["output"].as_str().expect("output");
       return serde_json::from_str(text).expect("facts");
     }
-    assert!(Instant::now() < end, "the app wrote no facts: {said}");
+    if Instant::now() > end {
+      let log = shell(engine, app, "logcat -d -t 60; ps -T").await;
+      panic!("the app wrote no facts: {said} {log:?}");
+    }
     tokio::time::sleep(Duration::from_millis(200)).await;
   }
 }
@@ -126,6 +130,7 @@ fn sensors(given: &Value, read: &Value) -> Vec<String> {
   wrong
 }
 
+/// A feature with `false` is one that the phone does not have.
 fn features(given: &Value, read: &Value) -> Vec<String> {
   let (given, read) = (given.as_object(), read.as_object());
   let (Some(given), Some(read)) = (given, read) else {
@@ -140,6 +145,23 @@ fn features(given: &Value, read: &Value) -> Vec<String> {
     .filter(|(name, _)| !given.contains_key(*name))
     .map(|(name, value)| format!("features {name}: {value} is not on the phone"));
   wanted.chain(more).collect()
+}
+
+/// The apps of the phone. Beside them an app sees itself and the parts of Android that each phone has.
+fn apps(given: &Value, read: &Value) -> Vec<String> {
+  const PARTS: [&str; 3] = [
+    "com.android.",
+    "com.google.android.webview",
+    "com.emufleet.reader",
+  ];
+  let mut wrong = list("apps", given, read, &["package"]);
+  wrong.retain(|miss| {
+    let is_part = |part: &str| miss.contains(&format!("\"package\":\"{part}"));
+    let is_android = miss.contains("\"package\":\"android\"");
+    !miss.ends_with("is not on the phone")
+      || !(is_android || PARTS.iter().any(|part| is_part(part)))
+  });
+  wrong
 }
 
 /// Two partitions can have one name. Then one of them wins.
@@ -262,7 +284,7 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
     "messages" | "calls" => return list(path, &with_plain_numbers(given), read, &["at"]),
     "calendar" => return list(path, given, read, &["title"]),
     "codecs" => return list(path, &with_aliases(given), read, &["name"]),
-    "apps" => return list(path, given, read, &["package"]),
+    "apps" => return apps(given, read),
     "features" => return features(given, read),
     "build.properties" => return properties(given, read),
     "sim.imei" if phone["sim"]["slots"] == 0 => read.is_null(),
@@ -306,6 +328,13 @@ fn without_missing(mut device: Map<String, Value>, open: &[String]) -> Map<Strin
     });
     !open.contains(&path)
   });
+  // A phone is no better at Vulkan and OpenGL than the card of this computer.
+  const OF_CARD: [&str; 2] = ["android.hardware.vulkan.", "android.hardware.opengles."];
+  let features = device["features"].as_object_mut().expect("features");
+  features.retain(|name, _| {
+    let is_of_card = OF_CARD.iter().any(|start| name.starts_with(start));
+    !is_of_card || !open.contains(&format!("features[{name:?}]"))
+  });
   let limits = device["graphics"]["limits"].as_object_mut();
   limits
     .expect("limits")
@@ -316,15 +345,12 @@ fn without_missing(mut device: Map<String, Value>, open: &[String]) -> Map<Strin
 /// Where EmuFleet tells the person something else than BareAPK about what apps can see.
 fn marks(open: &[String], unseen: &[String]) -> Vec<String> {
   // A single extension or codec has no mark of its own.
-  let whole = |path: &&String| values::GROUPS.contains(path);
   let hidden = open
     .iter()
-    .filter(whole)
-    .filter(|path| !unseen.contains(path));
+    .filter(|path| values::GROUPS.contains(path) && !unseen.contains(path));
   let shown = unseen
     .iter()
-    .filter(whole)
-    .filter(|path| !open.contains(path));
+    .filter(|path| values::GROUPS.contains(path) && !open.contains(path));
   hidden
     .map(|path| format!("{path} has no mark, and BareAPK does not show it"))
     .chain(shown.map(|path| format!("{path} has the mark, and BareAPK shows it")))
@@ -349,12 +375,13 @@ fn named(read: &Value) -> String {
 async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<String> {
   let phone = engine.phone(&app.phone_id).expect("phone");
   let facts = facts(engine, app).await;
-  let name = format!("{} {when}.json", phone.model_id).replace(' ', "-");
-  let text = serde_json::to_string_pretty(&facts).expect("json");
-  std::fs::write(out.join(name), text).expect("write");
   let mut all = Vec::new();
   let answer = engine.act(&app.id, "get_device", json!({})).await;
   let open = not_supported(&answer.expect("get_device"));
+  let name = format!("{} {when}.json", phone.model_id).replace(' ', "-");
+  let read = json!({ "answers": facts, "not_supported": open });
+  let read = serde_json::to_string_pretty(&read).expect("json");
+  std::fs::write(out.join(name), read).expect("write");
   all.extend(marks(&open, &phone.unseen));
   let device = without_missing(phone.device, &open);
   let (mut asked, mut later) = (0, 0);
@@ -388,6 +415,17 @@ fn change(phone: &Map<String, Value>) -> Map<String, Value> {
       one["values"] = json!([820]);
     }
   }
+  // One app comes, and one goes.
+  let mut apps = phone["apps"].as_array().cloned().unwrap_or_default();
+  apps.retain(|app| app["package"] != "com.android.printspooler");
+  apps.push(json!({
+    "package": "org.example.notes",
+    "name": "Notes",
+    "version_name": "2.1",
+    "version_code": 21,
+    "installed_at": 1_704_362_400_000_i64,
+    "updated_at": 1_704_448_800_000_i64,
+  }));
   let change = json!({
     "battery": { "percent": 11, "plugged": "usb" },
     "place": { "latitude": 48.137, "longitude": 11.575, "speed": 3.5, "bearing": 90 },
@@ -396,6 +434,7 @@ fn change(phone: &Map<String, Value>) -> Map<String, Value> {
     "screen": { "brightness": 200 },
     "sensors": sensors,
     "audio": { "volumes": { "music": 3 } },
+    "apps": apps,
     "contacts": [
       { "name": "Ada Example", "numbers": ["+1 555 555 0101"], "emails": ["ada@example.org"] },
       { "name": "Ben Example", "numbers": ["+1 555 555 0102", "+1 555 555 0103"] },

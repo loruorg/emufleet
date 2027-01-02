@@ -346,27 +346,31 @@
     },
     "vulkan": {
      "type": "object",
-     "description": "The Vulkan device.",
+     "description": "What the card says about itself in Vulkan.",
      "additionalProperties": false,
      "properties": {
       "name": {
-       "type": "string"
+       "type": "string",
+       "description": "`deviceName`, such as `Mali-G715`. Without it, the card has the name of `renderer`."
       },
       "vendor_id": {
        "type": "integer",
-       "minimum": 0
+       "minimum": 0,
+       "description": "`vendorID`. Without it, the one that belongs to `vendor`."
       },
       "device_id": {
        "type": "integer",
-       "minimum": 0
+       "minimum": 0,
+       "description": "`deviceID`."
       },
       "driver_version": {
        "type": "integer",
-       "minimum": 0
+       "minimum": 0,
+       "description": "`driverVersion`."
       },
       "api_version": {
        "type": "string",
-       "description": "Such as `1.3.128`."
+       "description": "`apiVersion`, such as `1.3.128`. With a card that has an older one, the app sees that, and `not_supported` names it."
       }
      }
     }
@@ -1047,7 +1051,7 @@
      },
      "view": {
       "type": "string",
-      "description": "Path of a picture or film on this computer that the camera sees."
+      "description": "Path of a picture or film on this computer that the camera sees. It fills the picture of the camera. Apps often show and read only the middle, so a code there takes at most a third of the width."
      }
     },
     "required": [

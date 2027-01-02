@@ -463,7 +463,7 @@ const OPEN: [(Version, &[&str]); 2] = [
       "calendar",
     ],
   ),
-  ([0, 2, 1], &["features", "apps", "graphics.vulkan"]),
+  ([0, 2, 1], &[]),
 ];
 
 type Version = [u64; 3];
@@ -646,7 +646,7 @@ mod tests {
     assert!(!takes_phones("0.1.9") && is_open("0.1.9", "battery"));
     assert!(takes_phones("0.1.10") && !is_open("0.1.10", "battery"));
     assert!(is_open("0.2.0", "sensors") && !is_open("0.2.1", "sensors"));
-    assert!(!is_open("0.3.0", "contacts") && is_open("0.3.0", "features"));
+    assert!(is_open("0.2.0", "features") && !is_open("0.3.0", "features"));
   }
 
   #[test]
