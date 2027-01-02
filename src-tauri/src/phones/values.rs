@@ -366,6 +366,32 @@ pub fn differences(before: &Object, after: &Object) -> Vec<String> {
   all
 }
 
+/// True when an open app can take the change of this value. In a list, such as the sensors, an app can take new values
+/// of some fields, and everything else in the list stays as it was at its start.
+pub fn is_live(before: &Object, after: &Object, path: &str) -> bool {
+  if is_listed(&LIVE, path) {
+    return true;
+  }
+  let fields: Vec<&str> = LIVE
+    .iter()
+    .filter_map(|live| live.strip_prefix(path)?.strip_prefix('.'))
+    .collect();
+  let lists = get(before, path)
+    .and_then(Value::as_array)
+    .zip(get(after, path).and_then(Value::as_array));
+  let Some((before, after)) = lists.filter(|_| !fields.is_empty()) else {
+    return false;
+  };
+  let fixed = |entry: &Value| {
+    let mut entry = entry.clone();
+    if let Some(entry) = entry.as_object_mut() {
+      entry.retain(|name, _| !fields.contains(&name.as_str()));
+    }
+    entry
+  };
+  before.iter().map(fixed).eq(after.iter().map(fixed))
+}
+
 /// What `set_device` needs to bring an app from one phone to another, for
 /// these paths. A value that is gone is `null`.
 pub fn patch(after: &Object, paths: &[String]) -> Object {
@@ -478,5 +504,26 @@ mod tests {
     assert!(is_listed(&LIVE, "battery.percent"));
     assert!(is_listed(&LIVE, "identity.name"));
     assert!(!is_listed(&LIVE, "identity.model"));
+  }
+
+  #[test]
+  fn an_open_app_takes_new_values_of_a_sensor_and_no_other_sensor() {
+    let phone = |name: &str, lux: f64| {
+      let light = json!({ "type": "android.sensor.light", "name": name, "values": [lux] });
+      object(json!({ "sensors": [light] }))
+    };
+    let (before, brighter) = (phone("A", 140.0), phone("A", 900.0));
+    assert!(is_live(&before, &brighter, "sensors"));
+    assert!(!is_live(&before, &phone("B", 140.0), "sensors"));
+    assert!(!is_live(
+      &before,
+      &object(json!({ "sensors": [] })),
+      "sensors"
+    ));
+    assert!(!is_live(&before, &Object::new(), "sensors"));
+    // One value of a group can be live and another not.
+    let clock = |at: i64| object(json!({ "clock": { "offset_ms": at, "started_at": at } }));
+    assert!(is_live(&clock(0), &clock(5), "clock.offset_ms"));
+    assert!(!is_live(&clock(0), &clock(5), "clock.started_at"));
   }
 }

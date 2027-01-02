@@ -444,39 +444,54 @@ pub async fn set_network(
     .map(drop)
 }
 
-/// The first version that shows a phone to an app.
-const SHOWS_PHONES: [u64; 3] = [0, 1, 10];
-/// What that version takes and does not show yet.
-const LATER: &[&str] = &[
-  "sensors",
-  "cameras",
-  "codecs",
-  "audio",
-  "features",
-  "apps",
-  "clock",
-  "graphics.vulkan",
-  "contacts",
-  "messages",
-  "calls",
-  "calendar",
+/// What each version of BareAPK takes and does not show to an app yet, from the first one that shows a phone.
+const OPEN: [(Version, &[&str]); 2] = [
+  (
+    [0, 1, 10],
+    &[
+      "sensors",
+      "cameras",
+      "codecs",
+      "audio",
+      "features",
+      "apps",
+      "clock",
+      "graphics.vulkan",
+      "contacts",
+      "messages",
+      "calls",
+      "calendar",
+    ],
+  ),
+  ([0, 2, 1], &["features", "apps", "graphics.vulkan"]),
 ];
 
-/// True when `start` and `set_device` of this version take a phone.
-pub fn takes_phones(version: &str) -> bool {
+type Version = [u64; 3];
+
+/// What is open in this version. None: it shows no phone at all.
+fn open_in(version: &str) -> Option<&'static [&'static str]> {
   let numbers: Vec<u64> = version
     .split(['.', '-'])
     .map_while(|part| part.parse().ok())
     .collect();
-  numbers.as_slice() >= &SHOWS_PHONES[..]
+  OPEN
+    .iter()
+    .rev()
+    .find(|(from, _)| numbers.as_slice() >= &from[..])
+    .map(|(_, open)| *open)
+}
+
+/// True when `start` and `set_device` of this version take a phone.
+pub fn takes_phones(version: &str) -> bool {
+  open_in(version).is_some()
 }
 
 /// The paths of a phone that apps cannot see with this version.
 pub fn unseen(version: &str) -> Vec<String> {
-  if takes_phones(version) {
-    return LATER.iter().map(|path| (*path).to_string()).collect();
+  match open_in(version) {
+    Some(open) => open.iter().map(|path| (*path).to_string()).collect(),
+    None => values::GROUPS.clone(),
   }
-  values::GROUPS.clone()
 }
 
 /// A phone as `start` takes it: without a text that is empty because the phone
@@ -623,6 +638,15 @@ mod tests {
     );
     assert_eq!(full.kind, FailureKind::DiskSpace);
     assert_eq!(refused("new_kind", "?", None).kind, FailureKind::Other);
+  }
+
+  #[test]
+  fn each_version_has_its_own_open_values() {
+    let is_open = |version: &str, path: &str| unseen(version).iter().any(|open| open == path);
+    assert!(!takes_phones("0.1.9") && is_open("0.1.9", "battery"));
+    assert!(takes_phones("0.1.10") && !is_open("0.1.10", "battery"));
+    assert!(is_open("0.2.0", "sensors") && !is_open("0.2.1", "sensors"));
+    assert!(!is_open("0.3.0", "contacts") && is_open("0.3.0", "features"));
   }
 
   #[test]

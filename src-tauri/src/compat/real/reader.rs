@@ -18,14 +18,18 @@ use crate::phones::values;
 const FACTS: &str = "/sdcard/Android/data/com.emufleet.reader/files/facts.json";
 
 /// What Android asks the person for before an app may read it.
-const PERMISSIONS: [&str; 7] = [
+const PERMISSIONS: [&str; 11] = [
   "ACCESS_COARSE_LOCATION",
   "ACCESS_FINE_LOCATION",
   "BLUETOOTH_CONNECT",
   "CAMERA",
   "QUERY_ALL_PACKAGES",
+  "READ_CALENDAR",
+  "READ_CALL_LOG",
+  "READ_CONTACTS",
   "READ_PHONE_NUMBERS",
   "READ_PHONE_STATE",
+  "READ_SMS",
 ];
 
 /// Android tells these numbers to no app of a store.
@@ -83,6 +87,40 @@ fn list(path: &str, given: &Value, read: &Value, names: &[&str]) -> Vec<String> 
   for one in read.as_array().into_iter().flatten() {
     if entry(given, one, names).is_none() {
       wrong.push(format!("{path}: {one} is not on the phone"));
+    }
+  }
+  wrong
+}
+
+/// The list of the sensors, and the first values that each one sends, with the noise that it has.
+fn sensors(given: &Value, read: &Value) -> Vec<String> {
+  const NAMES: [&str; 3] = ["type", "name", "is_wake_up"];
+  // Android asks the person before an app gets the steps or the heart rate.
+  const ASKED: [&str; 2] = ["android.sensor.step", "android.sensor.heart"];
+  let mut facts = given.clone();
+  for one in facts.as_array_mut().into_iter().flatten() {
+    one.as_object_mut().expect("sensor").remove("values");
+  }
+  let mut wrong = list("sensors", &facts, read, &NAMES);
+  for one in given.as_array().into_iter().flatten() {
+    let kind = one["type"].as_str().unwrap_or_default();
+    let values = one["values"].as_array().map_or(&[][..], Vec::as_slice);
+    if values.is_empty() || ASKED.iter().any(|asked| kind.starts_with(asked)) {
+      continue;
+    }
+    let sent = entry(read, one, &NAMES).and_then(|read| read["values"].as_array());
+    let most = |value: &Value| {
+      let noise = one["noise"].as_f64().unwrap_or_default();
+      (noise * 6.0).max(value.as_f64().unwrap_or_default().abs() * 1e-5)
+    };
+    let fits = sent.is_some_and(|sent| {
+      sent.len() >= values.len() && values.iter().zip(sent).all(|(a, b)| close(a, b, most(a)))
+    });
+    if !fits {
+      wrong.push(format!(
+        "sensors {} sends {sent:?} and has {values:?}",
+        one["name"]
+      ));
     }
   }
   wrong
@@ -157,6 +195,33 @@ fn is_own_number(given: &Value, read: &Value) -> bool {
   given != read && read.as_str().is_some_and(is_hex)
 }
 
+/// The network names a caller without the spaces that a person writes.
+fn with_plain_numbers(entries: &Value) -> Value {
+  let mut entries = entries.clone();
+  for one in entries.as_array_mut().into_iter().flatten() {
+    let number = one["number"].as_str().unwrap_or_default();
+    one["number"] = json!(number.replace(' ', ""));
+  }
+  entries
+}
+
+/// Android lists a codec once for each of its names.
+fn with_aliases(codecs: &Value) -> Value {
+  let codecs = codecs.as_array().into_iter().flatten();
+  let names = |codec: &Value| {
+    let aliases = codec["aliases"].as_array().cloned().unwrap_or_default();
+    std::iter::once(codec["name"].clone()).chain(aliases)
+  };
+  let all = codecs.flat_map(|codec| {
+    names(codec).map(|name| {
+      let mut one = codec.clone();
+      one["name"] = name;
+      one
+    })
+  });
+  Value::Array(all.collect())
+}
+
 /// The types of the phone. `armeabi` is the old name of the 32-bit one, and Android adds it.
 fn types(given: &Value) -> Value {
   let mut all = given.as_array().cloned().unwrap_or_default();
@@ -192,8 +257,11 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
     }
   };
   let fits = match path {
-    "sensors" => return list(path, given, read, &["type", "is_wake_up"]),
-    "codecs" => return list(path, given, read, &["name"]),
+    "sensors" => return sensors(given, read),
+    "contacts" => return list(path, given, read, &["name"]),
+    "messages" | "calls" => return list(path, &with_plain_numbers(given), read, &["at"]),
+    "calendar" => return list(path, given, read, &["title"]),
+    "codecs" => return list(path, &with_aliases(given), read, &["name"]),
     "apps" => return list(path, given, read, &["package"]),
     "features" => return features(given, read),
     "build.properties" => return properties(given, read),
@@ -216,8 +284,8 @@ fn wrong(phone: &Map<String, Value>, path: &str, way: &str, read: &Value) -> Vec
   vec![format!("{path} by {way}: {given} -> {read}")]
 }
 
-/// The phone without what its graphics chip can do and BareAPK cannot: extensions, and limits over those of BareAPK. An
-/// app does not see them, because it would use them.
+/// The phone without what it can do and BareAPK cannot: codecs and their types, extensions, and limits over
+/// those of BareAPK. An app does not see them, because it would use them.
 fn without_missing(mut device: Map<String, Value>, open: &[String]) -> Map<String, Value> {
   let is_there = |list: &str, name: &str| !open.contains(&format!("graphics.{list}[{name:?}]"));
   for list in ["extensions", "egl_extensions"] {
@@ -226,6 +294,18 @@ fn without_missing(mut device: Map<String, Value>, open: &[String]) -> Map<Strin
       .expect("extensions")
       .retain(|name| is_there(list, name.as_str().unwrap_or_default()));
   }
+  let codecs = device["codecs"].as_array_mut().expect("codecs");
+  codecs.retain_mut(|codec| {
+    let path = format!("codecs[{:?}]", codec["name"].as_str().unwrap_or_default());
+    let types = codec["types"].as_array_mut().expect("types");
+    types.retain(|kind| {
+      !open.contains(&format!(
+        "{path}.types[{:?}]",
+        kind.as_str().unwrap_or_default()
+      ))
+    });
+    !open.contains(&path)
+  });
   let limits = device["graphics"]["limits"].as_object_mut();
   limits
     .expect("limits")
@@ -301,13 +381,36 @@ async fn compare(engine: &Engine, app: &App, out: &Path, when: &str) -> Vec<Stri
 }
 
 /// Live changes of a phone with an open app.
-fn change() -> Map<String, Value> {
+fn change(phone: &Map<String, Value>) -> Map<String, Value> {
+  let mut sensors = phone["sensors"].clone();
+  for one in sensors.as_array_mut().into_iter().flatten() {
+    if one["type"] == "android.sensor.light" {
+      one["values"] = json!([820]);
+    }
+  }
   let change = json!({
     "battery": { "percent": 11, "plugged": "usb" },
     "place": { "latitude": 48.137, "longitude": 11.575, "speed": 3.5, "bearing": 90 },
     "network": { "kind": "mobile", "mobile": { "signal_dbm": -101 } },
     "region": { "locale": "fr-FR", "time_zone": "Europe/Paris" },
     "screen": { "brightness": 200 },
+    "sensors": sensors,
+    "audio": { "volumes": { "music": 3 } },
+    "contacts": [
+      { "name": "Ada Example", "numbers": ["+1 555 555 0101"], "emails": ["ada@example.org"] },
+      { "name": "Ben Example", "numbers": ["+1 555 555 0102", "+1 555 555 0103"] },
+    ],
+    "messages": [
+      { "number": "+1 555 555 0101", "text": "Dinner tonight?", "at": 1_704_448_800_000_i64, "is_read": false },
+      { "number": "+1 555 555 0101", "text": "Yes, at 8.", "at": 1_704_448_860_000_i64, "is_sent": true },
+    ],
+    "calls": [
+      { "number": "+1 555 555 0102", "at": 1_704_362_400_000_i64, "seconds": 75, "kind": "outgoing" },
+      { "number": "+1 555 555 0199", "at": 1_704_362_500_000_i64, "kind": "missed" },
+    ],
+    "calendar": [
+      { "title": "Lunch", "starts_at": 1_704_452_400_000_i64, "ends_at": 1_704_456_000_000_i64, "place": "Moon Cafe" },
+    ],
   });
   change.as_object().expect("object").clone()
 }
@@ -338,8 +441,11 @@ async fn read_on(
   granted.expect("grant");
   let mut all = compare(engine, &app, out, "at the start").await;
   if MAKERS.contains(&model) {
-    let changed = engine.change_phone(&phone.id, change()).await;
-    changed.map_err(text)?;
+    let changed = engine.change_phone(&phone.id, change(&phone.device)).await;
+    let waiting = changed.map_err(text)?.waiting;
+    if !waiting.is_empty() {
+      all.push(format!("{model}: {waiting:?} do not reach the open app"));
+    }
     all.extend(compare(engine, &app, out, "after a change").await);
   }
   engine.close(&app.id).await.map_err(text)?;

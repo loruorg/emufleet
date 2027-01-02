@@ -1,5 +1,4 @@
 {
- "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "device",
  "type": "object",
  "description": "The phone that an app sees. Each field is optional. A field that is absent stays as it is without `device`.",
@@ -97,7 +96,7 @@
     },
     "time": {
      "type": "integer",
-     "description": "`Build.TIME` in milliseconds since 1970.",
+     "description": "`Build.TIME` in milliseconds since 1970. Without it: the day of `security_patch`.",
      "minimum": 0
     },
     "type": {
@@ -136,7 +135,7 @@
     },
     "kernel_version": {
      "type": "string",
-     "description": "`uname -v`."
+     "description": "`uname -v`. Without it, it has the time of the build."
     },
     "properties": {
      "type": "object",
@@ -326,21 +325,21 @@
     },
     "extensions": {
      "type": "array",
-     "description": "`GL_EXTENSIONS`. They are shown as given. `get_device` lists those that BareAPK cannot do in `not_supported`.",
+     "description": "`GL_EXTENSIONS`. The app sees those that BareAPK can do. `get_device` lists the others in `not_supported`.",
      "items": {
       "type": "string"
      }
     },
     "egl_extensions": {
      "type": "array",
-     "description": "`EGL_EXTENSIONS`.",
+     "description": "`EGL_EXTENSIONS`, in the same way.",
      "items": {
       "type": "string"
      }
     },
     "limits": {
      "type": "object",
-     "description": "Limits by their name, such as `GL_MAX_TEXTURE_SIZE`. A limit over the real one is an error that names it.",
+     "description": "Limits by their name, such as `GL_MAX_TEXTURE_SIZE`. The app sees the best that BareAPK can do when a limit is better than that, and `not_supported` names it.",
      "additionalProperties": {
       "type": "integer"
      }
@@ -408,20 +407,20 @@
     },
     "refresh_rate": {
      "type": "number",
-     "description": "The rate in use. Not above what the screen of the computer shows, the app sees the given number.",
+     "description": "The rate in use. The app sees this number, also when the screen of the computer has another one. It must be one of `refresh_rates`.",
      "minimum": 1,
      "maximum": 240
     },
     "refresh_rates": {
      "type": "array",
-     "description": "All rates, such as `[60, 120]`.",
+     "description": "All rates, such as `[60, 120]`. They need `refresh_rate`.",
      "items": {
       "type": "number"
      }
     },
     "cutout": {
      "type": "object",
-     "description": "The hole for the camera.",
+     "description": "The hole for the camera: the rectangle around it, in pixels of the phone held upright. With `top` alone, or with 0 for the other sides, it is a hole of this height in the middle of the upper edge.",
      "additionalProperties": false,
      "properties": {
       "left": {
@@ -444,12 +443,12 @@
     },
     "status_bar_height": {
      "type": "integer",
-     "description": "Pixels.",
+     "description": "Pixels, with the hole for the camera. A height shows the bar, also without `system_bars`.",
      "minimum": 0
     },
     "navigation_bar_height": {
      "type": "integer",
-     "description": "Pixels.",
+     "description": "Pixels. A height shows the bar, also without `system_bars`. With less than 40 dp it has no buttons, as on a phone that is used with swipes.",
      "minimum": 0
     },
     "corner_radius": {
@@ -663,13 +662,14 @@
         "required": [
          "latitude",
          "longitude"
-        ]
+        ],
+        "description": "A point of a route."
        },
        "minItems": 2
       },
       "speed": {
        "type": "number",
-       "description": "Meters per second between points without `seconds`.",
+       "description": "Meters per second between points without `seconds`. Without it: 1.4, a person who walks.",
        "minimum": 0
       },
       "repeat": {
@@ -795,10 +795,12 @@
           "minimum": -120,
           "maximum": 0
          }
-        }
+        },
+        "description": "Another network."
        }
       }
-     }
+     },
+     "description": "The Wi-Fi network in use."
     },
     "mobile": {
      "type": "object",
@@ -855,7 +857,8 @@
         }
        }
       }
-     }
+     },
+     "description": "The mobile network."
     }
    }
   },
@@ -974,7 +977,8 @@
     "required": [
      "type",
      "name"
-    ]
+    ],
+    "description": "A sensor."
    }
   },
   "cameras": {
@@ -1048,7 +1052,8 @@
     },
     "required": [
      "facing"
-    ]
+    ],
+    "description": "A camera."
    }
   },
   "codecs": {
@@ -1094,7 +1099,8 @@
     "required": [
      "name",
      "types"
-    ]
+    ],
+    "description": "A codec."
    }
   },
   "audio": {
@@ -1161,7 +1167,8 @@
       }
      }
     }
-   }
+   },
+   "description": "Sound."
   },
   "bluetooth": {
    "type": "object",
@@ -1201,10 +1208,12 @@
          "other"
         ]
        }
-      }
+      },
+      "description": "A device that is paired."
      }
     }
-   }
+   },
+   "description": "Bluetooth."
   },
   "features": {
    "type": "object",
@@ -1270,7 +1279,8 @@
     },
     "required": [
      "package"
-    ]
+    ],
+    "description": "Another app on the phone."
    }
   },
   "settings": {
@@ -1331,10 +1341,11 @@
     },
     "started_at": {
      "type": "integer",
-     "description": "When the phone was switched on, in milliseconds since 1970. `uptime` and `elapsedRealtime` count from it.",
+     "description": "When the phone was switched on, in milliseconds since 1970 by its own clock. `uptime` and `elapsedRealtime` count from it. Without it: some time within the last nine days, which each phone keeps.",
      "minimum": 0
     }
-   }
+   },
+   "description": "The clock of the phone."
   },
   "web": {
    "type": "object",
@@ -1404,7 +1415,8 @@
        "is_missing"
       ]
      }
-    ]
+    ],
+    "description": "A file of the phone."
    }
   },
   "contacts": {
@@ -1432,7 +1444,8 @@
     },
     "required": [
      "name"
-    ]
+    ],
+    "description": "A contact."
    }
   },
   "messages": {
@@ -1459,14 +1472,16 @@
       "description": "Sent by the phone. Without it: received."
      },
      "is_read": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Without it: read."
      }
     },
     "required": [
      "number",
      "text",
      "at"
-    ]
+    ],
+    "description": "A text message."
    }
   },
   "calls": {
@@ -1486,7 +1501,8 @@
      },
      "seconds": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "How long they talked."
      },
      "kind": {
       "type": "string",
@@ -1501,7 +1517,8 @@
      "number",
      "at",
      "kind"
-    ]
+    ],
+    "description": "A call of the list."
    }
   },
   "calendar": {
@@ -1525,7 +1542,8 @@
       "minimum": 0
      },
      "is_all_day": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "From one midnight to another."
      },
      "place": {
       "type": "string"
@@ -1535,7 +1553,8 @@
      "title",
      "starts_at",
      "ends_at"
-    ]
+    ],
+    "description": "An event of the calendar."
    }
   }
  },
@@ -1544,13 +1563,14 @@
   "place",
   "network",
   "sim",
-  "sensors",
+  "sensors.noise",
+  "sensors.values",
   "cameras",
   "bluetooth",
   "apps",
   "settings",
   "region",
-  "clock",
+  "clock.offset_ms",
   "files",
   "contacts",
   "messages",

@@ -21,7 +21,8 @@
  * A value has a path: `battery.percent`. `Phone.changed`, `Phone.live`,
  * `Phone.waiting` and `Phone.unseen` are lists of paths. A path stands for
  * everything below it too, so `bluetooth` is every value in that group. Use
- * `isListed` to look a value up.
+ * `isListed` to look a value up. In `Phone.live`, `sensors.values` is that
+ * field of each sensor: an open app takes it, and no other change of the list.
  */
 
 // ---------------------------------------------------------------------------

@@ -66,12 +66,30 @@ fn engine(name: &str) -> (Arc<Engine>, PathBuf) {
   (engine_on(&out), out)
 }
 
+/// What the program says, or `EMUFLEET_TEST_VERSION` for a build between two releases.
+fn version_of(program: &Path) -> String {
+  let named = std::env::var("EMUFLEET_TEST_VERSION").unwrap_or_default();
+  if !named.is_empty() {
+    return named;
+  }
+  let said = std::process::Command::new(program)
+    .arg("--version")
+    .output()
+    .expect("the version of BareAPK");
+  let said = String::from_utf8_lossy(&said.stdout).into_owned();
+  said
+    .split_whitespace()
+    .last()
+    .unwrap_or_default()
+    .to_string()
+}
+
 /// An engine with the library that is there.
 fn engine_on(out: &Path) -> Arc<Engine> {
+  let path = folder("EMUFLEET_TEST_BAREAPK");
   let program = Program {
-    path: folder("EMUFLEET_TEST_BAREAPK"),
-    // The first one that shows a phone to its apps.
-    version: "0.1.10".to_string(),
+    version: version_of(&path),
+    path,
     arguments: Vec::new(),
   };
   let folders = Folders::new(out.join("compat"));

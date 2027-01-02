@@ -13,6 +13,8 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -31,6 +33,8 @@ import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.PowerManager;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -61,8 +65,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Each value from the classes, the files and the programs that apps use for it, in the units of the phone. */
 @SuppressWarnings("deprecation")
@@ -125,6 +132,10 @@ final class Facts {
         part("audio", this::sound);
         part("features", this::packages);
         part("region", this::region);
+        put("contacts", "java", () -> People.contacts(app.getContentResolver()));
+        put("messages", "java", () -> People.messages(app.getContentResolver()));
+        put("calls", "java", () -> People.calls(app.getContentResolver()));
+        put("calendar", "java", () -> People.calendar(app.getContentResolver()));
         part("graphics", () -> {
             for (Graphics.Fact fact : Graphics.read()) {
                 put(fact.path, "gl", () -> fact.value);
@@ -296,8 +307,6 @@ final class Facts {
         String[] health = {"", "unknown", "good", "overheat", "dead", "over_voltage", "unspecified_failure", "cold"};
         put("battery.percent", "intent", () -> now.getIntExtra("level", -1));
         put("battery.percent", "java", () -> manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
-        put("battery.percent", "shell", () -> Integer.parseInt(
-                run("dumpsys", "battery").replaceAll("(?s).*\\blevel: (\\d+).*", "$1")));
         put("battery.status", "intent", () -> states[now.getIntExtra("status", 0)]);
         put("battery.status", "java", () -> states[manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)]);
         put("battery.health", "intent", () -> health[now.getIntExtra("health", 0)]);
@@ -444,16 +453,40 @@ final class Facts {
         });
     }
 
-    private void sensors() throws JSONException {
+    /** Each sensor with the first values that it sends. */
+    private void sensors() throws Exception {
         SensorManager manager = app.getSystemService(SensorManager.class);
+        List<Sensor> list = manager.getSensorList(Sensor.TYPE_ALL);
+        Map<Sensor, float[]> sent = new ConcurrentHashMap<>();
+        SensorEventListener ear = new SensorEventListener() {
+            @Override
+            public void onSensorChanged(SensorEvent event) {
+                sent.putIfAbsent(event.sensor, event.values.clone());
+            }
+
+            @Override
+            public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+        };
+        HandlerThread thread = new HandlerThread("sensors");
+        thread.start();
+        for (Sensor one : list) {
+            manager.registerListener(ear, one, SensorManager.SENSOR_DELAY_GAME, new Handler(thread.getLooper()));
+        }
+        Thread.sleep(400);
+        manager.unregisterListener(ear);
+        thread.quit();
         put("sensors", "java", () -> {
             JSONArray all = new JSONArray();
-            for (Sensor one : manager.getSensorList(Sensor.TYPE_ALL)) {
-                all.put(new JSONObject().put("name", one.getName()).put("vendor", one.getVendor())
+            for (Sensor one : list) {
+                JSONObject entry = new JSONObject().put("name", one.getName()).put("vendor", one.getVendor())
                         .put("type", one.getStringType()).put("version", one.getVersion())
                         .put("range", one.getMaximumRange()).put("resolution", one.getResolution())
                         .put("power_ma", one.getPower()).put("min_delay_us", one.getMinDelay())
-                        .put("max_delay_us", one.getMaxDelay()).put("is_wake_up", one.isWakeUpSensor()));
+                        .put("max_delay_us", one.getMaxDelay()).put("is_wake_up", one.isWakeUpSensor());
+                if (sent.containsKey(one)) {
+                    entry.put("values", floats(sent.get(one)));
+                }
+                all.put(entry);
             }
             return all;
         });

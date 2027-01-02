@@ -364,7 +364,7 @@ impl Engine {
     let news = waits(&with, &device, &self.unseen());
     let (live, late): (Vec<String>, Vec<String>) = news
       .into_iter()
-      .partition(|path| values::is_listed(&values::LIVE, path));
+      .partition(|path| values::is_live(&with.device, &device, path));
     if !late.is_empty() {
       log::info!("waits for the next start of the app: {}", late.join(", "));
     }

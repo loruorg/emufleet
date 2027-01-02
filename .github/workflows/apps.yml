@@ -15,6 +15,10 @@ on:
         description: "Commit of loruorg/bareapk to build the program from. Empty: the pinned release"
         required: false
         type: string
+      program_version:
+        description: "Version that this commit becomes, while it still has the number of the last release"
+        required: false
+        type: string
       program_run:
         description: "Or a run of its release workflow, to take the finished archives from"
         required: false
@@ -265,6 +269,8 @@ jobs:
 
       - name: Compare what the app reads with its phone
         working-directory: src-tauri
+        env:
+          EMUFLEET_TEST_VERSION: ${{ inputs.program_version }}
         run: |
           exe=; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
           screen=(); if [ "$RUNNER_OS" = Linux ]; then screen=(xvfb-run -a); fi
