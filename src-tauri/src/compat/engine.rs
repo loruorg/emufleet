@@ -382,6 +382,8 @@ impl Engine {
     if let Err(failure) = blocking(move || driver.finish(QUIT_LIMIT)).await {
       log::warn!("could not end the old program: {failure}");
     }
+    // The new one can need more files than the old one.
+    self.setup.forget_platform();
   }
 
   // -------------------------------------------------------------------------

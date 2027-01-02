@@ -2421,6 +2421,23 @@ async fn an_old_browser_of_ours_is_renewed_at_the_next_start() {
 }
 
 #[tokio::test]
+async fn a_part_that_a_newer_program_uses_comes_right_after_it() {
+  let bench = Bench::new();
+  bench.added().await;
+  let files = bench.data().join("platforms").join("android-34");
+  std::fs::create_dir_all(files).expect("platforms");
+  assert!(bench.engine.is_ready().await);
+  bench.engine.renew_files().await;
+  bench.wait_a_moment().await;
+  assert!(bench.downloads().is_empty(), "nothing is new");
+  bench.plan("new part");
+  bench.engine.renew_driver().await;
+  bench.engine.renew_files().await;
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert_eq!(bench.downloads(), [None]);
+}
+
+#[tokio::test]
 async fn a_part_that_a_newer_program_uses_comes_at_the_next_start() {
   let bench = Bench::new();
   let app = bench.added().await;
