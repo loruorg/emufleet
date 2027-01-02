@@ -242,10 +242,7 @@ function distance(a, b) {
 }
 
 const fold = (name) =>
-  name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
+  name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 async function cities(work) {
   const text = execFileSync(
@@ -278,8 +275,9 @@ async function cities(work) {
     .sort((a, b) => b.population - a.population);
 
   const known = list.filter((city) => city.population >= KNOWN_ABROAD);
-  for (const { properties } of (await readJson(path.join(work, "places.geojson")))
-    .features) {
+  for (const { properties } of (
+    await readJson(path.join(work, "places.geojson"))
+  ).features) {
     const at = {
       latitude: properties.LATITUDE,
       longitude: properties.LONGITUDE,

@@ -30,6 +30,15 @@ export function Photos(props: IconProps) {
   );
 }
 
+export function Camera(props: IconProps) {
+  return (
+    <Mark {...props}>
+      <path d="M2.75 7.5a2 2 0 0 1 2-2h1.5l1.1-1.75h5.3l1.1 1.75h1.5a2 2 0 0 1 2 2v6.75a2 2 0 0 1-2 2H4.75a2 2 0 0 1-2-2Z" />
+      <circle cx="10" cy="10.75" r="2.9" />
+    </Mark>
+  );
+}
+
 export function Person(props: IconProps) {
   return (
     <Mark {...props}>

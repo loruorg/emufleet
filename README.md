@@ -61,13 +61,16 @@ IMEI, and keeps them until you ask for new ones.
   WireGuard. See [docs/routes.md](docs/routes.md).
 - Country and language: a country brings its language, time zone, SIM and place.
   A phone can also take them from the address of its proxy or VPN.
+- Camera: choose a picture or a film, and apps see it through the camera, such
+  as a code that they scan.
 - Files: add photos and downloads, and add, replace or hide a file at any path.
+- Contacts, messages, calls, calendar and the names of other apps: a new phone
+  has none, and you add what an app has to find.
 - "What apps see" lists every value, from the build of the maker to the
-  processor, memory, screen and graphics. You can change each one.
+  processor, memory, screen, graphics and sensors. You can change each one.
 
-Place, battery and network change at once in apps that are open. All phones run
-Android 14. Apps do not see the sensors, cameras, contacts and messages of a phone
-yet, and EmuFleet marks each such value.
+Place, battery, network, camera and contacts change at once in apps that are
+open. All phones run Android 14.
 
 ## Apps
 

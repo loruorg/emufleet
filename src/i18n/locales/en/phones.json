@@ -164,6 +164,19 @@
       "hours": "24-hour clock",
       "size": "Size of text"
     },
+    "camera": {
+      "title": "Camera",
+      "choose": "Choose a picture or film",
+      "drop": "Drop to show it",
+      "note": "Apps see it through the camera, such as a code that they scan.",
+      "kinds": "Pictures and films",
+      "back": "Back camera",
+      "front": "Front camera",
+      "external": "Other camera",
+      "room": "A drawn room",
+      "remove": "Remove {{name}}",
+      "none": "This phone has no camera."
+    },
     "files": {
       "title": "Photos and files",
       "choose": "Choose photos or files",

@@ -752,6 +752,11 @@ export function phoneHandlers(
           { path: "/proc/version", text: "Linux version 5.15.131" },
           { path: "/system/bin/su", is_missing: true },
         ],
+        cameras: phone.device.cameras.map((camera) =>
+          camera.facing === "back"
+            ? { ...camera, view: "/Users/dev/Pictures/ticket code.png" }
+            : camera,
+        ),
         contacts: [
           {
             name: "Ada Example",

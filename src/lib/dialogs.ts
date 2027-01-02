@@ -22,6 +22,25 @@ export async function chooseApks(title: string): Promise<string[]> {
   return picked ?? [];
 }
 
+/** What a camera of a phone can show. */
+const VIEW_KINDS = [
+  ...["png", "jpg", "jpeg", "webp", "gif", "bmp"],
+  ...["mp4", "m4v", "mov", "mkv", "webm", "3gp"],
+];
+
+/** Ask for a picture or a film. `null` when the user cancels. */
+export async function chooseView(
+  title: string,
+  kinds: string,
+): Promise<string | null> {
+  return open({
+    title,
+    multiple: false,
+    directory: false,
+    filters: [{ name: kinds, extensions: VIEW_KINDS }],
+  });
+}
+
 /** Ask for one host file or folder. `null` when the user cancels. */
 export async function chooseHostPath(
   title: string,

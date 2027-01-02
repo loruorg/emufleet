@@ -29,18 +29,20 @@ const MAIN = { width: 430, height: 880 };
 const PAGES = 4;
 
 /** Open a phone from the Phones tab, then the rows with these names. */
-const phone = (name, ...rows) => async (page) => {
-  await tab("Phones")(page);
-  await page.locator(`[data-phone-id]:has-text("${name}")`).first().click();
-  for (const row of rows) {
-    await page.waitForTimeout(450);
-    await page
-      .locator(".stack-layer:last-child")
-      .getByRole("button", { name: new RegExp(`^${row}`, "i") })
-      .first()
-      .click();
-  }
-};
+const phone =
+  (name, ...rows) =>
+  async (page) => {
+    await tab("Phones")(page);
+    await page.locator(`[data-phone-id]:has-text("${name}")`).first().click();
+    for (const row of rows) {
+      await page.waitForTimeout(450);
+      await page
+        .locator(".stack-layer:last-child")
+        .getByRole("button", { name: new RegExp(`^${row}`, "i") })
+        .first()
+        .click();
+    }
+  };
 
 /** Press the map at a part of its width and height. */
 const pressMap = async (page, x, y) => {
@@ -297,6 +299,12 @@ const SCENES = [
     name: "phone-file-edit",
     query: "phones=full",
     act: phone("Pixel 8", "Photos and files", "version"),
+    wait: 900,
+  },
+  {
+    name: "phone-camera",
+    query: "phones=full",
+    act: phone("Pixel 8", "Camera"),
     wait: 900,
   },
   {

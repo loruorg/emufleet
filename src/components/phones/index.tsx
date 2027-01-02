@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { commands } from "@/components/command-palette/registry";
 import { BatteryScreen } from "@/components/phones/battery-screen";
+import { CameraScreen } from "@/components/phones/camera-screen";
 import {
   ChooseScreen,
   type ChooseWhat,
@@ -112,6 +113,11 @@ export function PhonesSurface() {
         id: PHONE_SCREENS.files,
         title: () => t("phones.files.title"),
         render: (params) => <FilesScreen id={idOf(params)} />,
+      },
+      {
+        id: PHONE_SCREENS.camera,
+        title: () => t("phones.camera.title"),
+        render: (params) => <CameraScreen id={idOf(params)} />,
       },
       {
         id: PHONE_SCREENS.records,

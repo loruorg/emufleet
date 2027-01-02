@@ -17,6 +17,7 @@ import {
 import {
   Calendar,
   Call,
+  Camera,
   Globe,
   Message,
   Person,
@@ -152,6 +153,13 @@ function Details({ phone }: { phone: Phone }) {
           detail={count(device.files)}
           onPress={() => go(PHONE_SCREENS.files)}
         />
+        {device.cameras.length > 0 ? (
+          <Row
+            icon={<Camera className="size-5" />}
+            label={t("phones.camera.title")}
+            onPress={() => go(PHONE_SCREENS.camera)}
+          />
+        ) : null}
         {(
           [
             ["contacts", Person, device.contacts],

@@ -498,9 +498,22 @@ pub fn unseen(version: &str) -> Vec<String> {
 }
 
 /// A phone as `start` takes it: without a text that is empty because the phone
-/// has no such value.
+/// has no such value, and without a picture for a camera that is not on the
+/// disk any more. The camera would not open with that.
 pub fn device(phone: &Object) -> Object {
   let mut device = phone.clone();
+  let cameras = device.get_mut("cameras").and_then(Value::as_array_mut);
+  for camera in cameras
+    .into_iter()
+    .flatten()
+    .filter_map(Value::as_object_mut)
+  {
+    let view = camera.get("view").and_then(Value::as_str);
+    if view.is_some_and(|view| !Path::new(view).is_file()) {
+      log::warn!("the picture of a camera is gone, so the camera shows none");
+      camera.remove("view");
+    }
+  }
   if values::get(&device, "sim.number").is_some_and(|number| number == "") {
     values::set(&mut device, "sim.number", Value::Null);
   }
@@ -650,6 +663,21 @@ mod tests {
     assert!(takes_phones("0.1.10") && !is_open("0.1.10", "battery"));
     assert!(is_open("0.2.0", "sensors") && !is_open("0.2.1", "sensors"));
     assert!(is_open("0.2.0", "features") && !is_open("0.3.0", "features"));
+  }
+
+  #[test]
+  fn a_camera_opens_also_when_its_picture_is_gone() {
+    let folder = tempfile::tempdir().expect("folder");
+    let there = folder.path().join("code.png");
+    std::fs::write(&there, "x").expect("write");
+    let gone = folder.path().join("gone.png");
+    let phone = json!({ "cameras": [
+      { "facing": "back", "view": there },
+      { "facing": "front", "view": gone },
+    ]});
+    let device = device(phone.as_object().expect("object"));
+    assert_eq!(device["cameras"][0]["view"], json!(there));
+    assert_eq!(device["cameras"][1], json!({ "facing": "front" }));
   }
 
   #[test]

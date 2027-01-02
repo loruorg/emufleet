@@ -10,6 +10,7 @@ export const PHONE_SCREENS = {
   /** With `what`: `country`, `language`, `zone` or `operator`. */
   choose: "phones.choose",
   files: "phones.files",
+  camera: "phones.camera",
   /** With `kind`: a list that the phone has saved. */
   records: "phones.records",
   values: "phones.values",
