@@ -86,7 +86,13 @@ impl Fake {
       None => vec!["arm64-v8a".to_string()],
     };
     let installed = !abis.is_empty() && abi.is_none_or(|abi| abis.iter().any(|a| a == abi));
-    let size = (!installed).then_some(1000);
+    let has_part = self.data.join("part").exists();
+    let part = if self.plan("new part") && !has_part {
+      5
+    } else {
+      0
+    };
+    let size = if installed { part } else { 1000 };
     json!({
       "installed": installed,
       "api": 34,
@@ -114,6 +120,9 @@ impl Fake {
   fn set_up(&self, abi: Option<&str>) -> Value {
     if !self.plan("browser fails") {
       std::fs::write(self.data.join("browser"), "").expect("browser");
+    }
+    if !self.plan("part fails") {
+      std::fs::write(self.data.join("part"), "").expect("part");
     }
     let mut abis = self.got().unwrap_or_else(|| vec!["arm64-v8a".to_string()]);
     let news = abi.filter(|abi| !self.plan("only arm") && !abis.iter().any(|a| a == abi));
@@ -2409,6 +2418,31 @@ async fn an_old_browser_of_ours_is_renewed_at_the_next_start() {
   assert_eq!(bench.setup_ends().await, Setup::Done);
   assert_eq!(bench.downloads(), [None], "one try for each start");
   bench.engine.open(&app.id).await.expect("the old one works");
+}
+
+#[tokio::test]
+async fn a_part_that_a_newer_program_uses_comes_at_the_next_start() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let files = bench.data().join("platforms").join("android-34");
+  std::fs::create_dir_all(files).expect("platforms");
+  bench.plan("new part, part fails");
+  let bench = bench.again();
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  assert_eq!(bench.downloads(), [None], "one try for each start");
+  bench
+    .engine
+    .open(&app.id)
+    .await
+    .expect("apps open without it");
+  bench.plan("new part");
+  let bench = bench.again();
+  assert_eq!(bench.setup_ends().await, Setup::Done);
+  let before = bench.downloads().len();
+  let bench = bench.again();
+  bench.engine.open(&app.id).await.expect("open");
+  bench.wait_a_moment().await;
+  assert_eq!(bench.downloads().len(), before, "it is there now");
 }
 
 // ---------------------------------------------------------------------------

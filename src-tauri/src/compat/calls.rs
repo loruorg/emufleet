@@ -126,12 +126,15 @@ impl Platform {
       .filter(|browser| !browser.installed && browser.reason.as_deref() != Some("unsupported"))
   }
 
-  /// The browser that setup got works, but there is a newer one.
-  pub fn has_old_browser(&self) -> bool {
-    self
+  /// Apps can start, and setup has more for this computer: a browser that is
+  /// newer than the one it got, or a part that a newer BareAPK uses, such as
+  /// Vulkan for the games on a Mac.
+  pub fn has_news(&self) -> bool {
+    let has_old_browser = self
       .browser
       .as_ref()
-      .is_some_and(|browser| browser.reason.as_deref() == Some("outdated"))
+      .is_some_and(|browser| browser.reason.as_deref() == Some("outdated"));
+    self.installed && (has_old_browser || self.download_size.is_some_and(|size| size > 0))
   }
 }
 

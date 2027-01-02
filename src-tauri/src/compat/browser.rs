@@ -95,21 +95,6 @@ impl Engine {
       }));
     }
   }
-
-  /// The browser that setup got does not update itself, and old ones have
-  /// known holes. Get the newer one in the background.
-  pub(super) async fn renew_browser(self: &Arc<Self>) {
-    if self.programs.find().is_none() || !self.folders.has_android_files() {
-      return;
-    }
-    if self
-      .platform()
-      .await
-      .is_ok_and(|platform| platform.has_old_browser())
-    {
-      self.go_on(None);
-    }
-  }
 }
 
 /// Some Linux systems give only browsers that were installed the rights for

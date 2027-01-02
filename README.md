@@ -89,6 +89,10 @@ download starts when you drop the app, and the app opens when they are here.
 Games and apps made of web pages need Chrome, Chromium, Edge or Brave. If the
 computer has none, EmuFleet gets Chrome for Testing from Google, about 200 MB.
 
+Firefox and Chromium for Android run too. Games that draw only with Vulkan need a
+graphics driver with Vulkan on Windows and Linux. On a Mac, EmuFleet gets
+MoltenVK from GitHub for them, 5 MB.
+
 Apps that need Google Play services, Google's device check or a proof from the
 security chip of a phone do not run. Many banking apps are among them.
 
@@ -172,8 +176,8 @@ A coding agent starts with `emufleet instructions`, which prints
 ## Privacy
 
 EmuFleet has no account, no telemetry and no ads. It connects to Google for the
-Android files and the browser for web pages, to GitHub for updates and BareAPK,
-and to the proxies and VPNs that you add. Phones and their values stay on your
+Android files and the browser for web pages, to GitHub for updates, BareAPK and
+MoltenVK, and to the proxies and VPNs that you add. Phones and their values stay on your
 computer. See the [privacy policy](https://emufleet.com/privacy) and the
 [terms](https://emufleet.com/terms).
 

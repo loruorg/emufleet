@@ -274,8 +274,9 @@ impl Engine {
       let mut abi = self.next_abi(&there, &asked);
       if platform.installed {
         let wants_browser = self.lacks_browser(&platform);
-        let is_old = platform.has_old_browser() && is_first;
-        if abi.is_none() && !wants_browser && !is_old {
+        // What does not come now comes at the next start of EmuFleet.
+        let has_news = platform.has_news() && is_first;
+        if abi.is_none() && !wants_browser && !has_news {
           return Ok(());
         }
         // Each download has the browser with it.
@@ -406,6 +407,17 @@ impl Engine {
     self.programs.install(cancel, progress).await?;
     self.renew_driver().await;
     Ok(())
+  }
+
+  /// What setup got does not update itself: old browsers have known holes, and
+  /// a newer BareAPK can use more. Get it in the background.
+  pub(super) async fn renew_files(self: &Arc<Self>) {
+    if self.programs.find().is_none() || !self.folders.has_android_files() {
+      return;
+    }
+    if self.platform().await.is_ok_and(|it| it.has_news()) {
+      self.go_on(None);
+    }
   }
 
   /// After an update of EmuFleet: get the program that belongs to it, without
