@@ -37,15 +37,16 @@ pub async fn compat_plan(paths: Vec<String>) -> Result<Plan, Failure> {
   engine().plan(paths).await
 }
 
-/// Add one app from its files. With `set_up`, everything it needs follows
-/// without another command.
+/// Add one app from its files to the phone that the person sees, or to another
+/// one when that one does not run it. With `set_up`, everything it needs
+/// follows without another command.
 #[tauri::command]
 pub async fn compat_add(
   paths: Vec<PathBuf>,
   set_up: bool,
   phone_id: Option<String>,
 ) -> Result<Added, Failure> {
-  engine().add(paths, set_up, phone_id).await
+  engine().add_near(paths, set_up, phone_id).await
 }
 
 #[tauri::command]

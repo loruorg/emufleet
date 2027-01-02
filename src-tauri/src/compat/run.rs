@@ -1,5 +1,6 @@
 //! Open and close an app, follow it while it runs, and change its options.
 
+use super::add::To;
 use super::apk;
 use super::browser::BROWSER;
 use super::calls::{self, Ended, Event, Start};
@@ -283,11 +284,12 @@ impl Engine {
   }
 
   /// A person dropped an app on the window of another one, so it goes to the
-  /// same phone. Nobody waits for the answer, so a failure goes to the main
-  /// window.
+  /// same phone when that one runs it. Nobody waits for the answer, so a
+  /// failure goes to the main window.
   async fn open_dropped(self: &Arc<Self>, path: PathBuf, phone: &str) {
     let file = apk::file_name(&path);
-    let (app_id, name, failure) = match self.take_in(vec![path], true, Some(phone)).await {
+    let to = To::Near(Some(phone.to_string()));
+    let (app_id, name, failure) = match self.take_in(vec![path], true, to).await {
       Err(failure) => (None, file, failure),
       Ok(added) => {
         self.until_set_up(&added.app.id).await;
@@ -316,7 +318,8 @@ impl Engine {
     number: u32,
     files: Vec<PathBuf>,
   ) {
-    let added = self.take_in(files.clone(), true, Some(phone)).await;
+    let to = To::Phone(phone.to_string());
+    let added = self.take_in(files.clone(), true, to).await;
     let error = added.err().map(|failure| failure.message);
     if let Err(failure) = calls::answer_install(driver, session, number, error.as_deref()).await {
       log::warn!("could not answer an app that installs another one: {failure}");

@@ -179,9 +179,10 @@ export interface CompatCommands {
   compat_plan: { args: { paths: string[] }; answer: CompatPlan };
   /**
    * Add an APK, its splits, or an archive with split APKs to a phone. The files
-   * are copied. Without a `phoneId` it goes to the phone that was used last. A
-   * phone has an app once, so there the files update it. All phones have the
-   * same version of an app.
+   * are copied. Without a `phoneId` it goes to the phone that was used last. An
+   * app that the phone does not run goes to another one, which is made when
+   * there is none. A phone has an app once, so there the files update it. All
+   * phones have the same version of an app.
    * With `setUp`, a person added it where the license line shows: what the app
    * needs downloads at once, and its first start is prepared.
    */

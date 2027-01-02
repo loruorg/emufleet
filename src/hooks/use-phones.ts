@@ -381,6 +381,10 @@ export function readShownPhone(): Phone | null {
   return selectShown(state);
 }
 
+export function readPhone(id: string): Phone | null {
+  return state.phones.find((phone) => phone.id === id) ?? null;
+}
+
 export function usePhonesLoading(): boolean {
   return usePhonesValue(selectLoading);
 }

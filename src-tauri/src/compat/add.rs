@@ -11,6 +11,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::MutexGuard;
 
+/// Where an app goes.
+#[derive(Debug)]
+pub(super) enum To {
+  /// To this phone and no other one.
+  Phone(String),
+  /// To this phone, or to the one that was used last. An app that it does not
+  /// run goes to another one.
+  Near(Option<String>),
+}
+
 impl Engine {
   /// Add an app from its files to a phone, or to the one that was used last. A
   /// newer version, or another build of the same one, updates every entry: all
@@ -24,20 +34,39 @@ impl Engine {
     set_up: bool,
     phone: Option<String>,
   ) -> Result<Added, Failure> {
+    let to = phone.map_or(To::Near(None), To::Phone);
+    self.add_to(paths, set_up, to).await
+  }
+
+  /// The same for an app that a person drops while they look at a phone. It
+  /// goes there, or to another phone when that one does not run it.
+  pub async fn add_near(
+    self: &Arc<Self>,
+    paths: Vec<PathBuf>,
+    set_up: bool,
+    phone: Option<String>,
+  ) -> Result<Added, Failure> {
+    self.add_to(paths, set_up, To::Near(phone)).await
+  }
+
+  async fn add_to(
+    self: &Arc<Self>,
+    paths: Vec<PathBuf>,
+    set_up: bool,
+    to: To,
+  ) -> Result<Added, Failure> {
     // The caller can go away. A copy that has begun is finished.
     let engine = self.clone();
-    tauri::async_runtime::spawn(
-      async move { engine.take_in(paths, set_up, phone.as_deref()).await },
-    )
-    .await
-    .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
+    tauri::async_runtime::spawn(async move { engine.take_in(paths, set_up, to).await })
+      .await
+      .map_err(|error| Failure::other("The app was not added.").detail(error.to_string()))?
   }
 
   pub(super) async fn take_in(
     self: &Arc<Self>,
     files: Vec<PathBuf>,
     set_up: bool,
-    phone: Option<&str>,
+    to: To,
   ) -> Result<Added, Failure> {
     if files.is_empty() {
       return Err(Failure::not_found("Choose an Android app."));
@@ -50,13 +79,21 @@ impl Engine {
     }
     // Before the lock: a file that takes long to read holds nobody up.
     let facts = self.facts(&files).await?;
-    let phone = match phone {
-      Some(phone) => phone.to_string(),
-      None => self.usual_phone()?,
-    };
     let abis = facts.abis.as_deref().unwrap_or_default();
-    self.check_processor(&facts.label, abis, &phone)?;
     let adding = self.adding.lock().await;
+    let phone = match to {
+      To::Phone(phone) => {
+        self.check_processor(&facts.label, abis, &phone)?;
+        phone
+      }
+      // With the lock, several apps of one drop share a new phone.
+      To::Near(phone) => {
+        let near = phone.map_or_else(|| self.usual_phone(), Ok)?;
+        self
+          .phone_near(&near, &facts.package, &facts.label, abis)
+          .await?
+      }
+    };
     let known = self.library.package(&facts.package);
     let is_new = self.library.on_phone(&facts.package, &phone).is_none();
     let entry = Entry::new(new_entry_id(), &phone, Options::default());

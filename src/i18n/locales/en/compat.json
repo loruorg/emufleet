@@ -21,6 +21,8 @@
       "noFile": "No APK file? There are free apps on",
       "exists": "{{name}} is already here",
       "updated": "{{name}} is updated",
+      "moved": "{{name}} is on {{phone}}",
+      "movedWhy": "It needs the processor of an older phone.",
       "refused_one": "{{name}} is not an Android app",
       "refused_other": "{{count}} files are not Android apps",
       "unread": "The files could not be read",

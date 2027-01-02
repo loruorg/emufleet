@@ -157,6 +157,11 @@ impl Model {
     Self::find(FIRST).unwrap_or(&ALL[0])
   }
 
+  /// A model that also runs apps with machine code for 32 bits only.
+  pub fn for_old_apps() -> &'static Self {
+    Self::find(FOR_OLD_APPS).unwrap_or(&ALL[0])
+  }
+
   pub fn prefixes(&self) -> &'static [String] {
     PREFIXES.get(&self.prefixes).map_or(&[], Vec::as_slice)
   }
@@ -210,6 +215,7 @@ impl Model {
   }
 }
 
-/// The model of a phone that nobody chose. Its processor also runs apps that
-/// were made for 32 bits, which the newest ones do not.
-const FIRST: &str = "google-pixel-6";
+/// The model of a phone that nobody chose: the newest Pixel with Android 14.
+const FIRST: &str = "google-pixel-9";
+/// The processors of the newest Pixels have no 32 bits. This one has.
+const FOR_OLD_APPS: &str = "google-pixel-6";

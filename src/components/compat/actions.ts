@@ -15,7 +15,12 @@ import {
   setAppOptions,
   startCompatSetup,
 } from "@/hooks/use-compat";
-import { readShownPhone } from "@/hooks/use-phones";
+import {
+  choosePhone,
+  readPhone,
+  readShownPhone,
+  reloadPhones,
+} from "@/hooks/use-phones";
 import i18n from "@/i18n";
 import { chooseApks } from "@/lib/dialogs";
 import { showErrorToast, showSuccessToast } from "@/lib/toast-utils";
@@ -84,6 +89,24 @@ export async function chooseApps(): Promise<string[]> {
   }
 }
 
+/** Say where an app is that its phone does not run, and show that phone. */
+async function tellPhone(
+  app: CompatApp,
+  asked: string | null,
+  follow: boolean,
+): Promise<void> {
+  if (!asked || asked === app.phoneId) return;
+  // The answer can come before the news of a phone that was made for the app.
+  if (!readPhone(app.phoneId)) await reloadPhones();
+  const phone = readPhone(app.phoneId);
+  if (!phone) return;
+  if (follow) choosePhone(phone.id);
+  showSuccessToast(
+    i18n.t("compat.add.moved", { name: app.name, phone: phone.name }),
+    i18n.t("compat.add.movedWhy"),
+  );
+}
+
 /**
  * Add the files of one drop or one file dialog to a phone, without one to the
  * phone that is shown. Each app gets a place and is set up at once, with no
@@ -105,6 +128,7 @@ export async function addFiles(
     plan.apps.map(async (files) => {
       const answer = await addApps(files, phoneId);
       if (!isFailure(answer)) {
+        await tellPhone(answer.app, phoneId, plan.apps.length === 1);
         if (plan.apps.length === 1 && answer.app.settingUp && !readSetupApp()) {
           setSetupApp(answer.app.id);
         }

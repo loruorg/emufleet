@@ -147,6 +147,14 @@ function Problem({ problem }: { problem: CompatProblem }) {
           />
         );
       case "wrong_processor":
+        // No model runs it, so a new phone would not help.
+        if (failure.phoneIds.length === 0)
+          return fix("add", "solid", t("compat.add.choose"), async () => {
+            const paths = await chooseApps();
+            if (paths.length === 0) return;
+            done();
+            await addFiles(paths);
+          });
         return [
           ...phones
             .filter((phone) => failure.phoneIds.includes(phone.id))
@@ -164,15 +172,10 @@ function Problem({ problem }: { problem: CompatProblem }) {
                 },
               ),
             ),
-          fix(
-            "phone",
-            failure.phoneIds.length > 0 ? "soft" : "solid",
-            t("phones.new.action"),
-            () => {
-              done();
-              show("phones", PHONE_SCREENS.new);
-            },
-          ),
+          fix("phone", "soft", t("phones.new.action"), () => {
+            done();
+            show("phones", PHONE_SCREENS.new);
+          }),
         ];
       case "unsupported":
         return again("soft");

@@ -2439,7 +2439,7 @@ async fn an_app_starts_with_its_phone_and_hears_what_changes() {
   let phone = app.phone_id.clone();
   bench.engine.open(&app.id).await.expect("open");
   let device = bench.seen("start")[0]["device"].clone();
-  assert_eq!(device["identity"]["model"], "Pixel 6");
+  assert_eq!(device["identity"]["model"], "Pixel 9");
   assert!(device["sim"]["imei"][0].is_string());
 
   // A live value reaches the open app, with what follows from it.
@@ -2536,11 +2536,69 @@ async fn a_phone_that_moves_takes_its_open_apps_along() {
 }
 
 #[tokio::test]
+async fn an_old_app_finds_a_phone_that_runs_it() {
+  let bench = Bench::new();
+  let app = bench.added().await;
+  let change = json!({ "network": { "kind": "none" }, "place": { "latitude": 48.85 } });
+  bench.change_phone(&app.phone_id, change).await;
+  let country = bench
+    .engine
+    .set_phone_country(&app.phone_id, "FR", None, true);
+  country.await.expect("country");
+
+  // The new phone lives where the first one does, and nothing of the app goes
+  // online when the first one is offline.
+  let old = bench.dropped(bench.native('a', &["armeabi-v7a"])).await;
+  assert_ne!(old.phone_id, app.phone_id);
+  let first = bench.engine.phone(&app.phone_id).expect("first");
+  let made = bench.engine.phone(&old.phone_id).expect("made");
+  assert_eq!(made.model_id, "google-pixel-6");
+  for path in [
+    "network.kind",
+    "place.latitude",
+    "region.locale",
+    "sim.operator",
+  ] {
+    assert_eq!(
+      phones::values::get(&made.device, path),
+      phones::values::get(&first.device, path),
+      "{path}"
+    );
+  }
+  for path in ["identity.serial", "sim.imei", "network.wifi.mac_address"] {
+    assert_ne!(
+      phones::values::get(&made.device, path),
+      phones::values::get(&first.device, path),
+      "{path}"
+    );
+  }
+
+  // The next one shares it, and an app that no phone runs gets none.
+  let next = bench.dropped(bench.native('b', &["armeabi"])).await;
+  assert_eq!(next.phone_id, old.phone_id);
+  let file = bench.native('c', &["x86"]);
+  let refused = bench.engine.add(vec![file], true, None).await;
+  let refused = refused.expect_err("x86");
+  assert!(refused.phone_ids.is_empty() && refused.message.contains("No model"));
+  assert_eq!(bench.engine.all_phones().await.expect("phones").len(), 2);
+
+  // That phone is offline, so it gets nothing that came to a phone online.
+  let online = json!({ "network": { "kind": null } });
+  bench.change_phone(&app.phone_id, online).await;
+  let file = bench.native('d', &["armeabi-v7a"]);
+  let near = bench
+    .engine
+    .add_near(vec![file], true, Some(app.phone_id.clone()));
+  let third = near.await.expect("add").app;
+  assert!(third.phone_id != app.phone_id && third.phone_id != old.phone_id);
+}
+
+#[tokio::test]
 async fn an_app_is_once_on_each_phone_and_goes_with_it() {
   let bench = Bench::new();
   let app = bench.added().await;
   let wanted = phones::store::Wanted {
-    model: "google-pixel-9".into(),
+    model: "google-pixel-6".into(),
     ..phones::store::Wanted::default()
   };
   let other = bench.engine.create_phone(wanted).await.expect("phone").id;
@@ -2566,22 +2624,22 @@ async fn an_app_is_once_on_each_phone_and_goes_with_it() {
   let old = bench.native('a', &["armeabi-v7a"]);
   let refused = bench
     .engine
-    .add(vec![old.clone()], false, Some(other.clone()))
+    .add(vec![old.clone()], false, Some(app.phone_id.clone()))
     .await;
   let refused = refused.expect_err("32 bits");
   assert_eq!(
     (refused.kind, refused.phone_ids),
-    (FailureKind::WrongProcessor, vec![app.phone_id.clone()])
+    (FailureKind::WrongProcessor, vec![other.clone()])
   );
-  let here = bench
+  let there = bench
     .engine
-    .add(vec![old], false, Some(app.phone_id.clone()))
+    .add(vec![old], false, Some(other.clone()))
     .await;
-  let here = here.expect("add").app;
+  let there = there.expect("add").app;
   assert!(
     bench
       .engine
-      .duplicate(&here.id, Some(&other))
+      .duplicate(&there.id, Some(&app.phone_id))
       .await
       .is_err()
   );

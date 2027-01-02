@@ -38,7 +38,7 @@ Add an Android app to a phone from an APK, a base APK with its splits, or an .ap
 | Argument | Type and meaning |
 |---|---|
 | `paths` | array of strings, required. Absolute host paths of the files of one app. |
-| `phone_id` | string. The phone that gets it, by its id from list_phones or its name. Without it: the phone that was used last. |
+| `phone_id` | string. The phone that gets it, by its id from list_phones or its name. Without it: the phone that was used last. An app with machine code for 32 bits only then goes to a phone that runs it, which is made when there is none. |
 
 ### open_computer_app
 

@@ -25,6 +25,14 @@ use std::sync::Arc;
 
 type Answer<T> = Result<T, shapes::Failure>;
 
+/// True when a phone with these values runs an app with machine code for
+/// `abis`.
+fn runs_on(abis: &[String], device: &Object) -> bool {
+  let types = values::get(device, "processor.abis").and_then(Value::as_array);
+  let types = types.into_iter().flatten().filter_map(Value::as_str);
+  abi::runs_on(abis, &types.collect::<Vec<_>>())
+}
+
 /// Put the apps of a list without phones on phones, and have one phone at
 /// least.
 pub(super) fn settle(library: &Library, phones: &Phones) {
@@ -41,10 +49,11 @@ pub(super) fn settle(library: &Library, phones: &Phones) {
   }
 }
 
-/// A phone that goes to the internet as an app did.
+/// A phone that goes to the internet as an app did. Nobody has looked at the
+/// processors of these apps yet, so it is one that runs all of them.
 fn make_for(phones: &Phones, network: &OldNetwork) -> Answer<String> {
   let phone = phones.create(Wanted {
-    model: Model::first().id.clone(),
+    model: Model::for_old_apps().id.clone(),
     ..Wanted::default()
   })?;
   match network {
@@ -395,6 +404,47 @@ impl Engine {
     }
   }
 
+  /// The phone for an app that came to `near` and can go to another one. When
+  /// `near` does not run it, that is a phone with the same way to the
+  /// internet, which is made when there is none.
+  pub(super) async fn phone_near(
+    self: &Arc<Self>,
+    near: &str,
+    package: &str,
+    label: &str,
+    abis: &[String],
+  ) -> Result<String, Failure> {
+    let Err(refused) = self.check_processor(label, abis, near) else {
+      return Ok(near.to_string());
+    };
+    let has_it = |id: &&String| self.library.on_phone(package, id).is_some();
+    if let Some(known) = refused.phone_ids.iter().find(has_it) {
+      return Ok(known.clone());
+    }
+    let phones = self.phones.list();
+    if let Some(here) = phones.iter().find(|phone| phone.id == near) {
+      let is_like = |phone: &&Record| {
+        refused.phone_ids.contains(&phone.id)
+          && phone.route == here.route
+          && is_online(&phone.device()) == is_online(&here.device())
+      };
+      // The newest one.
+      if let Some(known) = phones.iter().rfind(is_like) {
+        return Ok(known.id.clone());
+      }
+    }
+    let model = Model::for_old_apps();
+    if refused.kind != FailureKind::WrongProcessor || !runs_on(abis, &model.device) {
+      return Err(refused);
+    }
+    let near = near.to_string();
+    self
+      .write_phone(move |phones| phones.create_beside(&near, model))
+      .await
+      .map(|phone| phone.id)
+      .map_err(|failure| Failure::other(failure.message))
+  }
+
   /// Refuse an app that was not made for the processor of a phone. No
   /// download helps there.
   pub(super) fn check_processor(
@@ -404,16 +454,7 @@ impl Engine {
     phone: &str,
   ) -> Result<(), Failure> {
     let phones = self.phones.list();
-    let runs_on = |phone: &Record| {
-      let device = phone.device();
-      let types = values::get(&device, "processor.abis").and_then(Value::as_array);
-      let types: Vec<&str> = types
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-      abi::runs_on(abis, &types)
-    };
+    let runs_on = |phone: &Record| runs_on(abis, &phone.device());
     let Some(target) = phones.iter().find(|known| known.id == phone) else {
       return Err(Failure::not_found(
         "This phone is not in EmuFleet any more.",
@@ -424,10 +465,15 @@ impl Engine {
     }
     let others: Vec<&Record> = phones.iter().filter(|known| runs_on(known)).collect();
     let names: Vec<String> = others.iter().map(|phone| phone.title()).collect();
-    let help = if names.is_empty() {
+    let help = if !names.is_empty() {
+      format!("It runs on {}.", names.join(", "))
+    } else if self::runs_on(abis, &Model::for_old_apps().device) {
       "None of your phones has a processor that it runs on.".to_string()
     } else {
-      format!("It runs on {}.", names.join(", "))
+      format!(
+        "No model has a processor that it runs on. Look for a version for {}.",
+        abi::FIRST
+      )
     };
     let failure = Failure::new(
       FailureKind::WrongProcessor,

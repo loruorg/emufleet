@@ -36,6 +36,9 @@ const IDENTIFIERS: [&str; 10] = [
   "bluetooth.address",
 ];
 
+/// What a person sets for themselves, and not for one model.
+const OF_THE_PERSON: [&str; 4] = ["region", "place", "network", "sim"];
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Contents {
   phones: Vec<Record>,
@@ -176,11 +179,34 @@ impl Record {
     let home = self.home()?;
     self.seed = new_seed()?;
     self.made = made::make(self.facts(), self.variant, home, &self.seed, now());
+    self.forget_given_identifiers();
+    Ok(())
+  }
+
+  /// Those that a person gave.
+  fn forget_given_identifiers(&mut self) {
     let mut gone = Object::new();
     for path in IDENTIFIERS {
       set(&mut gone, path, Value::Null);
     }
     values::apply(&mut self.changes, &gone);
+  }
+
+  /// Be where another phone is, with its connection. The identifiers and what
+  /// belongs to the model stay.
+  fn live_as(&mut self, other: &Self) -> Result<(), Failure> {
+    self.move_to(other.home()?, false);
+    if let Some(place) = other.made.get("place") {
+      self.made.insert("place".into(), place.clone());
+    }
+    for group in OF_THE_PERSON {
+      if let Some(changed) = other.changes.get(group) {
+        self.changes.insert(group.into(), changed.clone());
+      }
+    }
+    self.forget_given_identifiers();
+    self.route.clone_from(&other.route);
+    self.follows_route = other.follows_route;
     Ok(())
   }
 
@@ -360,6 +386,24 @@ impl Phones {
 
   pub fn create(&self, wanted: Wanted) -> Result<Record, Failure> {
     let phone = Record::new(wanted)?;
+    self.update(|phones| {
+      phones.push(phone.clone());
+      Ok(phone)
+    })
+  }
+
+  /// A phone of another model with the country, the place, the network and the
+  /// route of this one.
+  pub fn create_beside(&self, id: &str, model: &Model) -> Result<Record, Failure> {
+    let other = self.find(id)?;
+    let mut phone = Record::new(Wanted {
+      model: model.id.clone(),
+      ..Wanted::default()
+    })?;
+    phone.live_as(&other)?;
+    let device = phone.device();
+    values::check(&device)?;
+    check_fit(&device)?;
     self.update(|phones| {
       phones.push(phone.clone());
       Ok(phone)

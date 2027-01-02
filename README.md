@@ -47,9 +47,9 @@ model. The app sees that model, and the place, battery and network that you set.
 
 ## Phones
 
-One phone is there from the start. For another one, choose a model. It gets its
-own identifiers, such as the serial number, Android ID and IMEI, and keeps them
-until you ask for new ones.
+One phone is there from the start, a Google Pixel 9. For another one, choose a
+model. It gets its own identifiers, such as the serial number, Android ID and
+IMEI, and keeps them until you ask for new ones.
 
 - Each phone has its own apps and data. The same app on two phones can use two
   accounts.

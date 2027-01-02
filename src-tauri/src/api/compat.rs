@@ -262,7 +262,7 @@ pub fn tools() -> Vec<Tool> {
       input_schema: object(
         json!({
           "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": MAX_FILES, "description": "Absolute host paths of the files of one app." },
-          "phone_id": { "type": "string", "description": "The phone that gets it, by its id from list_phones or its name. Without it: the phone that was used last." },
+          "phone_id": { "type": "string", "description": "The phone that gets it, by its id from list_phones or its name. Without it: the phone that was used last. An app with machine code for 32 bits only then goes to a phone that runs it, which is made when there is none." },
         }),
         &["paths"],
       ),

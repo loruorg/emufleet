@@ -418,7 +418,10 @@ export function compatHandlers(
       if (/broken/i.test(file))
         throw failure("not_an_app", "This file is not an Android app.");
       const title = name.charAt(0).toUpperCase() + name.slice(1);
-      const phoneId = String(args?.phoneId ?? "phone-1");
+      // Stands for an app that only the third phone runs.
+      const phoneId = /legacy/i.test(file)
+        ? "phone-3"
+        : String(args?.phoneId ?? "phone-1");
       if (/intel/i.test(file))
         throw failure(
           "wrong_processor",
