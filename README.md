@@ -66,7 +66,8 @@ until you ask for new ones.
   processor, memory, screen and graphics. You can change each one.
 
 Place, battery and network change at once in apps that are open. All phones run
-Android 14.
+Android 14. Apps do not see the sensors, cameras, contacts and messages of a phone
+yet, and EmuFleet marks each such value.
 
 ## Apps
 
